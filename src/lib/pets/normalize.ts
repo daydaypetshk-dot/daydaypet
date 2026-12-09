@@ -35,25 +35,43 @@ function extractAttachmentText(item: any): string {
   return parts.join("\n").trim();
 }
 
+function isDirectImageUrl(uri: unknown): uri is string {
+  if (typeof uri !== "string" || !uri.startsWith("http")) return false;
+  // Reject Facebook HTML page URLs (e.g. facebook.com/photo/?fbid=...) so we only pick real image CDN URLs
+  if (/^https?:\/\/(www\.|m\.)?facebook\.com\/(photo|watch|reel|videos|story\.php|permalink\.php)/i.test(uri)) {
+    return false;
+  }
+  return true;
+}
+
 function firstImageUrl(item: any) {
-  if (typeof item?.imageUrl === "string") return item.imageUrl;
-  if (typeof item?.image === "string") return item.image;
+  if (isDirectImageUrl(item?.imageUrl)) return item.imageUrl;
+  if (isDirectImageUrl(item?.image)) return item.image;
   const attachments = Array.isArray(item?.attachments) ? item.attachments : [];
   for (const a of attachments) {
-    const uri = a?.image?.uri ?? a?.imageUrl ?? a?.url;
-    if (typeof uri === "string" && uri.startsWith("http")) return uri;
+    for (const candidate of [
+      a?.photo_image?.uri,
+      a?.image?.uri,
+      a?.media?.photo_image?.uri,
+      a?.media?.image?.uri,
+      a?.thumbnail,
+      a?.imageUrl,
+      a?.url,
+    ]) {
+      if (isDirectImageUrl(candidate)) return candidate;
+    }
   }
   const images = Array.isArray(item?.images) ? item.images : [];
   for (const u of images) {
-    if (typeof u === "string" && u.startsWith("http")) return u;
+    if (isDirectImageUrl(u)) return u;
   }
   const carousel = Array.isArray(item?.carousel_media_images) ? item.carousel_media_images : [];
   for (const u of carousel) {
-    if (typeof u === "string" && u.startsWith("http")) return u;
+    if (isDirectImageUrl(u)) return u;
   }
   const threadsImage =
     item?.image_versions2?.candidates?.[0]?.url ?? item?.profile?.profile_pic_url;
-  if (typeof threadsImage === "string" && threadsImage.startsWith("http")) return threadsImage;
+  if (isDirectImageUrl(threadsImage)) return threadsImage;
   return "";
 }
 
