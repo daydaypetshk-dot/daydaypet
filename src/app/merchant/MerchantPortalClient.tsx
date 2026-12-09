@@ -1,0 +1,621 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
+
+import GuidePlaceReviewsSection from "@/components/guide/GuidePlaceReviewsSection";
+import MerchantAnalyticsCard from "@/components/merchant/MerchantAnalyticsCard";
+import MerchantEshopManager from "@/components/merchant/MerchantEshopManager";
+import { buildGoogleMapsPlaceUrl, parseGuidePlaceMetadata } from "@/lib/pets/guide-utils";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+
+type MerchantPlace = {
+  id: string;
+  name: string;
+  district: string;
+  address: string;
+  opening_hours: string | null;
+  image_url: string | null;
+  image_urls: string[];
+  metadata: unknown;
+  business_status?: "unclaimed" | "claimed";
+  plan_tier?: "free" | "pro" | "featured";
+  is_featured?: boolean;
+  featured_until?: string | null;
+  promo_title?: string | null;
+  promo_description?: string | null;
+};
+
+type ClaimItem = {
+  id: string;
+  place_id: string;
+  applicant_name: string;
+  applicant_phone: string;
+  applicant_email: string;
+  business_proof_note: string;
+  status: "pending" | "approved" | "rejected";
+  admin_note: string | null;
+  created_at: string;
+  guide_places?: {
+    id: string;
+    name: string;
+    district: string;
+    address: string;
+  } | null;
+};
+
+type PlaceEditDraft = {
+  opening_hours: string;
+  phone: string;
+  website: string;
+  booking_url: string;
+  editorial_summary: string;
+  is_24h_emergency: boolean;
+  specialist_services: string;
+  pet_types_supported: string;
+  promo_title: string;
+  promo_description: string;
+};
+
+function buildDraft(place: MerchantPlace): PlaceEditDraft {
+  const meta = parseGuidePlaceMetadata(place.metadata);
+  return {
+    opening_hours: place.opening_hours || "",
+    phone: meta.phone,
+    website: meta.website,
+    booking_url: meta.bookingUrl,
+    editorial_summary: meta.editorialSummary,
+    is_24h_emergency: meta.is24hEmergency,
+    specialist_services: meta.specialistServices.join("、"),
+    pet_types_supported: meta.petTypesSupported.join("、"),
+    promo_title: place.promo_title || "",
+    promo_description: place.promo_description || "",
+  };
+}
+
+export default function MerchantPortalClient() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [places, setPlaces] = useState<MerchantPlace[]>([]);
+  const [claims, setClaims] = useState<ClaimItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"places" | "claims" | "plans">("places");
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string>("");
+  const [draft, setDraft] = useState<PlaceEditDraft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [newStoreOpen, setNewStoreOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = supabaseBrowser();
+
+    const loadAll = async () => {
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        if (cancelled) return;
+        const user = userData.user;
+        setSignedInEmail(user?.email ?? (user ? "已登入會員" : null));
+        setAuthChecked(true);
+        if (!user) {
+          setLoading(false);
+          return;
+        }
+
+        const [placesRes, claimsRes] = await Promise.all([
+          fetch("/api/merchant/places", { cache: "no-store" }),
+          fetch("/api/merchant/claims", { cache: "no-store" }),
+        ]);
+        const placesJson = (await placesRes.json().catch(() => null)) as { places?: MerchantPlace[] } | null;
+        const claimsJson = (await claimsRes.json().catch(() => null)) as { items?: ClaimItem[] } | null;
+        if (cancelled) return;
+
+        const nextPlaces = Array.isArray(placesJson?.places) ? placesJson.places : [];
+        setPlaces(nextPlaces);
+        setClaims(Array.isArray(claimsJson?.items) ? claimsJson.items : []);
+        if (nextPlaces.length > 0) {
+          setSelectedPlaceId((prev) => {
+            const target = nextPlaces.find((p) => p.id === prev) ?? nextPlaces[0];
+            setDraft(buildDraft(target));
+            return target.id;
+          });
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadNonce]);
+
+  const selectedPlace = places.find((p) => p.id === selectedPlaceId) ?? null;
+
+  const handleSelectPlace = (place: MerchantPlace) => {
+    setSelectedPlaceId(place.id);
+    setDraft(buildDraft(place));
+    setToast(null);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlace || !draft || saving) return;
+    setSaving(true);
+    setToast(null);
+    const isPaidTier =
+      selectedPlace.plan_tier === "pro" ||
+      selectedPlace.plan_tier === "featured" ||
+      selectedPlace.is_featured === true;
+
+    try {
+      const payload: Record<string, unknown> = {
+        placeId: selectedPlace.id,
+        opening_hours: draft.opening_hours,
+        phone: draft.phone,
+        website: draft.website,
+        booking_url: draft.booking_url,
+        editorial_summary: draft.editorial_summary,
+        is_24h_emergency: draft.is_24h_emergency,
+        specialist_services: draft.specialist_services,
+        pet_types_supported: draft.pet_types_supported,
+      };
+      if (isPaidTier) {
+        payload.promo_title = draft.promo_title;
+        payload.promo_description = draft.promo_description;
+      }
+
+      const res = await fetch("/api/merchant/places", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "儲存商戶資料失敗");
+      setToast({ tone: "success", text: "✅ 商戶資料已更新並即時同步到前台地圖！" });
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      setToast({
+        tone: "error",
+        text: err instanceof Error && err.message ? err.message : "儲存商戶資料失敗",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    const supabase = supabaseBrowser();
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/merchant` },
+    });
+  };
+
+  const tierLabel = (place: MerchantPlace) => {
+    if (place.plan_tier === "featured" || place.is_featured) return "👑 精選置頂推廣版";
+    if (place.plan_tier === "pro") return "⭐ Pro 專業商戶版";
+    return "🆓 免費認證版";
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <div className="rounded-2xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm">
+              🏪 日日寵 商戶中心
+            </div>
+            <div className="hidden text-xs font-semibold text-slate-500 sm:block">
+              診所、寵物店、美容、保險、善終及寵物交通商戶專屬後台
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {signedInEmail ? (
+              <span className="hidden rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 md:inline">
+                {signedInEmail}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setNewStoreOpen(true)}
+              className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
+            >
+              ＋ 申請上架全新店舖
+            </button>
+            <Link
+              href="/"
+              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
+            >
+              ← 返回日日寵地圖
+            </Link>
+          </div>
+        </div>
+      </header>
+      <GuideSubmissionModal
+        open={newStoreOpen}
+        onClose={() => setNewStoreOpen(false)}
+        initialMode="merchant_new_place"
+        onSubmitted={(msg) => setToast({ tone: "success", text: msg })}
+      />
+
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        {!authChecked || loading ? (
+          <div className="rounded-3xl bg-white p-8 text-center text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-slate-200">
+            載入商戶中心資料中…
+          </div>
+        ) : !signedInEmail ? (
+          <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center shadow-lg ring-1 ring-slate-200">
+            <div className="text-3xl">🏪</div>
+            <h1 className="mt-3 text-xl font-black text-slate-900">登入日日寵商戶中心</h1>
+            <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-600">
+              管理你的診所／寵物商戶營業時間、電話與預約連結，以官方名義回覆家長評論，並隨時升級精選置頂曝光方案。
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleGoogleLogin()}
+              className="mt-6 w-full rounded-2xl bg-emerald-600 px-5 py-3.5 text-sm font-black text-white shadow-md hover:bg-emerald-700"
+            >
+              🔑 使用 Google 帳號登入商戶後台
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab("places")}
+                className={[
+                  "rounded-2xl px-4 py-2.5 text-sm font-black transition",
+                  activeTab === "places"
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100",
+                ].join(" ")}
+              >
+                🏥 我管理的商戶（{places.length}）
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("claims")}
+                className={[
+                  "rounded-2xl px-4 py-2.5 text-sm font-black transition",
+                  activeTab === "claims"
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100",
+                ].join(" ")}
+              >
+                🧾 我的認領申請（{claims.length}）
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("plans")}
+                className={[
+                  "rounded-2xl px-4 py-2.5 text-sm font-black transition",
+                  activeTab === "plans"
+                    ? "bg-amber-500 text-slate-950 shadow-sm"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100",
+                ].join(" ")}
+              >
+                👑 商戶推廣與收費方案
+              </button>
+            </div>
+
+            {activeTab === "places" ? (
+              places.length === 0 ? (
+                <div className="mt-5 rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
+                  <div className="text-2xl">🐾</div>
+                  <div className="mt-2 text-base font-black text-slate-900">你目前尚未綁定任何已認證商戶</div>
+                  <p className="mt-2 text-sm font-semibold text-slate-600">
+                    請先到前台「🐾 香港寵物指南」搜尋你的診所或商戶，打開詳情彈窗並點擊底部「🏪 申請免費認領」；管理員核實批准後即可在此自助管理。
+                  </p>
+                  <Link
+                    href="/?mode=life"
+                    className="mt-5 inline-flex rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    前往寵物指南認領商戶 →
+                  </Link>
+                </div>
+              ) : (
+                <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
+                  <div className="space-y-2.5">
+                    {places.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPlace(p)}
+                        className={[
+                          "w-full rounded-2xl border p-4 text-left transition",
+                          selectedPlaceId === p.id
+                            ? "border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-200"
+                            : "border-slate-200 bg-white hover:border-slate-300",
+                        ].join(" ")}
+                      >
+                        <div className="text-sm font-black text-slate-900">{p.name}</div>
+                        <div className="mt-1 text-xs font-semibold text-slate-500">{p.district}</div>
+                        <div className="mt-2 inline-flex rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-slate-700 ring-1 ring-slate-200">
+                          {tierLabel(p)}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {selectedPlace && draft ? (
+                    <div className="space-y-6">
+                      <MerchantAnalyticsCard
+                        key={`analytics-${selectedPlace.id}`}
+                        placeId={selectedPlace.id}
+                        placeName={selectedPlace.name}
+                      />
+
+                      <form
+                        onSubmit={(e) => void handleSaveProfile(e)}
+                        className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200 space-y-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h2 className="text-xl font-black text-slate-900">{selectedPlace.name}</h2>
+                            <div className="mt-1 text-xs font-semibold text-slate-500">
+                              📍 {selectedPlace.district} · {selectedPlace.address}
+                            </div>
+                          </div>
+                          <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 ring-1 ring-amber-200">
+                            {tierLabel(selectedPlace)}
+                          </span>
+                        </div>
+
+                        {toast ? (
+                          <div
+                            className={[
+                              "rounded-2xl px-4 py-3 text-xs font-bold ring-1",
+                              toast.tone === "success"
+                                ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                                : "bg-red-50 text-red-700 ring-red-200",
+                            ].join(" ")}
+                          >
+                            {toast.text}
+                          </div>
+                        ) : null}
+
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                          <label className="block">
+                            <div className="text-xs font-bold text-slate-600">聯絡電話</div>
+                            <input
+                              value={draft.phone}
+                              onChange={(e) => setDraft({ ...draft, phone: e.target.value })}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="例如：2549 2330"
+                            />
+                          </label>
+                          <label className="block">
+                            <div className="text-xs font-bold text-slate-600">官方網站</div>
+                            <input
+                              value={draft.website}
+                              onChange={(e) => setDraft({ ...draft, website: e.target.value })}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="https://..."
+                            />
+                          </label>
+                          <label className="block md:col-span-2">
+                            <div className="text-xs font-bold text-slate-600">網上預約連結（Booking URL）</div>
+                            <input
+                              value={draft.booking_url}
+                              onChange={(e) => setDraft({ ...draft, booking_url: e.target.value })}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="https://... 或 WhatsApp 預約連結"
+                            />
+                          </label>
+                          <label className="block md:col-span-2">
+                            <div className="text-xs font-bold text-slate-600">開放時間</div>
+                            <textarea
+                              value={draft.opening_hours}
+                              onChange={(e) => setDraft({ ...draft, opening_hours: e.target.value })}
+                              rows={2}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="星期一至日 09:00 - 21:00（或 24 小時營業）"
+                            />
+                          </label>
+                          <label className="block">
+                            <div className="text-xs font-bold text-slate-600">專科／特色服務（以頓號或逗號分隔）</div>
+                            <input
+                              value={draft.specialist_services}
+                              onChange={(e) => setDraft({ ...draft, specialist_services: e.target.value })}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="例如：24小時急診、骨科、牙科、珍禽異獸"
+                            />
+                          </label>
+                          <label className="block">
+                            <div className="text-xs font-bold text-slate-600">服務動物種類（以頓號或逗號分隔）</div>
+                            <input
+                              value={draft.pet_types_supported}
+                              onChange={(e) => setDraft({ ...draft, pet_types_supported: e.target.value })}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="例如：貓、狗、雀鳥、兔仔"
+                            />
+                          </label>
+                          <label className="block md:col-span-2">
+                            <div className="text-xs font-bold text-slate-600">商戶／診所簡介</div>
+                            <textarea
+                              value={draft.editorial_summary}
+                              onChange={(e) => setDraft({ ...draft, editorial_summary: e.target.value })}
+                              rows={3}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+                              placeholder="介紹診所／商戶特色、設備、收費透明度或交通指引…"
+                            />
+                          </label>
+                        </div>
+
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={draft.is_24h_emergency}
+                            onChange={(e) => setDraft({ ...draft, is_24h_emergency: e.target.checked })}
+                            className="h-4 w-4 rounded border-slate-300 text-red-600"
+                          />
+                          <span>🚑 提供 24 小時急診服務</span>
+                        </label>
+
+                        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-sm font-black text-amber-950">
+                              🎁 日日寵會員專屬優惠橫幅（Pro／精選置頂方案專屬）
+                            </div>
+                            {selectedPlace.plan_tier !== "pro" &&
+                            selectedPlace.plan_tier !== "featured" &&
+                            !selectedPlace.is_featured ? (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab("plans")}
+                                className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400"
+                              >
+                                查看升級方案 →
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <input
+                              value={draft.promo_title}
+                              onChange={(e) => setDraft({ ...draft, promo_title: e.target.value })}
+                              disabled={
+                                selectedPlace.plan_tier !== "pro" &&
+                                selectedPlace.plan_tier !== "featured" &&
+                                !selectedPlace.is_featured
+                              }
+                              placeholder="優惠標題（例：首次身體檢查 85 折）"
+                              className="w-full rounded-2xl border border-amber-200 bg-white px-3.5 py-2.5 text-sm font-semibold disabled:bg-slate-100 disabled:text-slate-400"
+                            />
+                            <input
+                              value={draft.promo_description}
+                              onChange={(e) => setDraft({ ...draft, promo_description: e.target.value })}
+                              disabled={
+                                selectedPlace.plan_tier !== "pro" &&
+                                selectedPlace.plan_tier !== "featured" &&
+                                !selectedPlace.is_featured
+                              }
+                              placeholder="優惠詳情（例：預約時出示日日寵頁面即享優惠）"
+                              className="w-full rounded-2xl border border-amber-200 bg-white px-3.5 py-2.5 text-sm font-semibold disabled:bg-slate-100 disabled:text-slate-400"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={saving}
+                            className="rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                          >
+                            {saving ? "儲存中…" : "💾 儲存商戶資料"}
+                          </button>
+                        </div>
+                      </form>
+
+                      <MerchantEshopManager
+                        key={selectedPlace.id}
+                        placeId={selectedPlace.id}
+                        placeName={selectedPlace.name}
+                        planTier={selectedPlace.plan_tier ?? "free"}
+                        defaultPhone={draft.phone}
+                      />
+
+                      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+                        <div className="text-xs font-bold text-slate-500">
+                          商戶權限提示：你可以以「{selectedPlace.name}」官方名義公開回覆每一則評論，但為保障平台公信力，商戶無法自行刪除或修改用戶評論。
+                        </div>
+                        <GuidePlaceReviewsSection
+                          placeId={selectedPlace.id}
+                          placeName={selectedPlace.name}
+                          googleMapsHref={buildGoogleMapsPlaceUrl(selectedPlace)}
+                          googleRating={parseGuidePlaceMetadata(selectedPlace.metadata).rating}
+                          googleReviewCount={parseGuidePlaceMetadata(selectedPlace.metadata).reviewCount}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            ) : activeTab === "claims" ? (
+              <div className="mt-5 space-y-3 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+                <div className="text-base font-black text-slate-900">🧾 我的商戶認領申請紀錄</div>
+                {claims.length === 0 ? (
+                  <div className="rounded-2xl bg-slate-50 p-6 text-center text-sm font-semibold text-slate-500">
+                    暫時未有任何認領申請紀錄。
+                  </div>
+                ) : (
+                  claims.map((c) => (
+                    <div key={c.id} className="rounded-2xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-sm font-black text-slate-900">
+                          {c.guide_places?.name || c.place_id}
+                        </div>
+                        <span
+                          className={[
+                            "rounded-full px-3 py-1 text-xs font-black",
+                            c.status === "approved"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : c.status === "rejected"
+                                ? "bg-red-50 text-red-700"
+                                : "bg-amber-50 text-amber-800",
+                          ].join(" ")}
+                        >
+                          {c.status === "approved" ? "🟢 已批准" : c.status === "rejected" ? "🔴 已拒絕" : "🟠 審批中"}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs font-semibold text-slate-500">
+                        聯絡人：{c.applicant_name} · {c.applicant_phone} · {c.applicant_email}
+                      </div>
+                      {c.admin_note ? (
+                        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                          管理員備註：{c.admin_note}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="text-xs font-black text-slate-500">FREE</div>
+                  <div className="mt-1 text-xl font-black text-slate-900">🆓 免費認證商戶</div>
+                  <div className="mt-2 text-2xl font-black text-slate-900">HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span></div>
+                  <ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">
+                    <li>✅ 獲得「已認證商戶」徽章</li>
+                    <li>✅ 自助更新營業時間、電話、網站與簡介</li>
+                    <li>✅ 以診所／商戶官方名義回覆用戶評論</li>
+                  </ul>
+                </div>
+
+                <div className="rounded-3xl border-2 border-emerald-500 bg-white p-6 shadow-md">
+                  <div className="text-xs font-black text-emerald-600">PRO · 最多商戶選用</div>
+                  <div className="mt-1 text-xl font-black text-slate-900">⭐ Pro 專業商戶版</div>
+                  <div className="mt-2 text-2xl font-black text-emerald-700">HK$380 <span className="text-xs font-semibold text-slate-500">/ 月</span></div>
+                  <ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">
+                    <li>✅ 包含免費版所有功能</li>
+                    <li>✅ 🛍️ 商戶 E-Shop 商品櫥窗（最多 6 件商品／套餐，一鍵 WhatsApp 落單或導流自家網店）</li>
+                    <li>✅ 專屬「🎁 會員優惠橫幅」吸引預約轉化</li>
+                    <li>✅ 優先顯示網上預約按鈕與專科標籤</li>
+                  </ul>
+                </div>
+
+                <div className="rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-6 shadow-md">
+                  <div className="text-xs font-black text-amber-700">FEATURED · 最高曝光</div>
+                  <div className="mt-1 text-xl font-black text-slate-900">👑 精選置頂推廣版</div>
+                  <div className="mt-2 text-2xl font-black text-amber-700">HK$880 <span className="text-xs font-semibold text-slate-500">/ 月</span></div>
+                  <ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">
+                    <li>✅ 包含 Pro 版所有功能</li>
+                    <li>✅ 🛍️ 商戶 E-Shop 無限件商品／服務上架</li>
+                    <li>✅ 分區及分類列表「置頂優先排序」</li>
+                    <li>✅ 金色「👑 精選推薦商戶」徽章搶眼曝光</li>
+                  </ul>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

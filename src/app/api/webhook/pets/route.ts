@@ -1,9 +1,19 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { geocodeIfNeeded, normalizeApifyPayload } from "@/lib/pets/normalize";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
+import {
+  geocodeHongKongServer,
+  parsePetPostWithAi,
+  persistRemoteImageToSupabase,
+} from "@/lib/pets/ai-post-parser";
 import type { PetInsert } from "@/lib/pets/db";
+import { normalizeApifyPayload } from "@/lib/pets/normalize";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
+import { sendWhatsAppText } from "@/lib/whatsapp/client";
+
+const MAX_ITEMS_PER_WEBHOOK = 25;
 
 function getSecret(req: Request) {
   const header =
@@ -15,14 +25,20 @@ function getSecret(req: Request) {
   return (m?.[1] ?? header).trim();
 }
 
-function pickDatasetId(payload: any) {
-  return (
-    payload?.resource?.defaultDatasetId ??
-    payload?.defaultDatasetId ??
-    payload?.data?.defaultDatasetId ??
-    payload?.eventData?.resource?.defaultDatasetId ??
-    null
-  );
+function pickDatasetId(payload: Record<string, unknown>) {
+  const resource = payload.resource as Record<string, unknown> | undefined;
+  const data = payload.data as Record<string, unknown> | undefined;
+  const eventData = payload.eventData as Record<string, unknown> | undefined;
+  const eventResource = eventData?.resource as Record<string, unknown> | undefined;
+
+  const candidate =
+    resource?.defaultDatasetId ??
+    payload.defaultDatasetId ??
+    data?.defaultDatasetId ??
+    eventResource?.defaultDatasetId ??
+    null;
+
+  return typeof candidate === "string" && candidate.trim() ? candidate.trim() : null;
 }
 
 async function fetchApifyDatasetItems(datasetId: string) {
@@ -42,6 +58,14 @@ async function fetchApifyDatasetItems(datasetId: string) {
   } catch {
     return null;
   }
+}
+
+function resolveAdminDashboardUrl(req: Request): string {
+  const base =
+    String(process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "").trim() ||
+    req.headers.get("origin") ||
+    "https://daydaypet.hk";
+  return `${base.replace(/\/+$/, "")}/admin/dashboard`;
 }
 
 export async function POST(req: Request) {
@@ -64,51 +88,180 @@ export async function POST(req: Request) {
   const firstPass = normalizeApifyPayload(payload);
   const datasetId =
     firstPass.items.length === 0 && payload && typeof payload === "object"
-      ? pickDatasetId(payload as any)
+      ? pickDatasetId(payload as Record<string, unknown>)
       : null;
   const fetchedItems = datasetId ? await fetchApifyDatasetItems(datasetId) : null;
   const { items: normalized, rejected } = fetchedItems
     ? normalizeApifyPayload(fetchedItems)
     : firstPass;
-  const withGeo = await geocodeIfNeeded(normalized);
-  const insertable = withGeo.filter((i) => Number.isFinite(i.lat) && Number.isFinite(i.lng));
-  const missingCoords = withGeo.length - insertable.length;
 
-  if (insertable.length > 0) {
-    const rows: PetInsert[] = insertable.map((i) => ({
+  const batch = normalized.slice(0, MAX_ITEMS_PER_WEBHOOK);
+  if (batch.length === 0) {
+    return Response.json({
+      ok: true,
+      received: 0,
+      rejected,
+      duplicatesSkipped: 0,
+      filteredOut: 0,
+      inserted: 0,
+      missingCoords: 0,
+      datasetFetched: Boolean(fetchedItems),
+    });
+  }
+
+  const supabase = supabaseAdmin();
+  const sourceUrls = Array.from(new Set(batch.map((i) => i.sourceUrl).filter(Boolean)));
+  const existingSet = new Set<string>();
+  if (sourceUrls.length > 0) {
+    const { data: existingRows } = await supabase
+      .from("pets")
+      .select("source_url")
+      .in("source_url", sourceUrls);
+    for (const row of existingRows ?? []) {
+      const url = typeof row.source_url === "string" ? row.source_url.trim() : "";
+      if (url) existingSet.add(url);
+    }
+  }
+
+  const freshItems = batch.filter((i) => !existingSet.has(i.sourceUrl));
+  const duplicatesSkipped = batch.length - freshItems.length;
+
+  const rowsToInsert: PetInsert[] = [];
+  const filteredOutReasons: Array<{ sourceUrl: string; reason: string }> = [];
+  let missingCoords = 0;
+
+  for (const item of freshItems) {
+    const rawText = [item.petName !== "（未命名）" ? item.petName : "", item.features, item.location]
+      .filter(Boolean)
+      .join("\n");
+
+    const parsed = await parsePetPostWithAi({
+      text: rawText,
+      sourceUrl: item.sourceUrl,
+      imageUrl: item.imageUrl,
+      postedAt: item.lostTime || null,
+      groupName: item.sourceLabel || null,
+    });
+
+    if (!parsed.is_relevant) {
+      filteredOutReasons.push({
+        sourceUrl: item.sourceUrl,
+        reason: parsed.reject_reason || "非有效走失／目擊求助帖文",
+      });
+      continue;
+    }
+
+    let lat: number | null = Number.isFinite(item.lat) ? item.lat : null;
+    let lng: number | null = Number.isFinite(item.lng) ? item.lng : null;
+
+    if (lat == null || lng == null) {
+      const geo = await geocodeHongKongServer(parsed.location || item.location || "", parsed.district);
+      if (geo) {
+        lat = geo.lat;
+        lng = geo.lng;
+      } else {
+        missingCoords += 1;
+      }
+    }
+
+    const storedImageUrl = await persistRemoteImageToSupabase(item.imageUrl, "fb-webhook");
+
+    rowsToInsert.push({
       user_id: null,
-      pet_name: i.petName,
-      pet_type: "other",
-      breed: null,
-      location: i.location || "",
-      manual_address: null,
-      district: null,
-      lost_time: i.lostTime || "",
-      features: i.features || "",
-      phone: i.phone || "",
+      pet_name: parsed.pet_name || item.petName || "（未命名）",
+      pet_type: parsed.pet_type,
+      breed: parsed.breed,
+      location: parsed.location || item.location || parsed.district || "",
+      manual_address: lat == null || lng == null ? parsed.location || item.location || null : null,
+      district: parsed.district,
+      lost_time: parsed.lost_time || item.lostTime || new Date().toISOString(),
+      features: parsed.features || item.features || "",
+      phone: parsed.phone || item.phone || "",
       enable_privacy: true,
-      image_url: i.imageUrl || "",
-      source_url: i.sourceUrl,
-      source_type: i.kind === "sighting" ? "repost_sighting" : "repost_owner",
-      source_link: i.sourceUrl || null,
-      case_type: i.kind === "sighting" ? "spotted_unrescued" : "lost",
+      image_url: storedImageUrl,
+      source_url: item.sourceUrl,
+      source_type: parsed.source_type,
+      source_link: item.sourceUrl || null,
+      case_type: parsed.case_type,
       status: "pending",
-      latitude: i.lat,
-      longitude: i.lng,
-    }));
-    const supabase = supabaseAdmin();
-    const { error } = await supabase.from("pets").upsert(rows, { onConflict: "source_url" });
+      latitude: lat,
+      longitude: lng,
+    });
+  }
+
+  let insertedRows: Array<{ id: string; pet_name: string; features: string | null }> = [];
+  if (rowsToInsert.length > 0) {
+    const { data, error } = await supabase
+      .from("pets")
+      .upsert(rowsToInsert, { onConflict: "source_url" })
+      .select("id,pet_name,features");
     if (error) {
       return Response.json({ error: error.message }, { status: 500 });
+    }
+    insertedRows = (data ?? []) as Array<{ id: string; pet_name: string; features: string | null }>;
+  }
+
+  let adminWhatsappSent = 0;
+  if (insertedRows.length > 0) {
+    try {
+      const settings = await getSystemSettings();
+      const adminWhatsappNumber = settings.admin_whatsapp_number.value;
+      const adminTemplate = settings.template_admin_notification.value;
+      const adminUrl = resolveAdminDashboardUrl(req);
+
+      if (adminWhatsappNumber) {
+        const first = insertedRows[0];
+        const summaryName =
+          insertedRows.length === 1
+            ? first.pet_name
+            : `${first.pet_name} 等共 ${insertedRows.length} 宗 FB 自動匯入個案`;
+        const summaryFeatures =
+          insertedRows.length === 1
+            ? first.features || "來自 Facebook 群組自動抓取"
+            : insertedRows
+                .slice(0, 5)
+                .map((r, idx) => `${idx + 1}. ${r.pet_name}`)
+                .join("、");
+
+        const message = renderSystemTemplate(adminTemplate, {
+          pet_name: summaryName,
+          description: summaryFeatures,
+          admin_url: adminUrl,
+        });
+
+        const whatsappResult = await sendWhatsAppText(adminWhatsappNumber, message);
+        if (whatsappResult.ok) adminWhatsappSent = 1;
+
+        await createNotificationDispatchLog({
+          petId: first.id,
+          ownerUserId: null,
+          channel: "whatsapp_admin_pending_report",
+          status: whatsappResult.ok ? "sent" : "failed",
+          metadata: {
+            source: "fb_apify_webhook",
+            batchCount: insertedRows.length,
+            receiverLabel: "管理員 WhatsApp (FB 自動抓取)",
+            receiverContact: adminWhatsappNumber,
+            templateKey: "template_admin_notification",
+            reason: whatsappResult.ok ? null : whatsappResult.reason,
+          },
+        }).catch(() => {});
+      }
+    } catch (error) {
+      console.warn("[webhook/pets] admin WhatsApp notify failed:", error);
     }
   }
 
   return Response.json({
     ok: true,
-    received: normalized.length,
+    received: batch.length,
     rejected,
-    inserted: insertable.length,
+    duplicatesSkipped,
+    filteredOut: filteredOutReasons.length,
+    filteredOutReasons: filteredOutReasons.slice(0, 10),
+    inserted: insertedRows.length,
     missingCoords,
+    adminWhatsappSent,
     datasetFetched: Boolean(fetchedItems),
   });
 }

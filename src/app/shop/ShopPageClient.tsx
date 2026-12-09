@@ -1,0 +1,485 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+
+import type { ShopProductItem } from "@/app/api/shop/route";
+import SecondhandMarketSection from "@/components/shop/SecondhandMarketSection";
+import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
+import { DISTRICTS_HK } from "@/lib/pets/district";
+import { SiteFooter } from "@/components/SiteFooterNotice";
+import { useSiteLogo } from "@/lib/site-logo/client";
+
+type CategoryChip = {
+  id: string;
+  name: string;
+  icon: string;
+};
+
+function buildWhatsAppOrderHref(item: ShopProductItem) {
+  const rawPhone = item.whatsapp_number || item.place.phone;
+  const digits = rawPhone.replace(/\D/g, "");
+  if (!digits) return "";
+  const fullNumber = digits.length === 8 ? `852${digits}` : digits;
+  const priceLabel = `HK$${Number(item.price_hkd).toLocaleString("en-HK")}`;
+  const text = `你好！我喺「日日寵 DayDayPet 寵物市集」見到「${item.place.name}」嘅【${item.title}】（${priceLabel}），想查詢／落單，唔該晒！`;
+  return `https://wa.me/${fullNumber}?text=${encodeURIComponent(text)}`;
+}
+
+export default function ShopPageClient() {
+  const { effectiveLogoUrl } = useSiteLogo();
+  const [marketTab, setMarketTab] = useState<"eshop" | "secondhand">("eshop");
+  const [items, setItems] = useState<ShopProductItem[]>([]);
+  const [categories, setCategories] = useState<CategoryChip[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [migrationPending, setMigrationPending] = useState(false);
+
+  const [selectedCategoryId, setSelectedCategoryId] = useState("all");
+  const [selectedDistrict, setSelectedDistrict] = useState("all");
+  const [onlyFeatured, setOnlyFeatured] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const res = await fetch("/api/shop", { cache: "no-store" });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          migrationPending?: boolean;
+          items?: ShopProductItem[];
+          categories?: CategoryChip[];
+        } | null;
+        if (!cancelled && res.ok && json?.ok) {
+          setMigrationPending(Boolean(json.migrationPending));
+          setItems(Array.isArray(json.items) ? json.items : []);
+          setCategories(Array.isArray(json.categories) ? json.categories : []);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      if (selectedCategoryId !== "all" && item.place.category_id !== selectedCategoryId) return false;
+      if (selectedDistrict !== "all" && item.place.district !== selectedDistrict) return false;
+      if (onlyFeatured && !item.isFeaturedPriority) return false;
+      if (q) {
+        const hay = [
+          item.title,
+          item.description,
+          item.badge_text,
+          item.place.name,
+          item.place.district,
+          item.place.category_name,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [items, selectedCategoryId, selectedDistrict, onlyFeatured, searchQuery]);
+
+  return (
+    <div className="min-h-screen bg-[#FFFDF9] text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white">
+        {/* 電腦版統一頁頂 (≥1280px) */}
+        <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
+          <Link href="/" className="flex shrink-0 items-center justify-start">
+            <img
+              key={effectiveLogoUrl}
+              src={effectiveLogoUrl}
+              alt="日日寵"
+              className="h-24 w-auto object-contain"
+              loading="eager"
+              onLoad={(e) => {
+                e.currentTarget.style.display = "";
+              }}
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+          </Link>
+
+          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+            <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
+              <Link
+                href="/?mode=sos"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🚨 SOS 尋寵地圖
+              </Link>
+              <Link
+                href="/?mode=life"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🐾 寵物指南地圖
+              </Link>
+              <Link
+                href="/services"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🚗 保險・Call車・上門
+              </Link>
+              <Link
+                href="/adopt"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                ❤️ 寵物領養
+              </Link>
+              <span className="whitespace-nowrap rounded-2xl bg-orange-500 px-3.5 py-2.5 text-center text-sm font-black text-white shadow">
+                🛍️ 寵物市集
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/merchant"
+              className="rounded-2xl bg-orange-500 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600"
+            >
+              🏪 商戶上架 / 進駐
+            </Link>
+          </div>
+        </div>
+
+        {/* 手機及平板版統一頁頂 (<1280px) */}
+        <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
+          <div className="flex w-full items-center justify-between">
+            <Link href="/" className="flex shrink-0 items-center">
+              <img
+                key={effectiveLogoUrl}
+                src={effectiveLogoUrl}
+                alt="日日寵"
+                className="h-12 w-auto object-contain sm:h-14"
+                loading="eager"
+                onLoad={(e) => {
+                  e.currentTarget.style.display = "";
+                }}
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            </Link>
+            <Link
+              href="/merchant"
+              className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-black text-white shadow-sm sm:px-4 sm:py-2"
+            >
+              🏪 商戶上架
+            </Link>
+          </div>
+
+          <div className="grid w-full grid-cols-5 gap-1">
+            <Link
+              href="/?mode=sos"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🚨 SOS</span>
+              <span className="hidden sm:inline">🚨 SOS 尋寵</span>
+            </Link>
+            <Link
+              href="/?mode=life"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🐾 地圖</span>
+              <span className="hidden sm:inline">🐾 寵物指南地圖</span>
+            </Link>
+            <Link
+              href="/services"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🚗 上門</span>
+              <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
+            </Link>
+            <Link
+              href="/adopt"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">❤️ 領養</span>
+              <span className="hidden sm:inline">❤️ 寵物領養</span>
+            </Link>
+            <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-orange-500 px-1.5 py-1.5 text-[11px] font-bold text-white shadow-sm sm:text-xs">
+              <span className="sm:hidden">🛍️ 市集</span>
+              <span className="hidden sm:inline">🛍️ 寵物市集</span>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {migrationPending ? (
+          <div className="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm font-semibold text-amber-900">
+            商戶商品資料表 `merchant_products` 尚未建立，請先到 Supabase Dashboard → SQL Editor 執行{" "}
+            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs">
+              supabase/migrations/048_merchant_eshop_products.sql
+            </code>
+            。
+          </div>
+        ) : null}
+
+        {/* Warm Hero */}
+        <section className="mb-6 rounded-3xl border border-orange-200/70 bg-gradient-to-r from-[#FFF3E6] via-[#FFF9F2] to-[#ECFDF5] p-6 shadow-sm sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="max-w-xl">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-4 py-1.5 text-sm font-black text-orange-900 ring-1 ring-orange-200/80">
+                🛍️ 日日寵認證商戶 E-Shop · 精選商戶置頂推薦
+              </div>
+              <h1 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                香港寵物精選商品與服務套餐
+              </h1>
+              <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-600 sm:text-base">
+                匯集香港認證獸醫體檢、寵物用品、美容寄宿及專車套餐，睇中可直接 WhatsApp 聯絡商戶落單或前往官方網店購買。
+              </p>
+            </div>
+            <Link
+              href="/merchant"
+              className="rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-md shadow-orange-200/70 transition hover:-translate-y-0.5 hover:bg-orange-600"
+            >
+              🏪 我是商戶 · 上架商品
+            </Link>
+          </div>
+        </section>
+
+        {/* 2-Tab Market Switcher: Merchant E-Shop vs Secondhand */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-2xl bg-slate-100 p-1.5 shadow-inner">
+            <button
+              type="button"
+              onClick={() => setMarketTab("eshop")}
+              className={[
+                "rounded-xl px-5 py-2.5 text-sm font-black transition",
+                marketTab === "eshop"
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-white/80",
+              ].join(" ")}
+            >
+              🏪 商戶精選 E-Shop
+            </button>
+            <button
+              type="button"
+              onClick={() => setMarketTab("secondhand")}
+              className={[
+                "rounded-xl px-5 py-2.5 text-sm font-black transition",
+                marketTab === "secondhand"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-white/80",
+              ].join(" ")}
+            >
+              ♻️ 二手閒置 / 免費轉贈
+            </button>
+          </div>
+        </div>
+
+        {marketTab === "secondhand" ? (
+          <SecondhandMarketSection />
+        ) : (
+          <>
+        {/* Filter bar */}
+        <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategoryId("all")}
+              className={[
+                "rounded-full px-4 py-2 text-sm font-bold transition",
+                selectedCategoryId === "all"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+              ].join(" ")}
+            >
+              全部商品
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategoryId(cat.id)}
+                className={[
+                  "rounded-full px-4 py-2 text-sm font-bold transition",
+                  selectedCategoryId === cat.id
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                ].join(" ")}
+              >
+                {cat.icon} {cat.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setOnlyFeatured((prev) => !prev)}
+              className={[
+                "rounded-full px-4 py-2 text-sm font-bold transition",
+                onlyFeatured
+                  ? "bg-amber-400 text-slate-950 shadow-sm"
+                  : "bg-amber-50 text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100",
+              ].join(" ")}
+            >
+              👑 只看精選置頂
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedDistrict}
+              onChange={(e) => setSelectedDistrict(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
+            >
+              <option value="all">全港地區</option>
+              {DISTRICTS_HK.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜尋商品、套餐、店名…"
+              className="w-52 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold placeholder:text-slate-400 focus:border-orange-400 focus:outline-none"
+            />
+          </div>
+        </section>
+
+        {/* Product Grid */}
+        {loading ? (
+          <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center text-sm font-bold text-slate-500">
+            載入商戶商品中…
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-orange-200 bg-white p-12 text-center">
+            <div className="text-4xl">🛍️</div>
+            <div className="mt-2 text-lg font-black text-slate-900">暫時未有上架商品或服務套餐</div>
+            <div className="mt-1.5 text-sm font-semibold text-slate-600">
+              Pro 及 Featured 認證商戶可於商戶後台上架商品，Featured 精選商戶更享市集置頂曝光！
+            </div>
+            <Link
+              href="/merchant"
+              className="mt-5 inline-flex rounded-xl bg-orange-500 px-6 py-3 text-sm font-black text-white shadow-sm hover:bg-orange-600"
+            >
+              🏪 前往商戶管理中心上架
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredItems.map((item) => {
+              const waHref = buildWhatsAppOrderHref(item);
+              const hasDiscount =
+                item.original_price_hkd != null &&
+                Number(item.original_price_hkd) > Number(item.price_hkd);
+
+              return (
+                <article
+                  key={item.id}
+                  className={[
+                    "flex flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
+                    item.isFeaturedPriority
+                      ? "border-amber-300 ring-2 ring-amber-200/70"
+                      : "border-slate-200 hover:border-orange-300",
+                  ].join(" ")}
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.title}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-orange-50/70 text-5xl">
+                        {item.place.category_icon || "🛍️"}
+                      </div>
+                    )}
+
+                    <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                      {item.isFeaturedPriority ? (
+                        <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
+                          👑 精選置頂
+                        </span>
+                      ) : null}
+                      {item.badge_text ? (
+                        <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-black text-white shadow-sm">
+                          {item.badge_text}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
+                      <span className="truncate">
+                        {item.place.category_icon} {item.place.name}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600">
+                        {item.place.district}
+                      </span>
+                    </div>
+
+                    <h2 className="mt-2 text-lg font-black text-slate-900">{item.title}</h2>
+
+                    {item.description ? (
+                      <p className="mt-1.5 line-clamp-2 flex-1 text-sm font-medium leading-relaxed text-slate-600">
+                        {item.description}
+                      </p>
+                    ) : (
+                      <div className="flex-1" />
+                    )}
+
+                    <div className="mt-4 flex items-baseline gap-2">
+                      <span className="text-xl font-black text-orange-600">
+                        HK${Number(item.price_hkd).toLocaleString("en-HK")}
+                      </span>
+                      {hasDiscount ? (
+                        <span className="text-sm font-semibold text-slate-400 line-through">
+                          HK${Number(item.original_price_hkd).toLocaleString("en-HK")}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3.5">
+                      {item.purchase_url ? (
+                        <a
+                          href={item.purchase_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => trackGuidePlaceEvent(item.place_id, "shop_click")}
+                          className="flex-1 rounded-xl bg-orange-500 px-3.5 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
+                        >
+                          🛒 前往網店購買 ↗
+                        </a>
+                      ) : null}
+                      {waHref ? (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => trackGuidePlaceEvent(item.place_id, "whatsapp_order")}
+                          className="flex-1 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                        >
+                          💬 WhatsApp 落單
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+          </>
+        )}
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

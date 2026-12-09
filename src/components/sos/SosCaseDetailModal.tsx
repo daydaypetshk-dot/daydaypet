@@ -1,0 +1,572 @@
+"use client";
+
+import { useState } from "react";
+
+import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
+import { downloadStoryPng } from "@/components/PosterGenerator";
+import { formatHongKongDateTime, type SosCase } from "@/components/sos/SosListPrimitives";
+import { getContactActionTarget } from "@/lib/pets/contact-identity";
+import { buildSosSocialPostCopy } from "@/lib/pets/social-copy";
+
+type SosCaseDetailModalProps = {
+  pet: SosCase | null;
+  onClose: () => void;
+  onOpenScamWarning: (href: string, kind: "whatsapp" | "tel") => void;
+  onQuickDownloadPoster: () => void;
+  isQuickDownloading: boolean;
+  showToast: (msg: string, tone?: "error" | "success") => void;
+  timelineReportOpen: boolean;
+  timelineReportTime: string;
+  timelineReportText: string;
+  timelineReportImageUrl: string;
+  isSubmittingTimelineReport: boolean;
+  onOpenTimelineReport: () => void;
+  onCloseTimelineReport: () => void;
+  onChangeTimelineReportTime: (value: string) => void;
+  onChangeTimelineReportText: (value: string) => void;
+  onHandleTimelineImageFile: (file?: File) => void;
+  onClearTimelineReportImage: () => void;
+  onSubmitTimelineReport: () => void;
+  formatTimelineTimeForDisplay: (raw: string) => string;
+  onOpenTimelineLightbox: (url?: string | null) => void;
+};
+
+/**
+ * Detail modal for an SOS lost/spotted/rescued pet case with direct contact, poster PDF, and live sighting timeline.
+ */
+export default function SosCaseDetailModal({
+  pet,
+  onClose,
+  onOpenScamWarning,
+  onQuickDownloadPoster,
+  isQuickDownloading,
+  showToast,
+  timelineReportOpen,
+  timelineReportTime,
+  timelineReportText,
+  timelineReportImageUrl,
+  isSubmittingTimelineReport,
+  onOpenTimelineReport,
+  onCloseTimelineReport,
+  onChangeTimelineReportTime,
+  onChangeTimelineReportText,
+  onHandleTimelineImageFile,
+  onClearTimelineReportImage,
+  onSubmitTimelineReport,
+  formatTimelineTimeForDisplay,
+  onOpenTimelineLightbox,
+}: SosCaseDetailModalProps) {
+  const [isDownloadingStory, setIsDownloadingStory] = useState(false);
+
+  if (!pet) return null;
+
+  const raw = String(pet.phone || "").trim();
+  const cleanPhone = raw.replace(/[\s\-+()]/g, "");
+  const digits = cleanPhone.replace(/\D/g, "");
+  const telHref = digits
+    ? digits.startsWith("852")
+      ? `tel:+${digits}`
+      : `tel:${digits}`
+    : "";
+  let formattedPhone = "";
+  if (digits) {
+    if (digits.startsWith("852")) {
+      formattedPhone = digits;
+    } else if (digits.length === 8) {
+      formattedPhone = `852${digits}`;
+    } else {
+      formattedPhone = digits;
+    }
+  }
+  const contactTarget = getContactActionTarget(pet.contactIdentityType);
+  const originalPostUrl = String(pet.sourceUrl || "").trim();
+  const hasOriginalPostUrl = /^https?:\/\//i.test(originalPostUrl);
+  const currentCasePageUrl =
+    typeof window !== "undefined"
+      ? new URL(`/sos/${encodeURIComponent(pet.id)}`, window.location.origin).toString()
+      : `/sos/${encodeURIComponent(pet.id)}`;
+  const petTitle = String(pet.title || "").trim() || "尋寵案件";
+  const petDistrict = String(pet.district || "").trim();
+  const petLocation = String(pet.locationName || "").trim();
+  const caseTitleLine = `🐾 案件名稱：${petTitle}`;
+  const locationLine = `📍 地區/地點：${petDistrict ? `${petDistrict} ` : ""}${petLocation}`.trimEnd();
+  const originalPostBlock = hasOriginalPostUrl
+    ? `\n🧾 主 post / 原貼文連結：\n${originalPostUrl}\n`
+    : "";
+  const msg = [
+    "你好，我在【日日寵 DayDayPet】看到你發布的尋寵案件：",
+    caseTitleLine,
+    locationLine + originalPostBlock,
+    `🌐 平台案件連結：\n${currentCasePageUrl}`,
+    "",
+    "想向你查詢關於這隻毛孩的詳細情況，謝謝！",
+  ].join("\n");
+  const encodedMessage = encodeURIComponent(msg);
+  const whatsappHref = formattedPhone
+    ? `https://wa.me/${formattedPhone}?text=${encodedMessage}`
+    : "";
+  const sourceHref = String(pet.sourceUrl || "").trim();
+  const canOpenSourceHref = /^https?:\/\//i.test(sourceHref);
+  const isPrivacyProtectionEnabled = pet.enablePrivacy !== false;
+  const featureText = (() => {
+    const t = String(pet.features || "").trim();
+    if (!t) return "暫無描述";
+    if (/^(na|n\/a|null|nil|無|未知)$/i.test(t)) return "暫無描述";
+    return t;
+  })();
+
+  return (
+    <div className="fixed inset-0 z-[1550] bg-black/50 backdrop-blur-sm" onClick={onClose}>
+      <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-6">
+        <div
+          className="relative z-50 mx-auto w-full max-h-[85vh] md:max-h-[90vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="sticky top-0 z-10 bg-white pb-3 border-b border-gray-100 pt-4 md:pt-6">
+            <div className="px-4 md:px-6 flex items-start justify-between gap-4">
+              <div className="pr-10 text-2xl sm:text-[2.2rem] font-black leading-tight text-gray-900">
+                {pet.title}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="關閉彈窗"
+                className="p-2 text-gray-500 hover:text-gray-800 transition-colors shrink-0"
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div className="max-h-[calc(85vh-5.5rem)] md:max-h-[calc(90vh-6rem)] overflow-y-auto pt-4 md:pt-6">
+            <div className="px-4 pb-6 md:px-6">
+              <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
+                <div className="space-y-4">
+                  <div className="rounded-2xl bg-white p-1">
+                    <div className="space-y-3">
+                      <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
+                        <div className="text-base font-medium text-slate-800">
+                          <span className="font-black">👤 聯絡人身份：</span>
+                          {pet.contactIdentity}
+                        </div>
+                        <div className="text-base font-medium text-slate-800">
+                          <span className="font-black">📍 詳細地點：</span>
+                          {pet.locationName}
+                        </div>
+                        <div className="text-base font-medium text-slate-800">
+                          <span className="font-black">⏰ 發生時間：</span>
+                          {formatHongKongDateTime(pet.lostTime)}
+                        </div>
+                        {pet.breed ? (
+                          <div className="text-base font-medium text-slate-800">
+                            <span className="font-black">🏷️ 品種：</span>
+                            {pet.breed}
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
+                        <div className="text-sm font-bold text-slate-600">📞 聯絡方式</div>
+                        <div className="mt-1.5 text-base font-bold leading-relaxed text-red-700">
+                          {!whatsappHref && !telHref
+                            ? canOpenSourceHref
+                              ? "報料人未留電話，請按下方「🧾 主 post / 原貼文連結」或提交目擊回報聯絡。"
+                              : "報料人未留電話，請於下方「實時目擊時間軸」提交最新線索。"
+                            : isPrivacyProtectionEnabled
+                              ? `已啟用防騙隱私保護，請按下方綠色「WhatsApp ${contactTarget}」按鈕聯絡。`
+                              : pet.phone}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-gray-50 p-4 text-lg font-medium leading-relaxed text-gray-700">
+                        <div className="mb-2 text-sm font-bold text-slate-600">🐾 毛孩特徵</div>
+                        <div>{featureText}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 pb-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = String(pet.sourceUrl || "").trim();
+                        if (/^https?:\/\//i.test(url)) {
+                          window.open(url, "_blank", "noopener,noreferrer");
+                          return;
+                        }
+                        showToast("此案件暫無附帶第三方原貼文連結", "error");
+                      }}
+                      disabled={!canOpenSourceHref}
+                      className={[
+                        "w-full py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 mb-2",
+                        canOpenSourceHref
+                          ? "bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium cursor-pointer"
+                          : "bg-slate-50 border border-slate-200 text-slate-400 font-medium cursor-not-allowed",
+                      ].join(" ")}
+                    >
+                      🧾 主 post / 原貼文連結
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <a
+                        href={whatsappHref || "#"}
+                        target={whatsappHref ? "_blank" : undefined}
+                        rel={whatsappHref ? "noopener noreferrer" : undefined}
+                        className={[
+                          "flex items-center justify-center gap-1.5 rounded-2xl px-3 py-3.5 text-center text-sm font-black text-white shadow-sm",
+                          whatsappHref ? "bg-[#25D366] hover:bg-[#20ba5a]" : "bg-slate-300",
+                        ].join(" ")}
+                        aria-disabled={!whatsappHref}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          if (!whatsappHref) {
+                            showToast("此案件貼主未提供 WhatsApp 聯絡電話，請使用其他方式聯絡。", "error");
+                            return;
+                          }
+                          if (isPrivacyProtectionEnabled) {
+                            onOpenScamWarning(whatsappHref, "whatsapp");
+                            return;
+                          }
+                          window.open(whatsappHref, "_blank");
+                        }}
+                      >
+                        <svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor" aria-hidden="true">
+                          <path d="M16 3C9.383 3 4 8.383 4 15c0 2.27.634 4.468 1.84 6.385L4.5 29l7.805-1.297A11.93 11.93 0 0 0 16 27c6.617 0 12-5.383 12-12S22.617 3 16 3zm0 21.6c-1.97 0-3.9-.527-5.58-1.523l-.4-.236-4.63.77.78-4.515-.257-.416A9.552 9.552 0 0 1 6.4 15C6.4 9.706 10.706 5.4 16 5.4S25.6 9.706 25.6 15 21.294 24.6 16 24.6zm5.513-7.208c-.302-.152-1.785-.88-2.062-.98-.277-.1-.479-.152-.68.152-.202.303-.781.98-.959 1.183-.176.202-.353.227-.655.076-.302-.152-1.274-.469-2.426-1.495-.896-.798-1.5-1.784-1.676-2.087-.176-.303-.019-.466.133-.618.136-.135.303-.353.454-.53.152-.176.202-.303.303-.505.101-.202.05-.379-.025-.53-.076-.152-.68-1.637-.932-2.24-.245-.589-.494-.509-.68-.519l-.58-.01c-.202 0-.53.076-.807.379-.277.303-1.06 1.036-1.06 2.526 0 1.49 1.086 2.93 1.237 3.132.152.202 2.14 3.269 5.183 4.585.724.312 1.288.499 1.728.639.726.231 1.386.198 1.907.12.582-.087 1.785-.73 2.037-1.434.252-.705.252-1.309.176-1.434-.075-.126-.277-.202-.579-.354z" />
+                        </svg>
+                        {`WhatsApp ${contactTarget}`}
+                      </a>
+                      <a
+                        href={telHref || "#"}
+                        className={[
+                          "flex items-center justify-center rounded-2xl border px-3 py-3.5 text-center text-sm font-black shadow-sm",
+                          telHref
+                            ? "border-red-200 bg-white text-red-700 hover:bg-red-50"
+                            : "border-slate-200 bg-slate-50 text-slate-400",
+                        ].join(" ")}
+                        aria-disabled={!telHref}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          if (!telHref) return;
+                          if (isPrivacyProtectionEnabled) {
+                            onOpenScamWarning(telHref, "tel");
+                            return;
+                          }
+                          window.location.href = telHref;
+                        }}
+                      >
+                        {`📞 致電${contactTarget}`}
+                      </a>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={onQuickDownloadPoster}
+                        disabled={isQuickDownloading}
+                        className={[
+                          "rounded-2xl bg-orange-500 px-3 py-3.5 text-center text-xs font-black text-white shadow-sm",
+                          isQuickDownloading ? "opacity-60" : "hover:bg-orange-600",
+                        ].join(" ")}
+                      >
+                        {isQuickDownloading ? "⏳ 生成中…" : "📄 下載街招 PDF"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isDownloadingStory}
+                        onClick={async () => {
+                          if (isDownloadingStory) return;
+                          setIsDownloadingStory(true);
+                          try {
+                            const origin =
+                              typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                            await downloadStoryPng({
+                              petName: pet.title,
+                              location: pet.locationName,
+                              lostTime: pet.lostTime,
+                              features: featureText,
+                              phone: isPrivacyProtectionEnabled ? "" : pet.phone || "",
+                              petImage: pet.photoUrl || "",
+                              mapSnapshotUrl: "",
+                              qrUrl: `${origin}/sos/${encodeURIComponent(pet.id)}`,
+                            });
+                            showToast("📱 已下載 IG Story / WhatsApp 轉發圖（1080×1920）", "success");
+                          } catch {
+                            showToast("生成轉發圖失敗，請稍後再試", "error");
+                          } finally {
+                            setIsDownloadingStory(false);
+                          }
+                        }}
+                        className="rounded-2xl border border-orange-200 bg-orange-50 px-3 py-3.5 text-center text-xs font-black text-orange-800 shadow-sm transition hover:bg-orange-100 disabled:opacity-60"
+                      >
+                        {isDownloadingStory ? "⏳ 生成中…" : "📱 下載 Story 轉發圖"}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const origin =
+                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                          const copy = buildSosSocialPostCopy({
+                            id: pet.id,
+                            title: pet.title,
+                            caseType: pet.caseType,
+                            district: pet.district,
+                            locationName: pet.locationName,
+                            lostTime: pet.lostTime,
+                            breed: pet.breed,
+                            features: featureText,
+                            phone: pet.phone,
+                            hidePhone: isPrivacyProtectionEnabled,
+                            origin,
+                          });
+                          try {
+                            await navigator.clipboard.writeText(copy);
+                            showToast("📣 已複製 FB / IG / Threads / WhatsApp 轉發文案！", "success");
+                          } catch {
+                            showToast("複製失敗，請手動複製連結", "error");
+                          }
+                        }}
+                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-center text-xs font-black text-slate-800 shadow-sm transition hover:bg-slate-100"
+                      >
+                        📣 複製 FB / IG / Threads 文案
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const origin =
+                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                          const copy = buildSosSocialPostCopy({
+                            id: pet.id,
+                            title: pet.title,
+                            caseType: pet.caseType,
+                            district: pet.district,
+                            locationName: pet.locationName,
+                            lostTime: pet.lostTime,
+                            breed: pet.breed,
+                            features: featureText,
+                            phone: pet.phone,
+                            hidePhone: isPrivacyProtectionEnabled,
+                            origin,
+                          });
+                          window.open(`https://wa.me/?text=${encodeURIComponent(copy)}`, "_blank", "noopener,noreferrer");
+                        }}
+                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-center text-xs font-black text-emerald-800 shadow-sm transition hover:bg-emerald-100"
+                      >
+                        💬 一鍵轉發到 WhatsApp
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  {pet.photoUrl ? (
+                    <div
+                      className="relative rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5"
+                      style={{ position: "relative" }}
+                    >
+                      <img
+                        src={pet.photoUrl}
+                        alt={pet.title}
+                        className="aspect-[4/3] w-full object-cover md:aspect-square"
+                        loading="lazy"
+                      />
+                      <div
+                        style={{
+                          position: "absolute",
+                          right: "0px",
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          zIndex: 99999,
+                          backgroundColor: "white",
+                          color: "#0f172a",
+                          padding: "11px 18px",
+                          borderRadius: "6px 0 0 6px",
+                          boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
+                          fontWeight: 900,
+                          fontSize: "15px",
+                          letterSpacing: "0.2em",
+                          whiteSpace: "nowrap",
+                          borderLeft: "1px solid #e2e8f0",
+                          borderTop: "1px solid #e2e8f0",
+                          borderBottom: "1px solid #e2e8f0",
+                          pointerEvents: "none",
+                          userSelect: "none",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                      >
+                        <span
+                          style={{
+                            letterSpacing: "normal",
+                            marginRight: "6px",
+                            fontSize: "16px",
+                          }}
+                        >
+                          🐾
+                        </span>
+                        日日寵 尋寵地圖
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5 md:aspect-square">
+                      暫無相片
+                    </div>
+                  )}
+                </div>
+
+                <div className="md:col-span-2">
+                  <div className="mt-1 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="text-sm font-black text-slate-900">實時目擊時間軸</div>
+                      <button
+                        type="button"
+                        onClick={onOpenTimelineReport}
+                        className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white"
+                      >
+                        ➕ 報告最新目擊
+                      </button>
+                    </div>
+
+                    {timelineReportOpen ? (
+                      <div className="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+                        <label className="block">
+                          <div className="text-xs font-black text-slate-700">目擊時間</div>
+                          <input
+                            value={timelineReportTime}
+                            onChange={(e) => onChangeTimelineReportTime(e.target.value)}
+                            className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                            placeholder="2026年06月15日 16:30"
+                          />
+                        </label>
+
+                        <label className="mt-3 block">
+                          <div className="text-xs font-black text-slate-700">情報內容描述</div>
+                          <textarea
+                            value={timelineReportText}
+                            onChange={(e) => onChangeTimelineReportText(e.target.value)}
+                            className="mt-2 min-h-[84px] w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                            placeholder="例：在太安樓地下街看見一隻橙色貓貓往港鐵站方向跑去"
+                          />
+                        </label>
+
+                        <div className="mt-3">
+                          <div className="text-xs font-black text-slate-700">📸 上傳現場相片 (選填)</div>
+                          <label
+                            htmlFor="timeline-sighting-image"
+                            className="mt-2 flex cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-center"
+                          >
+                            <div>
+                              <div className="text-sm font-black text-slate-900">
+                                {timelineReportImageUrl ? "重新選擇現場相片" : "點擊上傳現場相片"}
+                              </div>
+                              <div className="mt-1 text-xs font-semibold text-slate-500">
+                                支援 JPG / PNG / WEBP，大小上限 5MB
+                              </div>
+                            </div>
+                          </label>
+                          <input
+                            id="timeline-sighting-image"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="hidden"
+                            onChange={(e) => onHandleTimelineImageFile(e.target.files?.[0])}
+                          />
+
+                          {timelineReportImageUrl ? (
+                            <div className="mt-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                              <div className="relative overflow-hidden rounded-xl">
+                                <img
+                                  src={timelineReportImageUrl}
+                                  alt="最新目擊現場相片預覽"
+                                  className="h-32 w-full object-cover"
+                                />
+                                <PhotoWatermarkOverlay />
+                              </div>
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                <label
+                                  htmlFor="timeline-sighting-image"
+                                  className="cursor-pointer rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-900 ring-1 ring-slate-200"
+                                >
+                                  重選圖片
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={onClearTimelineReportImage}
+                                  className="rounded-xl bg-white px-3 py-2 text-xs font-black text-red-600 ring-1 ring-slate-200"
+                                >
+                                  刪除圖片
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={onSubmitTimelineReport}
+                            disabled={isSubmittingTimelineReport}
+                            className={[
+                              "rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white",
+                              isSubmittingTimelineReport ? "opacity-60" : "",
+                            ].join(" ")}
+                          >
+                            {isSubmittingTimelineReport ? "⏳ 提交中…" : "📤 提交情報"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onCloseTimelineReport}
+                            className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-black text-slate-900"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="mt-3 space-y-3">
+                      {pet.timeline.length === 0 ? (
+                        <div className="text-sm font-semibold text-slate-600">暫無目擊紀錄更新</div>
+                      ) : (
+                        pet.timeline.map((t, idx) => (
+                          <div key={`${t.time}-${idx}`} className="relative pl-6">
+                            <div className="absolute left-2 top-0 h-full border-l-2 border-slate-200" />
+                            <div className="absolute left-[7px] top-1 h-3 w-3 rounded-full bg-slate-900" />
+                            <div className="text-sm font-bold text-slate-900">
+                              {formatTimelineTimeForDisplay(t.time)}{" "}
+                              <span className="font-medium text-slate-700">{t.text}</span>
+                            </div>
+                            {t.imageUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenTimelineLightbox(t.imageUrl)}
+                                className="relative z-10 mt-2 inline-flex w-fit cursor-pointer overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-slate-400 pointer-events-auto"
+                                aria-label="放大查看目擊現場相片"
+                              >
+                                <img
+                                  src={t.imageUrl}
+                                  alt="最新目擊現場相片"
+                                  className="pointer-events-none block h-28 w-auto max-w-xs object-cover"
+                                  loading="lazy"
+                                />
+                                <PhotoWatermarkOverlay />
+                              </button>
+                            ) : null}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

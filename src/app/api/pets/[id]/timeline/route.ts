@@ -96,65 +96,9 @@ function normalizeSightingTime(raw: string) {
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params;
-    const traceId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    // #region debug-point A:entry
-    (() => {
-      const fs = require("fs");
-      const p = ".dbg/sighting-no-logs.env";
-      let u = "http://127.0.0.1:7780/event";
-      let s = "sighting-no-logs";
-      try {
-        const e = fs.readFileSync(p, "utf8");
-        u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-        s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-      } catch {}
-      fetch(u, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: s,
-          runId: "pre",
-          hypothesisId: "A",
-          location: "src/app/api/pets/[id]/timeline/route.ts:entry",
-          msg: "[DEBUG] timeline POST entry",
-          data: { petId: id },
-          ts: Date.now(),
-          traceId,
-        }),
-      }).catch(() => {});
-    })();
-    // #endregion
     if (!id || !isUuid(id)) {
-      // #region debug-point B:invalid-pet-id
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "B",
-            location: "src/app/api/pets/[id]/timeline/route.ts:invalid-id",
-            msg: "[DEBUG] invalid pet id, returning 400",
-            data: { petId: id },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       return NextResponse.json({ error: "Invalid pet id" }, { status: 400 });
     }
-    console.log("====== 收到前端目擊報告請求 ======");
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -174,33 +118,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
     const authResult = await getSupabaseUserSafely(supabaseAuth, "[timeline]");
     if (!authResult.user) {
-      // #region debug-point B:auth-rejected
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "B",
-            location: "src/app/api/pets/[id]/timeline/route.ts:auth",
-            msg: "[DEBUG] auth rejected, returning 401",
-            data: { petId: id, reason: authResult.reason || "" },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       console.error("[timeline] auth guard rejected request", { petId: id, reason: authResult.reason });
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -233,92 +150,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       return NextResponse.json({ error: rowError.message }, { status: 400 });
     }
     if (!row) {
-      // #region debug-point B:pet-not-found
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "B",
-            location: "src/app/api/pets/[id]/timeline/route.ts:pet-not-found",
-            msg: "[DEBUG] pet not found, returning 404",
-            data: { petId: id },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
     if (row.status !== "approved") {
-      // #region debug-point B:pet-not-approved
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "B",
-            location: "src/app/api/pets/[id]/timeline/route.ts:pet-status",
-            msg: "[DEBUG] pet not approved, returning 400",
-            data: { petId: id, status: row.status || "" },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       return NextResponse.json({ error: "Only approved cases accept sightings" }, { status: 400 });
     }
-    // #region debug-point B:pet-approved
-    (() => {
-      const fs = require("fs");
-      const p = ".dbg/sighting-no-logs.env";
-      let u = "http://127.0.0.1:7780/event";
-      let s = "sighting-no-logs";
-      try {
-        const e = fs.readFileSync(p, "utf8");
-        u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-        s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-      } catch {}
-      fetch(u, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: s,
-          runId: "pre",
-          hypothesisId: "B",
-          location: "src/app/api/pets/[id]/timeline/route.ts:pet-approved",
-          msg: "[DEBUG] pet approved, continue pipeline",
-          data: { petId: id, ownerUserId: String(row.user_id || ""), ownerPhone: String(row.phone || "") },
-          ts: Date.now(),
-          traceId,
-        }),
-      }).catch(() => {});
-    })();
-    // #endregion
 
     const duplicateCutoffIso = new Date(Date.now() - DUPLICATE_SUBMIT_WINDOW_MS).toISOString();
     const { data: recentUserSighting, error: recentUserSightingError } = await withTimeout(
@@ -343,33 +179,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       return NextResponse.json({ error: recentUserSightingError.message }, { status: 400 });
     }
     if (recentUserSighting) {
-      // #region debug-point B:duplicate-guard
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "B",
-            location: "src/app/api/pets/[id]/timeline/route.ts:duplicate",
-            msg: "[DEBUG] duplicate guard hit, returning 429",
-            data: { petId: id, userId: authResult.user.id },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       return NextResponse.json({ error: "你提交得太頻繁了，請稍後再試" }, { status: 429 });
     }
 
@@ -421,33 +230,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       });
       return NextResponse.json({ error: sightingError.message }, { status: 400 });
     }
-    // #region debug-point B:db-written
-    (() => {
-      const fs = require("fs");
-      const p = ".dbg/sighting-no-logs.env";
-      let u = "http://127.0.0.1:7780/event";
-      let s = "sighting-no-logs";
-      try {
-        const e = fs.readFileSync(p, "utf8");
-        u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-        s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-      } catch {}
-      fetch(u, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: s,
-          runId: "pre",
-          hypothesisId: "B",
-          location: "src/app/api/pets/[id]/timeline/route.ts:db-written",
-          msg: "[DEBUG] timeline and pet_sightings written",
-          data: { petId: id, userId: authResult.user.id, time, textLen: text.length },
-          ts: Date.now(),
-          traceId,
-        }),
-      }).catch(() => {});
-    })();
-    // #endregion
 
     const displayAddress = getDisplayAddress(String(row.location || ""), row.manual_address || null);
     const adminWhatsappNumber = String(process.env.ADMIN_WHATSAPP_NUMBER || "").trim();
@@ -507,61 +289,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
     try {
       const ownerPhone = String(row.phone || "").trim();
-      // #region debug-point C:owner-phone
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "C",
-            location: "src/app/api/pets/[id]/timeline/route.ts:owner-phone",
-            msg: "[DEBUG] extracted owner phone for WhatsApp",
-            data: { petId: id, ownerUserId: ownerUserId || "", ownerPhone: ownerPhone },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       if (!ownerPhone) {
-        // #region debug-point C:missing-phone
-        (() => {
-          const fs = require("fs");
-          const p = ".dbg/sighting-no-logs.env";
-          let u = "http://127.0.0.1:7780/event";
-          let s = "sighting-no-logs";
-          try {
-            const e = fs.readFileSync(p, "utf8");
-            u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-            s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-          } catch {}
-          fetch(u, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sessionId: s,
-              runId: "pre",
-              hypothesisId: "C",
-              location: "src/app/api/pets/[id]/timeline/route.ts:missing-phone",
-              msg: "[DEBUG] missing owner phone, will log failed",
-              data: { petId: id },
-              ts: Date.now(),
-              traceId,
-            }),
-          }).catch(() => {});
-        })();
-        // #endregion
         await createNotificationDispatchLog({
           petId: id,
           ownerUserId,
@@ -607,65 +335,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
           },
         });
       } else {
-        // #region debug-point C:whatsapp-call
-        (() => {
-          const fs = require("fs");
-          const p = ".dbg/sighting-no-logs.env";
-          let u = "http://127.0.0.1:7780/event";
-          let s = "sighting-no-logs";
-          try {
-            const e = fs.readFileSync(p, "utf8");
-            u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-            s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-          } catch {}
-          fetch(u, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sessionId: s,
-              runId: "pre",
-              hypothesisId: "C",
-              location: "src/app/api/pets/[id]/timeline/route.ts:whatsapp-call",
-              msg: "[DEBUG] calling notifyOwnerByWhatsApp",
-              data: { petId: id, ownerPhone },
-              ts: Date.now(),
-              traceId,
-            }),
-          }).catch(() => {});
-        })();
-        // #endregion
         const whatsappResult = await notifyOwnerByWhatsApp({
           phone: ownerPhone,
           description: text,
           imageUrl: uploadedImageUrl,
         });
-        // #region debug-point C:whatsapp-result
-        (() => {
-          const fs = require("fs");
-          const p = ".dbg/sighting-no-logs.env";
-          let u = "http://127.0.0.1:7780/event";
-          let s = "sighting-no-logs";
-          try {
-            const e = fs.readFileSync(p, "utf8");
-            u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-            s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-          } catch {}
-          fetch(u, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sessionId: s,
-              runId: "pre",
-              hypothesisId: "C",
-              location: "src/app/api/pets/[id]/timeline/route.ts:whatsapp-result",
-              msg: "[DEBUG] notifyOwnerByWhatsApp returned",
-              data: { petId: id, ownerPhone, ok: whatsappResult.ok, reason: (whatsappResult as any).reason || "" },
-              ts: Date.now(),
-              traceId,
-            }),
-          }).catch(() => {});
-        })();
-        // #endregion
         await createNotificationDispatchLog({
           petId: id,
           ownerUserId,
@@ -680,33 +354,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         });
       }
     } catch (error) {
-      // #region debug-point C:owner-whatsapp-catch
-      (() => {
-        const fs = require("fs");
-        const p = ".dbg/sighting-no-logs.env";
-        let u = "http://127.0.0.1:7780/event";
-        let s = "sighting-no-logs";
-        try {
-          const e = fs.readFileSync(p, "utf8");
-          u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-          s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-        } catch {}
-        fetch(u, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: s,
-            runId: "pre",
-            hypothesisId: "C",
-            location: "src/app/api/pets/[id]/timeline/route.ts:owner-whatsapp-catch",
-            msg: "[DEBUG] owner whatsapp try/catch hit",
-            data: { petId: id, error: error instanceof Error ? error.message : String(error) },
-            ts: Date.now(),
-            traceId,
-          }),
-        }).catch(() => {});
-      })();
-      // #endregion
       console.warn("[timeline] owner WhatsApp notify failed", {
         petId: id,
         ownerUserId,
@@ -748,33 +395,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       longitude: row.longitude ?? null,
     });
   } catch (error) {
-    // #region debug-point D:unhandled
-    (() => {
-      const fs = require("fs");
-      const p = ".dbg/sighting-no-logs.env";
-      let u = "http://127.0.0.1:7780/event";
-      let s = "sighting-no-logs";
-      try {
-        const e = fs.readFileSync(p, "utf8");
-        u = e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]?.trim() || u;
-        s = e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]?.trim() || s;
-      } catch {}
-      fetch(u, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: s,
-          runId: "pre",
-          hypothesisId: "D",
-          location: "src/app/api/pets/[id]/timeline/route.ts:unhandled",
-          msg: "[DEBUG] unhandled route error",
-          data: { error: error instanceof Error ? error.message : String(error) },
-          ts: Date.now(),
-          traceId: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-        }),
-      }).catch(() => {});
-    })();
-    // #endregion
     console.error("[timeline] unhandled route error", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

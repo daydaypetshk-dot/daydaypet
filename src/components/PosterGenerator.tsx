@@ -101,7 +101,7 @@ function bottomRoundedRectPath(
   ctx.closePath();
 }
 
-function drawCoverImage(
+function drawPetHeroPhoto(
   ctx: CanvasRenderingContext2D,
   img: CanvasImageSource,
   x: number,
@@ -110,17 +110,42 @@ function drawCoverImage(
   h: number,
   r: number,
 ) {
-  const iw = (img as any).width ?? w;
-  const ih = (img as any).height ?? h;
-  const scale = Math.max(w / iw, h / ih);
-  const sw = w / scale;
-  const sh = h / scale;
-  const sx = (iw - sw) / 2;
-  const sy = (ih - sh) / 2;
+  const sized = img as { width?: number; height?: number };
+  const iw = sized.width ?? w;
+  const ih = sized.height ?? h;
+
   ctx.save();
   roundedRectPath(ctx, x, y, w, h, r);
   ctx.clip();
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+
+  // Soft blurred full-bleed backdrop so portrait/square photos never have harsh empty bars
+  const coverScale = Math.max(w / iw, h / ih);
+  const csw = w / coverScale;
+  const csh = h / coverScale;
+  const csx = (iw - csw) / 2;
+  const csy = (ih - csh) / 2;
+
+  ctx.save();
+  ctx.filter = "blur(18px) brightness(0.92)";
+  ctx.drawImage(img, csx, csy, csw, csh, x - 20, y - 20, w + 40, h + 40);
+  ctx.restore();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+  ctx.fillRect(x, y, w, h);
+
+  // Full uncropped pet photo centered (object-contain) so the pet's face/head is NEVER cut off
+  const containScale = Math.min(w / iw, h / ih);
+  const dw = iw * containScale;
+  const dh = ih * containScale;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(15,23,42,0.22)";
+  ctx.shadowBlur = 18;
+  ctx.drawImage(img, 0, 0, iw, ih, dx, dy, dw, dh);
+  ctx.restore();
+
   ctx.restore();
 }
 
@@ -134,156 +159,188 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return t + suffix;
 }
 
-function drawLine(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-) {
-  ctx.fillText(ellipsize(ctx, text, maxWidth), x, y);
-}
 
 type PosterAssets = {
   photo: ImageBitmap;
   qr: ImageBitmap;
 };
 
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const clean = text.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return ["—"];
+  const chars = Array.from(clean);
+  const lines: string[] = [];
+  let current = "";
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i];
+    const next = current + ch;
+    if (ctx.measureText(next).width > maxWidth && current.length > 0) {
+      lines.push(current);
+      if (lines.length >= maxLines) {
+        const last = lines[lines.length - 1];
+        lines[lines.length - 1] = ellipsize(ctx, last, maxWidth - 10);
+        return lines;
+      }
+      current = ch;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, maxLines);
+}
+
+function isUsablePhone(raw: string) {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/^(n\/a|na|none|null|undefined|-|—|無|沒有)$/i.test(trimmed)) return false;
+  return true;
+}
+
+function drawPawPrint(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  angleRad: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angleRad);
+  ctx.fillStyle = color;
+
+  // Main palm pad
+  ctx.beginPath();
+  ctx.ellipse(0, size * 0.24, size * 0.38, size * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Four toe beans
+  const toes: Array<[number, number, number, number, number]> = [
+    [-size * 0.42, -size * 0.08, size * 0.14, size * 0.19, -0.35],
+    [-size * 0.16, -size * 0.34, size * 0.14, size * 0.2, -0.12],
+    [size * 0.16, -size * 0.34, size * 0.14, size * 0.2, 0.12],
+    [size * 0.42, -size * 0.08, size * 0.14, size * 0.19, 0.35],
+  ];
+  for (const [tx, ty, rx, ry, rot] of toes) {
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAssets) {
   const W = 794;
   const H = 1123;
-  const pad = 54;
-  const bg = "#f8fafc";
+  const pad = 44;
+  const fontStack = '"Noto Sans TC", "PingFang HK", "Microsoft JhengHei", Arial, sans-serif';
 
+  // 1. Clean warm-white background (no noisy stripes)
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = bg;
+  ctx.fillStyle = "#fffdfb";
   ctx.fillRect(0, 0, W, H);
 
-  ctx.save();
-  ctx.globalAlpha = 0.05;
-  ctx.fillStyle = "#0b0f19";
-  for (let x = 0; x < W; x += 28) {
-    ctx.fillRect(x, 0, 10, H);
-  }
-  ctx.restore();
+  // 2. Warm Apricot-Cream Editorial Header (matching DayDayPet /adopt & /shop palette)
+  const headerH = 160;
+  const headerGrad = ctx.createLinearGradient(0, 0, W, headerH);
+  headerGrad.addColorStop(0, "#fff1e2");
+  headerGrad.addColorStop(0.65, "#fff8f0");
+  headerGrad.addColorStop(1, "#ecfdf5");
+  ctx.fillStyle = headerGrad;
+  ctx.fillRect(0, 0, W, headerH);
+
+  // Subtle warm orange accent strip at very top edge
+  ctx.fillStyle = "#f97316";
+  ctx.fillRect(0, 0, W, 7);
+
+  // Decorative vector pet paw prints flanking the title symmetrically
+  drawPawPrint(ctx, 88, 92, 42, -0.28, "rgba(234, 88, 12, 0.16)");
+  drawPawPrint(ctx, 150, 48, 22, 0.22, "rgba(249, 115, 22, 0.22)");
+  drawPawPrint(ctx, 148, 128, 18, -0.15, "rgba(234, 88, 12, 0.15)");
+
+  drawPawPrint(ctx, W - 88, 92, 42, 0.28, "rgba(16, 185, 129, 0.16)");
+  drawPawPrint(ctx, W - 150, 48, 22, -0.22, "rgba(5, 150, 105, 0.20)");
+  drawPawPrint(ctx, W - 148, 128, 18, 0.15, "rgba(16, 185, 129, 0.15)");
+
+  // Warm orange SOS pill badge centered at top
+  const badgeText = "SOS · 緊急協尋";
+  ctx.font = `900 16px ${fontStack}`;
+  const badgeW = ctx.measureText(badgeText).width + 36;
+  const badgeH = 30;
+  const badgeX = (W - badgeW) / 2;
+  const badgeY = 22;
+  ctx.fillStyle = "#ffedd5";
+  ctx.strokeStyle = "#fdba74";
+  ctx.lineWidth = 1.5;
+  roundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 999);
+  ctx.fill();
+  ctx.stroke();
 
   ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#c2410c";
+  ctx.fillText(badgeText, W / 2, badgeY + badgeH / 2 + 1);
+
+  // Giant ultra-crisp charcoal title
   ctx.textBaseline = "top";
-  ctx.fillStyle = "#dc2626";
-  ctx.font = '900 78px Arial, "Noto Sans", sans-serif';
-  ctx.fillText("🚨 尋 寵 啟 事", W / 2, 34);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 58px ${fontStack}`;
+  ctx.fillText("緊 急 尋 寵 啟 事", W / 2, 60);
 
-  ctx.fillStyle = "#dc2626";
-  roundedRectPath(ctx, pad, 132, W - pad * 2, 14, 999);
-  ctx.fill();
+  // Clean muted subtitle
+  ctx.fillStyle = "#475569";
+  ctx.font = `700 17px ${fontStack}`;
+  ctx.fillText("LOST PET · 請街坊幫忙留意及轉發", W / 2, 128);
 
+  // Soft warm border separating header from photo
+  ctx.fillStyle = "#fed7aa";
+  ctx.fillRect(0, headerH - 2, W, 2);
+
+  // 3. Large Hero Photo Frame
   const photoX = pad;
-  const photoY = 160;
+  const photoY = headerH + 28;
   const photoW = W - pad * 2;
-  const photoH = 450;
+  const photoH = 420;
 
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.18)";
-  ctx.shadowBlur = 30;
-  ctx.shadowOffsetY = 16;
+  ctx.shadowColor = "rgba(15,23,42,0.14)";
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
   ctx.fillStyle = "#ffffff";
-  roundedRectPath(ctx, photoX, photoY, photoW, photoH, 28);
+  roundedRectPath(ctx, photoX, photoY, photoW, photoH, 24);
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 8;
-  roundedRectPath(ctx, photoX + 4, photoY + 4, photoW - 8, photoH - 8, 24);
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 2;
+  roundedRectPath(ctx, photoX, photoY, photoW, photoH, 24);
   ctx.stroke();
   ctx.restore();
 
-  drawCoverImage(ctx, a.photo, photoX + 14, photoY + 14, photoW - 28, photoH - 28, 22);
+  drawPetHeroPhoto(ctx, a.photo, photoX + 10, photoY + 10, photoW - 20, photoH - 20, 18);
 
-  const bubbleY = photoY + photoH + 24;
+  // 4. Prominent Pet Name Title with Warm Orange Left Accent Bar
+  const nameY = photoY + photoH + 22;
+  const nameH = 52;
+  ctx.save();
+  ctx.fillStyle = "#ea580c";
+  roundedRectPath(ctx, pad, nameY + 4, 9, nameH - 8, 999);
+  ctx.fill();
+
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const bubbleText = v.petName.trim() || "（未命名）";
-  const bubblePadX = 20;
-  const bubbleW = Math.min(W - pad * 2, ctx.measureText(bubbleText).width + bubblePadX * 2);
-  const bubbleH = 56;
-  ctx.save();
-  ctx.fillStyle = "#fef2f2";
-  ctx.strokeStyle = "#fecaca";
-  ctx.lineWidth = 2;
-  roundedRectPath(ctx, pad, bubbleY, bubbleW, bubbleH, 999);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#dc2626";
-  ctx.font = '900 30px Arial, "Noto Sans", sans-serif';
-  ctx.fillText(bubbleText, pad + bubblePadX, bubbleY + bubbleH / 2);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 40px ${fontStack}`;
+  const petNameText = v.petName.trim() || "走失毛孩";
+  ctx.fillText(ellipsize(ctx, petNameText, W - pad * 2 - 26), pad + 22, nameY + nameH / 2);
   ctx.restore();
-
-  const cardX = pad;
-  const cardW = W - pad * 2;
-  const cardH = 70;
-  const cardGap = 10;
-  const cardsTop = bubbleY + bubbleH + 18;
-
-  const drawInfoCard = (idx: number, icon: string, label: string, value: string) => {
-    const y = cardsTop + idx * (cardH + cardGap);
-
-    ctx.save();
-    ctx.shadowColor = "rgba(15,23,42,0.08)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 3;
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#f1f5f9";
-    ctx.lineWidth = 2;
-    roundedRectPath(ctx, cardX, y, cardW, cardH, 18);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    const px = cardX + 18;
-    const iconSize = 28;
-    const iconCenterY = y + cardH / 2;
-
-    ctx.save();
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.font = `900 ${iconSize}px Arial, "Noto Sans", sans-serif`;
-    ctx.fillStyle = "#0b0f19";
-    ctx.fillText(icon, px, iconCenterY);
-
-    ctx.font = '800 16px Arial, "Noto Sans", sans-serif';
-    ctx.fillStyle = "#64748b";
-    ctx.textBaseline = "top";
-    ctx.fillText(label, px + 42, y + 12);
-
-    const valueFontPx = idx === 2 ? 28 : 26;
-    ctx.font = `500 ${valueFontPx}px Arial, "Noto Sans", sans-serif`;
-    ctx.fillStyle = "#0b0f19";
-
-    const maxWidth = cardX + cardW - (px + 42);
-    const startX = px + 42;
-    const startY = y + 34;
-    const maxLines = 2;
-    const lineHeight = idx === 2 ? 34 : 32;
-
-    const text = value.trim() || "—";
-    const chars = Array.from(text);
-    let line = 0;
-    let cx = startX;
-    let cy = startY;
-    for (const ch of chars) {
-      const w = ctx.measureText(ch).width;
-      if (cx - startX + w > maxWidth) {
-        line += 1;
-        if (line >= maxLines) break;
-        cx = startX;
-        cy = startY + line * lineHeight;
-      }
-      ctx.fillText(ch, cx, cy);
-      cx += w;
-    }
-    ctx.restore();
-  };
 
   const formatLostTime = (timeStr: string) => {
     if (!timeStr) return "";
@@ -317,60 +374,145 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
     }
   };
 
-  drawInfoCard(0, "📍", "走失地點", v.location);
-  drawInfoCard(1, "⏰", "走失時間", formatLostTime(v.lostTime));
-  drawInfoCard(2, "✨", "毛孩特徵", v.features);
+  // 5. Two-Column High-Contrast Location & Time Cards
+  const gridY = nameY + nameH + 16;
+  const gridGap = 16;
+  const colHalfW = Math.floor((W - pad * 2 - gridGap) / 2);
+  const gridH = 98;
 
-  const barH = 144;
-  const barY = H - barH;
-  const colW = W / 12;
-  const w1 = Math.round(colW * 7);
-  const w2 = W - w1;
-  const r = 0;
+  const drawMetaBox = (x: number, label: string, value: string) => {
+    ctx.save();
+    ctx.fillStyle = "#f8fafc";
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 2;
+    roundedRectPath(ctx, x, gridY, colHalfW, gridH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#ea580c";
+    ctx.font = `900 18px ${fontStack}`;
+    ctx.fillText(label, x + 18, gridY + 14);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `800 24px ${fontStack}`;
+    const lines = wrapTextLines(ctx, value, colHalfW - 36, 2);
+    lines.forEach((ln, i) => {
+      ctx.fillText(ln, x + 18, gridY + 42 + i * 28);
+    });
+    ctx.restore();
+  };
+
+  drawMetaBox(pad, "📍 走失 / 發現地點", v.location || "香港");
+  drawMetaBox(pad + colHalfW + gridGap, "⏰ 走失 / 發現時間", formatLostTime(v.lostTime) || "—");
+
+  // 6. Highlighted Features / Story Card
+  const featY = gridY + gridH + 16;
+  const featH = 140;
+  const featW = W - pad * 2;
 
   ctx.save();
-  bottomRoundedRectPath(ctx, 0, barY, W, barH, r);
+  ctx.fillStyle = "#fff7ed";
+  ctx.strokeStyle = "#fed7aa";
+  ctx.lineWidth = 2;
+  roundedRectPath(ctx, pad, featY, featW, featH, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#c2410c";
+  ctx.font = `900 18px ${fontStack}`;
+  ctx.fillText("✨ 毛孩特徵與重要詳情", pad + 20, featY + 14);
+
+  ctx.fillStyle = "#1e293b";
+  ctx.font = `700 22px ${fontStack}`;
+  const featureLines = wrapTextLines(ctx, v.features, featW - 40, 3);
+  featureLines.forEach((ln, i) => {
+    ctx.fillText(ln, pad + 20, featY + 44 + i * 30);
+  });
+  ctx.restore();
+
+  // 7. Unified Full-Width Deep Slate Footer with Warm Orange Accent & Floating White QR Card
+  const barH = 172;
+  const barY = H - barH;
+
+  ctx.save();
+  bottomRoundedRectPath(ctx, 0, barY, W, barH, 0);
   ctx.clip();
 
-  ctx.fillStyle = "#dc2626";
-  ctx.fillRect(0, barY, w1, barH);
+  const barGrad = ctx.createLinearGradient(0, barY, W, barY + barH);
+  barGrad.addColorStop(0, "#0f172a");
+  barGrad.addColorStop(1, "#1e293b");
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(0, barY, W, barH);
+
+  // Matching warm orange accent bar on top of footer
+  ctx.fillStyle = "#f97316";
+  ctx.fillRect(0, barY, W, 5);
+
+  // Floating white QR card on right
+  const qrCardW = 148;
+  const qrCardH = 144;
+  const qrCardX = W - pad - qrCardW;
+  const qrCardY = barY + Math.round((barH - qrCardH) / 2) + 2;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.22)";
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(w1, barY, w2, barH);
-  ctx.fillStyle = "#e2e8f0";
-  ctx.fillRect(w1 - 1, barY, 2, barH);
+  roundedRectPath(ctx, qrCardX, qrCardY, qrCardW, qrCardH, 16);
+  ctx.fill();
+  ctx.restore();
 
-  const leftCenterX = w1 / 2;
-  const leftCenterY = barY + barH / 2;
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#fde047";
-  ctx.font = '900 20px Arial, "Noto Sans", sans-serif';
-  ctx.fillText("☎️ 發現蹤影？立刻致電主人", leftCenterX, leftCenterY - 26);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = '900 54px Arial, "Noto Sans", sans-serif';
-  ctx.fillText(v.phone.trim() || "—", leftCenterX, leftCenterY + 26);
-
-  const qrSize = 112;
-  const caption = "🔍 掃描提供最新線索";
-  const gap = 6;
-  const captionFont = '900 18px Arial, "Noto Sans", sans-serif';
-  ctx.font = captionFont;
-  const captionH = 20;
-  const groupH = qrSize + gap + captionH;
-  const groupTop = barY + Math.round((barH - groupH) / 2);
-  const qrX = w1 + Math.round((w2 - qrSize) / 2);
-  const qrY = groupTop;
-
+  const qrSize = 104;
+  const qrX = qrCardX + Math.round((qrCardW - qrSize) / 2);
+  const qrY = qrCardY + 10;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(a.qr, qrX, qrY, qrSize, qrSize);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillStyle = "#000000";
-  ctx.font = captionFont;
-  ctx.fillText(caption, w1 + w2 / 2, qrY + qrSize + gap);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 14px ${fontStack}`;
+  ctx.fillText("掃描提供線索", qrCardX + qrCardW / 2, qrY + qrSize + 7);
+
+  // Left-aligned clean contact typography
+  const textX = pad;
+  const maxLeftW = qrCardX - pad - 28;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+
+  const hasPhone = isUsablePhone(v.phone);
+  if (hasPhone) {
+    ctx.fillStyle = "#fdba74";
+    ctx.font = `800 20px ${fontStack}`;
+    ctx.fillText("發現蹤影？請即致電或 WhatsApp", textX, barY + 26);
+
+    const phoneText = v.phone.trim();
+    const phoneFontPx = phoneText.length > 13 ? 38 : 50;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 ${phoneFontPx}px ${fontStack}`;
+    ctx.fillText(ellipsize(ctx, phoneText, maxLeftW), textX, barY + 56);
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 36px ${fontStack}`;
+    ctx.fillText("發現蹤影？請掃描右方 QR Code", textX, barY + 30);
+
+    ctx.fillStyle = "#fdba74";
+    ctx.font = `800 22px ${fontStack}`;
+    ctx.fillText("即時回報目擊位置 · 線上聯絡報料人", textX, barY + 82);
+  }
+
+  // Clean subtle divider & brand credit
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(textX, barY + 124, maxLeftW, 1.5);
+
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.font = `700 15px ${fontStack}`;
+  ctx.fillText("日日寵 DayDayPet  ·  香港走失毛孩互助地圖", textX, barY + 136);
 
   ctx.restore();
 }
@@ -384,6 +526,252 @@ async function renderPoster(canvas: HTMLCanvasElement, values: PetFormValues) {
     loadBitmapAny(buildQrImageUrl(values.qrUrl)),
   ]);
   drawPoster(ctx, values, { photo, qr });
+}
+
+function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAssets) {
+  const W = 1080;
+  const H = 1920;
+  const pad = 64;
+  const fontStack = '"Noto Sans TC", "PingFang HK", "Microsoft JhengHei", Arial, sans-serif';
+
+  // Full warm apricot-cream-to-mint vertical canvas (9:16 IG Story / WhatsApp friendly)
+  ctx.clearRect(0, 0, W, H);
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, "#fff1e2");
+  bgGrad.addColorStop(0.55, "#fffaf5");
+  bgGrad.addColorStop(1, "#ecfdf5");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Top orange accent strip
+  ctx.fillStyle = "#f97316";
+  ctx.fillRect(0, 0, W, 14);
+
+  // Decorative vector paw prints flanking header
+  drawPawPrint(ctx, 118, 165, 58, -0.28, "rgba(234, 88, 12, 0.16)");
+  drawPawPrint(ctx, 200, 95, 30, 0.22, "rgba(249, 115, 22, 0.22)");
+  drawPawPrint(ctx, W - 118, 165, 58, 0.28, "rgba(16, 185, 129, 0.16)");
+  drawPawPrint(ctx, W - 200, 95, 30, -0.22, "rgba(5, 150, 105, 0.20)");
+
+  // SOS Pill
+  const badgeText = "SOS · 緊急協尋 · 請幫手轉發 Story";
+  ctx.font = `900 24px ${fontStack}`;
+  const badgeW = ctx.measureText(badgeText).width + 56;
+  const badgeH = 48;
+  const badgeX = (W - badgeW) / 2;
+  const badgeY = 58;
+  ctx.fillStyle = "#ffedd5";
+  ctx.strokeStyle = "#fdba74";
+  ctx.lineWidth = 2.5;
+  roundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#c2410c";
+  ctx.fillText(badgeText, W / 2, badgeY + badgeH / 2 + 1);
+
+  // Giant Crisp Title
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 84px ${fontStack}`;
+  ctx.fillText("緊 急 尋 寵 啟 事", W / 2, 126);
+
+  ctx.fillStyle = "#475569";
+  ctx.font = `700 26px ${fontStack}`;
+  ctx.fillText("LOST PET · 請香港街坊幫忙留意", W / 2, 228);
+
+  // Large Square-ish Uncropped Pet Photo Hero
+  const photoX = pad;
+  const photoY = 286;
+  const photoW = W - pad * 2;
+  const photoH = 740;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(15,23,42,0.16)";
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = "#ffffff";
+  roundedRectPath(ctx, photoX, photoY, photoW, photoH, 36);
+  ctx.fill();
+  ctx.restore();
+
+  drawPetHeroPhoto(ctx, a.photo, photoX + 14, photoY + 14, photoW - 28, photoH - 28, 26);
+
+  // Pet Name with orange left bar
+  const nameY = photoY + photoH + 38;
+  const nameH = 66;
+  ctx.save();
+  ctx.fillStyle = "#ea580c";
+  roundedRectPath(ctx, pad, nameY + 6, 12, nameH - 12, 999);
+  ctx.fill();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 54px ${fontStack}`;
+  ctx.fillText(ellipsize(ctx, v.petName.trim() || "走失毛孩", W - pad * 2 - 36), pad + 30, nameY + nameH / 2);
+  ctx.restore();
+
+  // 2-Column Location & Time
+  const gridY = nameY + nameH + 26;
+  const gridGap = 24;
+  const colHalfW = Math.floor((W - pad * 2 - gridGap) / 2);
+  const gridH = 138;
+
+  const formatTimeShort = (timeStr: string) => {
+    if (!timeStr) return "—";
+    try {
+      const d = new Date(timeStr);
+      if (!Number.isFinite(d.getTime())) return String(timeStr);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Hong_Kong",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(d);
+      const pick = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? "";
+      return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}`;
+    } catch {
+      return String(timeStr);
+    }
+  };
+
+  const drawBox = (x: number, label: string, val: string) => {
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 2.5;
+    roundedRectPath(ctx, x, gridY, colHalfW, gridH, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#ea580c";
+    ctx.font = `900 24px ${fontStack}`;
+    ctx.fillText(label, x + 26, gridY + 20);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `800 32px ${fontStack}`;
+    const lines = wrapTextLines(ctx, val, colHalfW - 52, 2);
+    lines.forEach((ln, i) => ctx.fillText(ln, x + 26, gridY + 58 + i * 38));
+    ctx.restore();
+  };
+
+  drawBox(pad, "📍 走失 / 發現地點", v.location || "香港");
+  drawBox(pad + colHalfW + gridGap, "⏰ 走失 / 發現時間", formatTimeShort(v.lostTime));
+
+  // Features Card
+  const featY = gridY + gridH + 24;
+  const featH = 220;
+  const featW = W - pad * 2;
+  ctx.save();
+  ctx.fillStyle = "#fff7ed";
+  ctx.strokeStyle = "#fed7aa";
+  ctx.lineWidth = 2.5;
+  roundedRectPath(ctx, pad, featY, featW, featH, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#c2410c";
+  ctx.font = `900 24px ${fontStack}`;
+  ctx.fillText("✨ 毛孩特徵與重要詳情", pad + 28, featY + 22);
+
+  ctx.fillStyle = "#1e293b";
+  ctx.font = `700 30px ${fontStack}`;
+  const featLines = wrapTextLines(ctx, v.features, featW - 56, 3);
+  featLines.forEach((ln, i) => ctx.fillText(ln, pad + 28, featY + 64 + i * 44));
+  ctx.restore();
+
+  // Deep Slate Footer with Floating White QR Card
+  const barH = 270;
+  const barY = H - barH;
+  ctx.save();
+  const barGrad = ctx.createLinearGradient(0, barY, W, H);
+  barGrad.addColorStop(0, "#0f172a");
+  barGrad.addColorStop(1, "#1e293b");
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(0, barY, W, barH);
+
+  ctx.fillStyle = "#f97316";
+  ctx.fillRect(0, barY, W, 8);
+
+  const qrCardW = 210;
+  const qrCardH = 210;
+  const qrCardX = W - pad - qrCardW;
+  const qrCardY = barY + Math.round((barH - qrCardH) / 2) + 4;
+  ctx.fillStyle = "#ffffff";
+  roundedRectPath(ctx, qrCardX, qrCardY, qrCardW, qrCardH, 24);
+  ctx.fill();
+
+  const qrSize = 152;
+  const qrX = qrCardX + Math.round((qrCardW - qrSize) / 2);
+  const qrY = qrCardY + 14;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(a.qr, qrX, qrY, qrSize, qrSize);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `900 20px ${fontStack}`;
+  ctx.fillText("長按或掃描提供線索", qrCardX + qrCardW / 2, qrY + qrSize + 10);
+
+  const textX = pad;
+  const maxLeftW = qrCardX - pad - 36;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+
+  if (isUsablePhone(v.phone)) {
+    ctx.fillStyle = "#fdba74";
+    ctx.font = `800 28px ${fontStack}`;
+    ctx.fillText("發現蹤影？請即致電或 WhatsApp", textX, barY + 42);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 66px ${fontStack}`;
+    ctx.fillText(ellipsize(ctx, v.phone.trim(), maxLeftW), textX, barY + 86);
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 46px ${fontStack}`;
+    ctx.fillText("發現蹤影？請掃描右方 QR Code", textX, barY + 46);
+
+    ctx.fillStyle = "#fdba74";
+    ctx.font = `800 30px ${fontStack}`;
+    ctx.fillText("即時回報目擊位置 · 線上聯絡報料人", textX, barY + 114);
+  }
+
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(textX, barY + 188, maxLeftW, 2);
+
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.font = `700 22px ${fontStack}`;
+  ctx.fillText("日日寵 DayDayPet  ·  香港走失毛孩互助地圖", textX, barY + 208);
+  ctx.restore();
+}
+
+export async function downloadStoryPng(values: PetFormValues) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas context");
+
+  const [photo, qr] = await Promise.all([
+    loadBitmapAny(values.petImage),
+    loadBitmapAny(buildQrImageUrl(values.qrUrl)),
+  ]);
+  drawStoryCanvas(ctx, values, { photo, qr });
+
+  const link = document.createElement("a");
+  link.download = `尋寵Story轉發圖_${sanitizeFileName(values.petName || "未命名")}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
 }
 
 export async function downloadPosterPdf(values: PetFormValues) {
@@ -407,7 +795,7 @@ export default function PosterGenerator({ open, initialValues, onClose }: Poster
 
   useEffect(() => {
     if (!open) return;
-    setValues(initialValues);
+    queueMicrotask(() => setValues(initialValues));
   }, [open, initialValues]);
 
   const qrPreviewUrl = useMemo(() => buildQrImageUrl(values.qrUrl), [values.qrUrl]);

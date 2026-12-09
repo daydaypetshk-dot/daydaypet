@@ -7,6 +7,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { DivIcon } from "leaflet";
 
+import AiPostParserBox from "@/components/admin/AiPostParserBox";
+import AdminAdoptionsPanel from "@/components/admin/AdminAdoptionsPanel";
+import AdminGuideSubmissionsPanel from "@/components/admin/AdminGuideSubmissionsPanel";
+import AdminMerchantPanel from "@/components/admin/AdminMerchantPanel";
+import AdminSecondhandPanel from "@/components/admin/AdminSecondhandPanel";
+import AdminServicesPanel from "@/components/admin/AdminServicesPanel";
+import GooglePlacesImportPanel from "@/components/admin/GooglePlacesImportPanel";
 import AppToast from "@/components/AppToast";
 import {
   CONTACT_IDENTITY_OPTIONS,
@@ -91,6 +98,7 @@ type GuidePlaceAdminRow = {
   has_wash_station: boolean;
   has_fencing: boolean;
   has_parking: boolean;
+  metadata?: unknown;
 };
 
 type StagedPlaceStatus = "pending" | "approved" | "rejected";
@@ -109,6 +117,7 @@ type GuidePlaceFormState = {
   district: string;
   address: string;
   opening_hours: string;
+  phone: string;
   latitude: string;
   longitude: string;
   image_url: string;
@@ -118,6 +127,9 @@ type GuidePlaceFormState = {
   has_wash_station: boolean;
   has_fencing: boolean;
   has_parking: boolean;
+  is_temporarily_closed: boolean;
+  temporary_notice: string;
+  temporary_notice_until: string;
 };
 
 type VetScraperRunResult = {
@@ -155,6 +167,11 @@ type DashboardViewTab =
   | "staged-places"
   | "scraper-jobs"
   | "guide-places"
+  | "merchants"
+  | "adoptions"
+  | "secondhand"
+  | "services"
+  | "submissions"
   | "system";
 
 const DEFAULT_SYSTEM_SETTINGS: SystemSettingsForm = {
@@ -209,6 +226,7 @@ const createEmptyGuidePlaceForm = (): GuidePlaceFormState => ({
   district: GUIDE_PLACE_DISTRICTS[0] || "西貢區",
   address: "",
   opening_hours: "",
+  phone: "",
   latitude: "",
   longitude: "",
   image_url: "",
@@ -218,6 +236,9 @@ const createEmptyGuidePlaceForm = (): GuidePlaceFormState => ({
   has_wash_station: false,
   has_fencing: false,
   has_parking: false,
+  is_temporarily_closed: false,
+  temporary_notice: "",
+  temporary_notice_until: "",
 });
 
 const normalizeGuideSubcategoryIds = (value: unknown): string[] => {
@@ -499,6 +520,8 @@ export default function AdminDashboardPage() {
   const [rejectingStagedPlaceId, setRejectingStagedPlaceId] = useState("");
   const [editingStagedPlaceId, setEditingStagedPlaceId] = useState("");
   const [savingStagedPlaceId, setSavingStagedPlaceId] = useState("");
+  const [selectedStagedPlaceIds, setSelectedStagedPlaceIds] = useState<string[]>([]);
+  const [batchProcessingStaged, setBatchProcessingStaged] = useState<"approve" | "delete" | null>(null);
   const [addingGuidePlace, setAddingGuidePlace] = useState(false);
   const [deletingGuidePlaceId, setDeletingGuidePlaceId] = useState("");
   const [editingGuidePlaceId, setEditingGuidePlaceId] = useState("");
@@ -1905,6 +1928,12 @@ export default function AdminDashboardPage() {
           has_wash_station: guidePlaceForm.has_wash_station,
           has_fencing: guidePlaceForm.has_fencing,
           has_parking: guidePlaceForm.has_parking,
+          metadata: {
+            phone: guidePlaceForm.phone.trim() || undefined,
+            is_temporarily_closed: guidePlaceForm.is_temporarily_closed,
+            temporary_notice: guidePlaceForm.temporary_notice.trim(),
+            temporary_notice_until: guidePlaceForm.temporary_notice_until.trim(),
+          },
         }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; item?: GuidePlaceAdminRow; error?: string } | null;
@@ -1985,7 +2014,11 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const startEditGuidePlace = (row: GuidePlaceAdminRow) => {
+    const startEditGuidePlace = (row: GuidePlaceAdminRow) => {
+    const meta =
+      row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, unknown>)
+        : {};
     setEditingGuidePlaceId(row.id);
     setGuidePlaceEditForm({
       category_id: row.category_id,
@@ -2003,6 +2036,10 @@ export default function AdminDashboardPage() {
       has_wash_station: row.has_wash_station,
       has_fencing: row.has_fencing,
       has_parking: row.has_parking,
+      phone: String(meta.phone ?? ""),
+      is_temporarily_closed: meta.is_temporarily_closed === true,
+      temporary_notice: String(meta.temporary_notice ?? ""),
+      temporary_notice_until: String(meta.temporary_notice_until ?? ""),
     });
   };
 
@@ -2032,7 +2069,27 @@ export default function AdminDashboardPage() {
     });
   };
 
-  const createGuidePlaceFacilityTagInline = async () => {
+  const toggleGuidePlaceFormFacilityTag = (tag: GuidePlaceFacilityTagOption) => {
+    setGuidePlaceForm((prev) => {
+      const prevIds = Array.isArray(prev.facility_tag_ids) ? prev.facility_tag_ids : [];
+      const nextIds = prevIds.includes(tag.id) ? prevIds.filter((id) => id !== tag.id) : [...prevIds, tag.id];
+      const legacyKeys = new Set(
+        nextIds
+          .map((id) => String(guidePlaceFacilityTagMap.get(id)?.legacy_key || "").trim())
+          .filter(Boolean),
+      );
+      return {
+        ...prev,
+        facility_tag_ids: nextIds,
+        has_grass: legacyKeys.has("has_grass"),
+        has_wash_station: legacyKeys.has("has_wash_station"),
+        has_fencing: legacyKeys.has("has_fencing"),
+        has_parking: legacyKeys.has("has_parking"),
+      };
+    });
+  };
+
+  const createGuidePlaceFacilityTagInline = async (target: "edit" | "create" = "edit") => {
     if (addingGuidePlaceFacilityTagQuickAdd) return;
     const name = guidePlaceFacilityTagQuickAddForm.name.trim();
     const icon = guidePlaceFacilityTagQuickAddForm.icon.trim();
@@ -2064,7 +2121,11 @@ export default function AdminDashboardPage() {
           is_active: true,
           sort_order,
         };
-        toggleGuidePlaceEditFacilityTag(createdTag);
+        if (target === "create") {
+          toggleGuidePlaceFormFacilityTag(createdTag);
+        } else {
+          toggleGuidePlaceEditFacilityTag(createdTag);
+        }
       }
       setGuidePlaceFacilityTagQuickAddForm({ name: "", icon: "🏷️", sort_order: "100", match_keywords: "" });
       showToast("✅ 已新增設施標籤", "success");
@@ -2125,6 +2186,12 @@ export default function AdminDashboardPage() {
           has_wash_station: guidePlaceEditForm.has_wash_station,
           has_fencing: guidePlaceEditForm.has_fencing,
           has_parking: guidePlaceEditForm.has_parking,
+          metadata: {
+            phone: guidePlaceEditForm.phone.trim(),
+            is_temporarily_closed: guidePlaceEditForm.is_temporarily_closed,
+            temporary_notice: guidePlaceEditForm.temporary_notice.trim(),
+            temporary_notice_until: guidePlaceEditForm.temporary_notice_until.trim(),
+          },
         }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; item?: GuidePlaceAdminRow; error?: string } | null;
@@ -2160,6 +2227,10 @@ export default function AdminDashboardPage() {
       has_wash_station: row.has_wash_station,
       has_fencing: row.has_fencing,
       has_parking: row.has_parking,
+      phone: String(meta?.phone ?? ""),
+          is_temporarily_closed: meta?.is_temporarily_closed === true,
+          temporary_notice: String(meta?.temporary_notice ?? ""),
+          temporary_notice_until: String(meta?.temporary_notice_until ?? ""),
     });
     setStagedPlaceVetMetaForm({
       is_24h_emergency: meta?.is_24h_emergency === true,
@@ -2304,6 +2375,70 @@ export default function AdminDashboardPage() {
       setRejectingStagedPlaceId("");
     }
   };
+
+  const toggleSelectStagedPlace = (id: string) => {
+    setSelectedStagedPlaceIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const allCurrentStagedSelected =
+    stagedPlaces.length > 0 && stagedPlaces.every((row) => selectedStagedPlaceIds.includes(row.id));
+
+  const toggleSelectAllStagedPlaces = () => {
+    if (allCurrentStagedSelected) {
+      setSelectedStagedPlaceIds([]);
+      return;
+    }
+    setSelectedStagedPlaceIds(stagedPlaces.map((row) => row.id));
+  };
+
+  const batchApproveStagedPlaces = async () => {
+    const validIds = selectedStagedPlaceIds.filter((id) => stagedPlaces.some((row) => row.id === id));
+    if (validIds.length === 0 || batchProcessingStaged) return;
+    const ok = window.confirm(`確定要一次過批准並入庫已選取的 ${validIds.length} 筆資料嗎？`);
+    if (!ok) return;
+    setBatchProcessingStaged("approve");
+    try {
+      const res = await fetch("/api/admin/staged-places/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: validIds }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; approvedCount?: number; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "批量入庫失敗");
+      setSelectedStagedPlaceIds([]);
+      await Promise.all([loadStagedPlaces(), loadGuidePlaces()]);
+      showToast(`✅ 已一次過批准並入庫 ${json.approvedCount ?? validIds.length} 筆資料`, "success");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "批量入庫失敗");
+    } finally {
+      setBatchProcessingStaged(null);
+    }
+  };
+
+  const batchDeleteStagedPlaces = async () => {
+    const validIds = selectedStagedPlaceIds.filter((id) => stagedPlaces.some((row) => row.id === id));
+    if (validIds.length === 0 || batchProcessingStaged) return;
+    const ok = window.confirm(`確定要一次過永久刪除已選取的 ${validIds.length} 筆待審核資料嗎？`);
+    if (!ok) return;
+    setBatchProcessingStaged("delete");
+    try {
+      const res = await fetch("/api/admin/staged-places", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: validIds, hardDelete: true }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; deletedCount?: number; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "批量刪除失敗");
+      setSelectedStagedPlaceIds([]);
+      await loadStagedPlaces();
+      showToast(`🗑️ 已刪除 ${json.deletedCount ?? validIds.length} 筆待審核資料`, "success");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "批量刪除失敗");
+    } finally {
+      setBatchProcessingStaged(null);
+    }
+  };
+
 
   useEffect(() => {
     void loadList(tab);
@@ -2995,16 +3130,47 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const sidebarNavItems = [
-    { key: "board" as const, label: "🚨 案件審批看板" },
-    { key: "sos-breeds" as const, label: "🐾 SOS品種管理" },
-    { key: "guide-categories" as const, label: "📖 指南分類管理" },
-    { key: "facility-tags" as const, label: "🏷️ 設施標籤管理" },
-    { key: "staged-places" as const, label: "🧾 數據審核控制台" },
-    { key: "scraper-jobs" as const, label: "🕷️ 爬蟲任務執行" },
-    { key: "guide-places" as const, label: "📍 指南地點管理" },
-    { key: "system" as const, label: "⚙️ 系統與通訊設定" },
+  const sidebarNavGroups: Array<{
+    group: string;
+    items: Array<{ key: typeof activeDashboardTab; label: string }>;
+  }> = [
+    {
+      group: "SOS 尋寵",
+      items: [
+        { key: "board", label: "🚨 案件審批看板" },
+        { key: "sos-breeds", label: "🐾 SOS 品種管理" },
+      ],
+    },
+    {
+      group: "寵物指南與服務",
+      items: [
+        { key: "guide-places", label: "📍 指南地點管理" },
+        { key: "submissions", label: "📬 報料與更正審批" },
+        { key: "services", label: "🚗 保險・Call車・上門" },
+        { key: "staged-places", label: "🧾 數據審核控制台" },
+        { key: "scraper-jobs", label: "🌐 Google Places 匯入" },
+        { key: "guide-categories", label: "📖 指南分類管理" },
+        { key: "facility-tags", label: "🏷️ 設施標籤管理" },
+      ],
+    },
+    {
+      group: "商戶與社群",
+      items: [
+        { key: "merchants", label: "🏪 商戶認領與變現" },
+        { key: "adoptions", label: "❤️ 領養審批與發佈" },
+        { key: "secondhand", label: "♻️ 二手市集審批" },
+      ],
+    },
+    {
+      group: "系統設定",
+      items: [
+        { key: "system", label: "⚙️ 系統與通訊設定" },
+      ],
+    },
   ];
+  const sidebarNavItems = sidebarNavGroups.flatMap((g) => g.items);
+  const activeNavGroup = sidebarNavGroups.find((g) => g.items.some((i) => i.key === activeDashboardTab));
+  const activeNavItem = sidebarNavItems.find((n) => n.key === activeDashboardTab);
 
   return (
     <div className="min-h-[100svh] bg-slate-50">
@@ -3012,32 +3178,41 @@ export default function AdminDashboardPage() {
 
       <div className="flex min-h-[100svh] w-full">
         {/* Desktop Sidebar (md+ only) */}
-        <aside className="hidden md:flex md:flex-col md:w-64 md:shrink-0 md:border-r md:border-slate-200 md:bg-white md:min-h-[100svh]">
-          <div className="px-6 py-6 border-b border-slate-200">
-            <div className="text-lg font-black text-slate-900">Admin Dashboard</div>
-            <div className="mt-1 text-xs font-semibold text-slate-500">
-              手動入料 / 審批 / 刪除（RLS + Supabase Auth）
+        <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 md:border-r md:border-slate-200/90 md:bg-white md:sticky md:top-16 md:h-[calc(100svh-4rem)]">
+          <div className="px-4 py-4 border-b border-slate-100">
+            <div className="text-base font-black tracking-tight text-slate-900">🐾 日日寵管理後台</div>
+            <div className="mt-0.5 text-[11px] font-semibold text-slate-400">
+              內容審批・地圖管理・商戶系統
             </div>
           </div>
-          <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto">
-            {sidebarNavItems.map((item) => {
-              const active = activeDashboardTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveDashboardTab(item.key)}
-                  className={[
-                    "w-full text-left rounded-2xl px-4 py-3 text-sm font-black transition",
-                    active
-                      ? "bg-slate-900 text-white shadow-sm"
-                      : "text-slate-700 hover:bg-slate-50",
-                  ].join(" ")}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+          <nav className="flex-1 px-3 py-2 space-y-3 overflow-y-auto">
+            {sidebarNavGroups.map((section) => (
+              <div key={section.group}>
+                <div className="px-3 pb-1 text-[11px] font-extrabold tracking-wider text-slate-400">
+                  {section.group}
+                </div>
+                <div className="space-y-0.5">
+                  {section.items.map((item) => {
+                    const active = activeDashboardTab === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setActiveDashboardTab(item.key)}
+                        className={[
+                          "w-full text-left rounded-xl px-3 py-2 text-[13px] font-bold transition",
+                          active
+                            ? "bg-slate-900 text-white shadow-sm"
+                            : "text-slate-700 hover:bg-slate-100/80 hover:text-slate-900",
+                        ].join(" ")}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
         </aside>
 
@@ -3048,12 +3223,12 @@ export default function AdminDashboardPage() {
               className="absolute inset-0 bg-black/50 backdrop-blur-sm"
               onClick={() => setMobileSidebarOpen(false)}
             />
-            <div className="relative w-[300px] max-w-[85vw] h-full bg-white shadow-2xl flex flex-col animate-in slide-in-from-left duration-200">
-              <div className="px-4 py-5 border-b border-slate-200 flex items-center justify-between">
+            <div className="relative w-[280px] max-w-[85vw] h-full bg-white shadow-2xl flex flex-col animate-in slide-in-from-left duration-200">
+              <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
-                  <div className="text-lg font-black text-slate-900">Admin Dashboard</div>
-                  <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                    手動入料 / 審批 / 刪除
+                  <div className="text-base font-black text-slate-900">🐾 日日寵管理後台</div>
+                  <div className="mt-0.5 text-[11px] font-semibold text-slate-400">
+                    內容審批・地圖管理・商戶系統
                   </div>
                 </div>
                 <button
@@ -3068,28 +3243,37 @@ export default function AdminDashboardPage() {
                   </svg>
                 </button>
               </div>
-              <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto">
-                {sidebarNavItems.map((item) => {
-                  const active = activeDashboardTab === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => {
-                        setActiveDashboardTab(item.key);
-                        setMobileSidebarOpen(false);
-                      }}
-                      className={[
-                        "w-full text-left rounded-2xl px-4 py-3 text-sm font-black transition",
-                        active
-                          ? "bg-slate-900 text-white shadow-sm"
-                          : "text-slate-700 hover:bg-slate-50",
-                      ].join(" ")}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
+              <nav className="flex-1 px-3 py-3 space-y-3 overflow-y-auto">
+                {sidebarNavGroups.map((section) => (
+                  <div key={section.group}>
+                    <div className="px-3 pb-1 text-[11px] font-extrabold tracking-wider text-slate-400">
+                      {section.group}
+                    </div>
+                    <div className="space-y-0.5">
+                      {section.items.map((item) => {
+                        const active = activeDashboardTab === item.key;
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => {
+                              setActiveDashboardTab(item.key);
+                              setMobileSidebarOpen(false);
+                            }}
+                            className={[
+                              "w-full text-left rounded-xl px-3 py-2.5 text-sm font-bold transition",
+                              active
+                                ? "bg-slate-900 text-white shadow-sm"
+                                : "text-slate-700 hover:bg-slate-100",
+                            ].join(" ")}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </nav>
             </div>
           </div>
@@ -3098,33 +3282,32 @@ export default function AdminDashboardPage() {
         {/* Main Content Column */}
         <div className="flex-1 flex flex-col min-w-0 w-full">
           {/* Top Header Bar */}
-          <header className="sticky top-0 z-[1200] border-b border-slate-200 bg-white">
-            <div className="w-full h-[64px] md:h-[72px] px-4 md:px-8 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileSidebarOpen(true)}
-                aria-label="開啟側邊選單"
-                className="md:hidden p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
-              >
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 12h18" />
-                  <path d="M3 6h18" />
-                  <path d="M3 18h18" />
-                </svg>
-              </button>
-              <div className="md:hidden">
-                <div className="text-base font-black text-slate-900">Admin Dashboard</div>
-              </div>
-              <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-500">
-                  {sidebarNavItems.find((n) => n.key === activeDashboardTab)?.label || ""}
+          <header className="sticky top-16 z-[60] border-b border-slate-200/80 bg-white/95 backdrop-blur">
+            <div className="w-full h-12 px-4 md:px-6 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  aria-label="開啟側邊選單"
+                  className="md:hidden p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 12h18" />
+                    <path d="M3 6h18" />
+                    <path d="M3 18h18" />
+                  </svg>
+                </button>
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-400 truncate">
+                  <span className="hidden sm:inline">{activeNavGroup?.group}</span>
+                  <span className="hidden sm:inline">/</span>
+                  <span className="text-sm font-black text-slate-900 truncate">{activeNavItem?.label || "管理後台"}</span>
                 </div>
               </div>
             </div>
           </header>
 
           {/* Main Body */}
-          <main className="w-full space-y-6">
+          <main className="w-full space-y-6 p-4 md:p-6">
         <div
           className={[
             activeDashboardTab === "board"
@@ -4393,8 +4576,80 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
+            {stagedPlaces.length > 0 ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-black text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={allCurrentStagedSelected}
+                      onChange={toggleSelectAllStagedPlaces}
+                      disabled={Boolean(batchProcessingStaged)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>全選本頁（{stagedPlaces.length} 筆）</span>
+                  </label>
+                  <span className="text-xs font-bold text-slate-500">
+                    已選取 <span className="font-black text-slate-900">{selectedStagedPlaceIds.length}</span> 筆
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void batchApproveStagedPlaces()}
+                    disabled={selectedStagedPlaceIds.length === 0 || Boolean(batchProcessingStaged)}
+                    className={[
+                      "rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-sm",
+                      selectedStagedPlaceIds.length === 0 || batchProcessingStaged
+                        ? "cursor-not-allowed bg-slate-300"
+                        : "bg-emerald-600 hover:bg-emerald-700",
+                    ].join(" ")}
+                  >
+                    {batchProcessingStaged === "approve"
+                      ? "批量入庫中…"
+                      : "✅ 批量入庫 (" + selectedStagedPlaceIds.length + ")"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void batchDeleteStagedPlaces()}
+                    disabled={selectedStagedPlaceIds.length === 0 || Boolean(batchProcessingStaged)}
+                    className={[
+                      "rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-sm",
+                      selectedStagedPlaceIds.length === 0 || batchProcessingStaged
+                        ? "cursor-not-allowed bg-slate-300"
+                        : "bg-red-600 hover:bg-red-700",
+                    ].join(" ")}
+                  >
+                    {batchProcessingStaged === "delete"
+                      ? "批量刪除中…"
+                      : "🗑️ 批量刪除 (" + selectedStagedPlaceIds.length + ")"}
+                  </button>
+                  {selectedStagedPlaceIds.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStagedPlaceIds([])}
+                      disabled={Boolean(batchProcessingStaged)}
+                      className="rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
+                    >
+                      取消選取
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             <div className="mt-5 overflow-hidden rounded-2xl ring-1 ring-slate-200">
-              <div className="grid grid-cols-[1.1fr_1fr_1.2fr_0.8fr_1fr_260px] items-center gap-2 bg-slate-100 px-4 py-3 text-xs font-black text-slate-700">
+              <div className="grid grid-cols-[36px_1.1fr_1fr_1.2fr_0.8fr_1fr_260px] items-center gap-2 bg-slate-100 px-4 py-3 text-xs font-black text-slate-700">
+                <div>
+                  <input
+                    type="checkbox"
+                    aria-label="全選本頁待審核資料"
+                    checked={allCurrentStagedSelected}
+                    onChange={toggleSelectAllStagedPlaces}
+                    disabled={stagedPlaces.length === 0 || Boolean(batchProcessingStaged)}
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                </div>
                 <div>大分類</div>
                 <div>子分類</div>
                 <div>地點名稱</div>
@@ -4431,7 +4686,22 @@ export default function AdminDashboardPage() {
 
                     return (
                       <div key={row.id} className="border-t border-slate-100">
-                        <div className="grid grid-cols-[1.1fr_1fr_1.2fr_0.8fr_1fr_260px] items-center gap-2 px-4 py-3 text-sm">
+                        <div
+                          className={[
+                            "grid grid-cols-[36px_1.1fr_1fr_1.2fr_0.8fr_1fr_260px] items-center gap-2 px-4 py-3 text-sm transition-colors",
+                            selectedStagedPlaceIds.includes(row.id) ? "bg-emerald-50/60" : "",
+                          ].join(" ")}
+                        >
+                          <div>
+                            <input
+                              type="checkbox"
+                              aria-label={`選取 ${row.name}`}
+                              checked={selectedStagedPlaceIds.includes(row.id)}
+                              onChange={() => toggleSelectStagedPlace(row.id)}
+                              disabled={Boolean(batchProcessingStaged)}
+                              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                          </div>
                           <div className="font-semibold text-slate-700">
                             {category ? `${category.icon} ${category.name}` : "未分類"}
                           </div>
@@ -4876,160 +5146,46 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div
-            className={[
-              activeDashboardTab === "scraper-jobs" ? "" : "hidden",
-              "mb-4 rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5",
-            ].join(" ")}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-base font-black text-slate-900">🕷️ 爬蟲任務執行</div>
-                <div className="mt-1 text-xs font-semibold text-slate-500">
-                  直接在後台觸發已優化 `zh-HK` 語言參數的 `vet_scraper.ts`，新資料會自動寫入 staged_places
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVetScraperResult(null)}
-                disabled={runningVetScraper || !vetScraperResult}
-                className={[
-                  "rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-900",
-                  runningVetScraper || !vetScraperResult ? "opacity-50" : "hover:bg-slate-200",
-                ].join(" ")}
-              >
-                清除結果
-              </button>
-            </div>
+          <GooglePlacesImportPanel
+            visible={activeDashboardTab === "scraper-jobs"}
+            districts={GUIDE_PLACE_DISTRICTS}
+            categories={guideCategories}
+            subcategories={guideSubcategories}
+            onImported={async () => {
+              await loadStagedPlaces();
+            }}
+            onJumpToReview={async () => {
+              setActiveDashboardTab("staged-places");
+              await loadStagedPlaces();
+            }}
+            showToast={showToast}
+          />
 
-            <div className="mt-5 grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 xl:grid-cols-2">
-              <label className="block">
-                <div className="text-xs font-bold text-slate-600">地區選擇</div>
-                <select
-                  value={vetScraperForm.district}
-                  onChange={(e) => setVetScraperForm((prev) => ({ ...prev, district: e.target.value }))}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                  disabled={runningVetScraper}
-                >
-                  {HONG_KONG_18_DISTRICTS.map((district) => (
-                    <option key={district} value={district}>
-                      {district}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <AdminMerchantPanel
+            visible={activeDashboardTab === "merchants"}
+            showToast={showToast}
+          />
 
-              <label className="block">
-                <div className="text-xs font-bold text-slate-600">關鍵字選擇</div>
-                <select
-                  value={vetScraperForm.keyword}
-                  onChange={(e) => setVetScraperForm((prev) => ({ ...prev, keyword: e.target.value }))}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                  disabled={runningVetScraper}
-                >
-                  {VET_SCRAPER_KEYWORD_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} ({option.hint})
-                    </option>
-                  ))}
-                </select>
-              </label>
+          {activeDashboardTab === "adoptions" ? (
+            <AdminAdoptionsPanel showToast={showToast} />
+          ) : null}
 
-              {vetScraperForm.keyword === "__custom__" ? (
-                <label className="block xl:col-span-2">
-                  <div className="text-xs font-bold text-slate-600">自訂關鍵字</div>
-                  <input
-                    value={vetScraperForm.customKeyword}
-                    onChange={(e) => setVetScraperForm((prev) => ({ ...prev, customKeyword: e.target.value }))}
-                    className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                    placeholder="例如：exotic animal vet / avian vet"
-                    disabled={runningVetScraper}
-                  />
-                </label>
-              ) : null}
+          {activeDashboardTab === "secondhand" ? (
+            <AdminSecondhandPanel showToast={showToast} />
+          ) : null}
 
-              <div className="xl:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-4">
-                <div>
-                  <div className="text-sm font-black text-slate-900">
-                    {runningVetScraper ? "正在爬取..." : "準備好後可直接啟動本次獸醫爬蟲任務"}
-                  </div>
-                  <div className="mt-1 text-xs font-semibold text-slate-500">
-                    執行期間會沿用現有 `vet_scraper.ts` 的 Google Maps + `zh-HK` + Language Missing 驗證流程
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleRunVetScraper()}
-                  disabled={runningVetScraper}
-                  className={[
-                    "rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-black text-white shadow-sm",
-                    runningVetScraper ? "opacity-70" : "hover:bg-emerald-700",
-                  ].join(" ")}
-                >
-                  {runningVetScraper ? "爬取中…" : "開始爬取"}
-                </button>
-              </div>
-            </div>
+          <AdminServicesPanel
+            visible={activeDashboardTab === "services"}
+            showToast={showToast}
+          />
 
-            {vetScraperResult ? (
-              <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                <div className="text-base font-black text-emerald-900">
-                  已新增 {vetScraperResult.imported} 筆數據至 staged_places
-                </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-800">
-                  <span>地區：{vetScraperResult.district}</span>
-                  <span>關鍵字：{vetScraperResult.keyword}</span>
-                  {vetScraperResult.mode ? <span>模式：{vetScraperResult.mode}</span> : null}
-                  <span>候選結果：{vetScraperResult.candidates}</span>
-                  <span>有效資料：{vetScraperResult.validPlaces}</span>
-                </div>
-                {vetScraperResult.query ? (
-                  <div className="mt-2 text-xs font-semibold text-emerald-800">
-                    實際搜尋：<span className="font-black">{vetScraperResult.query}</span>
-                  </div>
-                ) : null}
-                {vetScraperResult.queryAttempts && vetScraperResult.queryAttempts.length > 0 ? (
-                  <div className="mt-3 rounded-2xl bg-white/70 p-3 text-xs font-semibold text-slate-700 ring-1 ring-emerald-200">
-                    <div className="font-black text-slate-900">查詢嘗試</div>
-                    <div className="mt-2 space-y-1">
-                      {vetScraperResult.queryAttempts.slice(0, 8).map((row) => (
-                        <div key={row.query} className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0 flex-1 truncate">{row.query}</div>
-                          <div className="shrink-0 font-black text-slate-900">{row.candidates}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void jumpToStagedPlacesReview()}
-                    className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white hover:bg-slate-800"
-                  >
-                    跳轉到審核列表
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void loadStagedPlaces()}
-                    className="rounded-xl bg-white px-4 py-2 text-sm font-black text-slate-900 ring-1 ring-emerald-200 hover:bg-emerald-100"
-                  >
-                    重新整理 staged_places
-                  </button>
-                </div>
-                {vetScraperResult.languageWarnings.length > 0 ? (
-                  <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 ring-1 ring-amber-200">
-                    提示：本次有 {vetScraperResult.languageWarnings.length} 筆資料被標記為 Language Missing，建議到審核列表人工檢查中文名稱與地址。
-                  </div>
-                ) : null}
-                {vetScraperResult.failures.length > 0 ? (
-                  <div className="mt-4 text-xs font-semibold text-slate-500">
-                    另有 {vetScraperResult.failures.length} 筆候選資料未通過驗證，已自動略過。
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          <AdminGuideSubmissionsPanel
+            visible={activeDashboardTab === "submissions"}
+            showToast={showToast}
+            onPlaceCreated={async () => {
+              await loadGuidePlaces();
+            }}
+          />
 
           <div
             className={[
@@ -5412,14 +5568,75 @@ export default function AdminDashboardPage() {
                             </div>
                           </label>
 
-                          <label className="block">
-                            <div className="text-xs font-bold text-slate-600">營業時間</div>
-                            <input
-                              value={guidePlaceEditForm.opening_hours}
-                              onChange={(e) => setGuidePlaceEditForm((prev) => ({ ...prev, opening_hours: e.target.value }))}
-                              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                            />
-                          </label>
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <label className="block">
+                              <div className="text-xs font-bold text-slate-600">營業時間</div>
+                              <input
+                                value={guidePlaceEditForm.opening_hours}
+                                onChange={(e) => setGuidePlaceEditForm((prev) => ({ ...prev, opening_hours: e.target.value }))}
+                                className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                                placeholder="例如：每日24小時開放 / 10:00 - 22:00"
+                              />
+                            </label>
+                            <label className="block">
+                              <div className="text-xs font-bold text-slate-600">查詢電話（選填）</div>
+                              <input
+                                value={guidePlaceEditForm.phone}
+                                onChange={(e) => setGuidePlaceEditForm((prev) => ({ ...prev, phone: e.target.value }))}
+                                className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                                placeholder="例如：2481 5435"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                            <label className="flex items-center gap-2 text-xs font-black text-amber-950">
+                              <input
+                                type="checkbox"
+                                checked={guidePlaceEditForm.is_temporarily_closed}
+                                onChange={(e) =>
+                                  setGuidePlaceEditForm((prev) => ({
+                                    ...prev,
+                                    is_temporarily_closed: e.target.checked,
+                                  }))
+                                }
+                              />
+                              🚧 標記為「暫時關閉 / 工程中」（前台顯示紅色警告徽章）
+                            </label>
+                            <div>
+                              <div className="text-xs font-bold text-amber-900">
+                                特別通告 / 彈性開放安排（選填，留空則不顯示通告框）
+                              </div>
+                              <textarea
+                                rows={3}
+                                value={guidePlaceEditForm.temporary_notice}
+                                onChange={(e) =>
+                                  setGuidePlaceEditForm((prev) => ({
+                                    ...prev,
+                                    temporary_notice: e.target.value,
+                                  }))
+                                }
+                                placeholder="例如：2026年12月1日至2027年1月30日進行清淤工程暫時關閉；工程期間星期一至六 18:00-24:00 及星期日與公眾假期全日彈性開放。"
+                                className="mt-1.5 w-full rounded-2xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <div className="text-xs font-bold text-amber-900">
+                                ⏰ 自動恢復正常日期（選填・過了當日香港時間 23:59 自動解除通告）
+                              </div>
+                              <input
+                                type="date"
+                                value={guidePlaceEditForm.temporary_notice_until}
+                                onChange={(e) =>
+                                  setGuidePlaceEditForm((prev) => ({
+                                    ...prev,
+                                    temporary_notice_until: e.target.value,
+                                  }))
+                                }
+                                className="mt-1.5 w-full max-w-xs rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900"
+                              />
+                            </div>
+                          </div>
 
                           <div className="block">
                             <div className="text-xs font-bold text-slate-600">地點相片上傳</div>
@@ -6369,6 +6586,65 @@ export default function AdminDashboardPage() {
                   />
                 </label>
 
+                <label className="block">
+                  <div className="text-xs font-bold text-slate-600">查詢電話（選填）</div>
+                  <input
+                    value={guidePlaceForm.phone}
+                    onChange={(e) => setGuidePlaceForm((prev) => ({ ...prev, phone: e.target.value }))}
+                    className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                    placeholder="例如：2481 5435"
+                  />
+                </label>
+
+                <div className="xl:col-span-2 space-y-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                  <label className="flex items-center gap-2 text-xs font-black text-amber-950">
+                    <input
+                      type="checkbox"
+                      checked={guidePlaceForm.is_temporarily_closed}
+                      onChange={(e) =>
+                        setGuidePlaceForm((prev) => ({
+                          ...prev,
+                          is_temporarily_closed: e.target.checked,
+                        }))
+                      }
+                    />
+                    🚧 標記為「暫時關閉 / 工程中」（前台顯示紅色警告徽章）
+                  </label>
+                  <div>
+                    <div className="text-xs font-bold text-amber-900">
+                      特別通告 / 彈性開放安排（選填，留空則不顯示通告框）
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={guidePlaceForm.temporary_notice}
+                      onChange={(e) =>
+                        setGuidePlaceForm((prev) => ({
+                          ...prev,
+                          temporary_notice: e.target.value,
+                        }))
+                      }
+                      placeholder="例如：進行工程暫時關閉，或星期日及公眾假期彈性開放。"
+                      className="mt-1.5 w-full rounded-2xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-amber-900">
+                      ⏰ 自動恢復正常日期（選填・過了當日香港時間 23:59 自動解除通告）
+                    </div>
+                    <input
+                      type="date"
+                      value={guidePlaceForm.temporary_notice_until}
+                      onChange={(e) =>
+                        setGuidePlaceForm((prev) => ({
+                          ...prev,
+                          temporary_notice_until: e.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full max-w-xs rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900"
+                    />
+                  </div>
+                </div>
+
                 <div className="xl:col-span-2 flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -6495,33 +6771,103 @@ export default function AdminDashboardPage() {
                   />
                 </label>
 
-                <div className="xl:col-span-2">
-                  <div className="text-xs font-bold text-slate-600">設施標籤</div>
-                  <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {[
-                      { key: "has_grass" as const, label: "有草地" },
-                      { key: "has_wash_station" as const, label: "清洗區" },
-                      { key: "has_fencing" as const, label: "安全圍欄" },
-                      { key: "has_parking" as const, label: "附近車位" },
-                    ].map((item) => (
-                      <label
-                        key={item.key}
-                        className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900"
-                      >
+                <div className="xl:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-black text-slate-900">設施標籤</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-500">以 Chip 形式點選即可加入 / 移除（與編輯頁完全同步）</div>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-500">
+                      已選 <span className="font-black text-slate-900">{guidePlaceForm.facility_tag_ids.length}</span> 個
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {loadingFacilityTags ? (
+                      <div className="text-sm font-semibold text-slate-500">讀取中…</div>
+                    ) : guidePlaceFacilityTags.length === 0 ? (
+                      <div className="text-sm font-semibold text-slate-500">目前沒有可用標籤</div>
+                    ) : (
+                      guidePlaceFacilityTags.map((tag) => {
+                        const selected = guidePlaceForm.facility_tag_ids.includes(tag.id);
+                        return (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            onClick={() => toggleGuidePlaceFormFacilityTag(tag)}
+                            className={[
+                              "rounded-full px-4 py-2 text-xs font-black ring-1 transition",
+                              selected
+                                ? "bg-sky-600 text-white ring-sky-700"
+                                : "bg-slate-50 text-slate-800 ring-slate-200 hover:bg-slate-100",
+                            ].join(" ")}
+                          >
+                            {(tag.icon || "🏷️").trim()} {tag.name}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                    <div className="text-sm font-black text-slate-900">＋ 即時新增標籤</div>
+                    <div className="mt-1 text-xs font-semibold text-slate-500">新增後會自動加入到此地點</div>
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                      <label className="block">
+                        <div className="text-xs font-bold text-slate-600">Icon</div>
                         <input
-                          type="checkbox"
-                          checked={guidePlaceForm[item.key]}
+                          value={guidePlaceFacilityTagQuickAddForm.icon}
                           onChange={(e) =>
-                            setGuidePlaceForm((prev) => ({
-                              ...prev,
-                              [item.key]: e.target.checked,
-                            }))
+                            setGuidePlaceFacilityTagQuickAddForm((prev) => ({ ...prev, icon: e.target.value }))
                           }
-                          className="h-4 w-4 rounded border-slate-300"
+                          className="mt-2 w-[84px] rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900"
+                          placeholder="🏷️"
                         />
-                        <span>{item.label}</span>
                       </label>
-                    ))}
+                      <label className="block">
+                        <div className="text-xs font-bold text-slate-600">名稱</div>
+                        <input
+                          value={guidePlaceFacilityTagQuickAddForm.name}
+                          onChange={(e) =>
+                            setGuidePlaceFacilityTagQuickAddForm((prev) => ({ ...prev, name: e.target.value }))
+                          }
+                          className="mt-2 w-[210px] rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900"
+                          placeholder="例如：設有飲水機"
+                        />
+                      </label>
+                      <label className="block">
+                        <div className="text-xs font-bold text-slate-600">排序</div>
+                        <input
+                          value={guidePlaceFacilityTagQuickAddForm.sort_order}
+                          onChange={(e) =>
+                            setGuidePlaceFacilityTagQuickAddForm((prev) => ({ ...prev, sort_order: e.target.value }))
+                          }
+                          className="mt-2 w-[84px] rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900"
+                          inputMode="numeric"
+                          placeholder="100"
+                        />
+                      </label>
+                      <label className="block">
+                        <div className="text-xs font-bold text-slate-600">關鍵字 (CSV)</div>
+                        <input
+                          value={guidePlaceFacilityTagQuickAddForm.match_keywords}
+                          onChange={(e) =>
+                            setGuidePlaceFacilityTagQuickAddForm((prev) => ({ ...prev, match_keywords: e.target.value }))
+                          }
+                          className="mt-2 w-[240px] rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900"
+                          placeholder="例如：飲水機,water fountain"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void createGuidePlaceFacilityTagInline("create")}
+                        disabled={addingGuidePlaceFacilityTagQuickAdd}
+                        className={[
+                          "rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm",
+                          addingGuidePlaceFacilityTagQuickAdd ? "opacity-70" : "hover:bg-emerald-700",
+                        ].join(" ")}
+                      >
+                        {addingGuidePlaceFacilityTagQuickAdd ? "新增中…" : "新增並選取"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

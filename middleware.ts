@@ -1,37 +1,63 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
-import { createSupabaseMiddlewareClient } from '@/lib/supabase/middleware';
+import { computePreviewAccessToken, PREVIEW_COOKIE_NAME } from "@/lib/auth/preview-lock";
+import { createSupabaseMiddlewareClient } from "@/lib/supabase/middleware";
+
+const PREVIEW_PUBLIC_PATHS = [
+  "/preview-lock",
+  "/auth/callback",
+  "/manifest.json",
+  "/sw.js",
+  "/logo.png",
+  "/robots.txt",
+];
+
+function isPreviewPublicPath(pathname: string): boolean {
+  if (PREVIEW_PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    return true;
+  }
+  if (/\.(png|jpg|jpeg|webp|svg|ico|json|xml|txt|webmanifest)$/i.test(pathname)) {
+    return true;
+  }
+  return false;
+}
 
 export async function middleware(req: NextRequest) {
-  const basicAuth = req.headers.get('authorization');
+  const previewPassword = process.env.SITE_PREVIEW_PASSWORD?.trim() || "";
 
-  // 從環境變數讀取，確保名稱與 Vercel 的 Environment Variables 完全一致
-  const user = process.env.BASIC_AUTH_USER;
-  const pwd = process.env.BASIC_AUTH_PASSWORD;
-
-  if (basicAuth) {
-    const authValue = basicAuth.split(' ')[1];
-    const [inputUser, inputPwd] = atob(authValue).split(':');
-
-    if (inputUser === user && inputPwd === pwd) {
-      try {
-        const { supabase, res } = createSupabaseMiddlewareClient(req);
-        await supabase.auth.getUser();
-        return res;
-      } catch {
-        return NextResponse.next();
+  if (previewPassword) {
+    const { pathname, search } = req.nextUrl;
+    if (!isPreviewPublicPath(pathname)) {
+      const cookieVal = req.cookies.get(PREVIEW_COOKIE_NAME)?.value || "";
+      const expectedToken = await computePreviewAccessToken(previewPassword);
+      if (cookieVal !== expectedToken) {
+        const lockUrl = req.nextUrl.clone();
+        lockUrl.pathname = "/preview-lock";
+        lockUrl.search = `?next=${encodeURIComponent(`${pathname}${search}`)}`;
+        const redirectRes = NextResponse.redirect(lockUrl);
+        redirectRes.headers.set("X-Robots-Tag", "noindex, nofollow");
+        return redirectRes;
       }
     }
   }
 
-  return new NextResponse('Authentication required', {
-    status: 401,
-    headers: { 'WWW-Authenticate': 'Basic realm="Secure Area"' },
-  });
+  try {
+    const { supabase, res } = createSupabaseMiddlewareClient(req);
+    await supabase.auth.getUser();
+    if (previewPassword) {
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
+    return res;
+  } catch {
+    const nextRes = NextResponse.next();
+    if (previewPassword) {
+      nextRes.headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
+    return nextRes;
+  }
 }
 
-// 這是鎖住全站的關鍵，請確保 regex 沒有排除 '/' 根目錄
 export const config = {
-  matcher: '/((?!api|_next/static|_next/image|favicon.ico).*)',
+  matcher: "/((?!api|_next/static|_next/image|favicon.ico).*)",
 };

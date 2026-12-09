@@ -94,8 +94,8 @@ export default function AdminMiniMap({
         className="relative z-0 h-full w-full"
       >
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          subdomains={["a", "b", "c", "d"]}
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
         />
         <MapViewportController center={focusCenter ?? null} zoom={focusZoom} />
         {typeof invalidateSizeKey === "number" ? <MapSizeInvalidator invalidateSizeKey={invalidateSizeKey} /> : null}

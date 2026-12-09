@@ -249,6 +249,24 @@ export async function PATCH(req: NextRequest) {
     if (!address) return NextResponse.json({ error: "Missing address" }, { status: 400 });
 
     const image_urls = body.image_urls !== undefined ? normalizeUrlArray(body.image_urls) : undefined;
+    const admin = supabaseAdmin();
+    let mergedMetadata: Record<string, unknown> | undefined = undefined;
+    if (body.metadata !== undefined) {
+      const { data: existingRow } = await admin
+        .from("guide_places")
+        .select("metadata")
+        .eq("id", id)
+        .maybeSingle();
+      const existingMeta =
+        existingRow?.metadata && typeof existingRow.metadata === "object" && !Array.isArray(existingRow.metadata)
+          ? (existingRow.metadata as Record<string, unknown>)
+          : {};
+      mergedMetadata = {
+        ...existingMeta,
+        ...normalizeMetadata(body.metadata),
+      };
+    }
+
     const payload = {
       category_id,
       subcategory_id: subcategory_ids[0],
@@ -267,10 +285,9 @@ export async function PATCH(req: NextRequest) {
       has_wash_station: normalizeBoolean(body.has_wash_station),
       has_fencing: normalizeBoolean(body.has_fencing),
       has_parking: normalizeBoolean(body.has_parking),
-      metadata: body.metadata !== undefined ? normalizeMetadata(body.metadata) : {},
+      ...(mergedMetadata !== undefined ? { metadata: mergedMetadata } : {}),
     };
 
-    const admin = supabaseAdmin();
     const { data, error } = await admin
       .from("guide_places")
       .update(payload)

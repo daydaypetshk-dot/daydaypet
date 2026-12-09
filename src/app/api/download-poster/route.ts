@@ -43,8 +43,30 @@ function sanitizeFileName(name: string) {
   return name.replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
 }
 
-function buildSosCaseUrl(caseId: string) {
-  return `https://daydaypet.hk/sos/${encodeURIComponent(caseId)}`;
+function resolveSiteOrigin(req?: Request) {
+  const envOrigin = String(
+    process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "",
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  if (envOrigin) return envOrigin;
+
+  if (req) {
+    const forwardedHost = req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+    const proto = req.headers.get("x-forwarded-proto") || "https";
+    if (forwardedHost) {
+      return `${proto}://${forwardedHost}`.replace(/\/+$/, "");
+    }
+    try {
+      return new URL(req.url).origin.replace(/\/+$/, "");
+    } catch {}
+  }
+
+  return "https://daydaypet.hk";
+}
+
+function buildSosCaseUrl(caseId: string, origin = resolveSiteOrigin()) {
+  return `${origin}/sos/${encodeURIComponent(caseId)}`;
 }
 
 function formatLostTime(timeStr: string) {
@@ -93,13 +115,13 @@ function highlightFeature(input: string) {
   return out;
 }
 
-function renderPosterHtml(input: PosterPayload, photoDataUrl: string, qrDataUrl: string) {
+function renderPosterHtml(input: PosterPayload, photoDataUrl: string, qrDataUrl: string, origin: string) {
   const title = escapeHtml(input.title);
   const locationName = escapeHtml(input.locationName);
   const timeText = escapeHtml(formatLostTime(input.timeText));
   const featureHtml = highlightFeature(input.feature);
   const phone = escapeHtml(input.phone);
-  const caseUrl = escapeHtml(buildSosCaseUrl(input.id));
+  const caseUrl = escapeHtml(buildSosCaseUrl(input.id, origin));
   const speciesLabel = escapeHtml(speciesLabelFromTitle(input.title));
 
   return `<!doctype html>
@@ -342,16 +364,16 @@ export async function POST(req: Request) {
       return Response.json({ error: "Invalid payload" }, { status: 400 });
     }
 
+    const origin = resolveSiteOrigin(req);
+    const caseUrl = buildSosCaseUrl(input.id, origin);
     const [photoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(input.photoUrl),
       toDataUrl(
-        `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(
-          buildSosCaseUrl(input.id),
-        )}`,
+        `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(caseUrl)}`,
       ),
     ]);
 
-    const html = renderPosterHtml(input, photoDataUrl, qrDataUrl);
+    const html = renderPosterHtml(input, photoDataUrl, qrDataUrl, origin);
     const executablePath =
       process.env.NODE_ENV === "production"
         ? await chromium

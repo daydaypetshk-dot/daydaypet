@@ -1,0 +1,165 @@
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+import { NextResponse, type NextRequest } from "next/server";
+
+import { assertAdminServer } from "@/lib/auth/role";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function GET() {
+  const guard = await assertAdminServer();
+  if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
+
+  const admin = supabaseAdmin();
+  const [claimsRes, claimedPlacesRes] = await Promise.all([
+    admin
+      .from("merchant_claim_requests")
+      .select(
+        "id,place_id,user_id,applicant_name,applicant_phone,applicant_email,business_proof_note,status,admin_note,created_at,reviewed_at,guide_places(id,name,district,address,business_status)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(100),
+    admin
+      .from("guide_places")
+      .select("id,name,district,address,merchant_id,business_status,plan_tier,is_featured,featured_until,promo_title,promo_description")
+      .or("business_status.eq.claimed,is_featured.eq.true")
+      .order("is_featured", { ascending: false })
+      .order("name", { ascending: true })
+      .limit(200),
+  ]);
+
+  if (claimsRes.error && claimsRes.error.message.includes("merchant_claim_requests")) {
+    return NextResponse.json({
+      claims: [],
+      claimedPlaces: [],
+      migrationPending: true,
+    });
+  }
+
+  if (claimsRes.error) {
+    return NextResponse.json({ error: claimsRes.error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    claims: claimsRes.data ?? [],
+    claimedPlaces: claimedPlacesRes.error ? [] : (claimedPlacesRes.data ?? []),
+  });
+}
+
+export async function PATCH(req: NextRequest) {
+  const guard = await assertAdminServer();
+  if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
+
+  const body = (await req.json().catch(() => null)) as {
+    action?: "approve_claim" | "reject_claim" | "update_plan";
+    claimId?: string;
+    adminNote?: string;
+    placeId?: string;
+    plan_tier?: "free" | "pro" | "featured";
+    is_featured?: boolean;
+    featured_until?: string | null;
+    promo_title?: string | null;
+    promo_description?: string | null;
+  } | null;
+
+  const admin = supabaseAdmin();
+
+  if (body?.action === "approve_claim" || body?.action === "reject_claim") {
+    const claimId = String(body.claimId ?? "").trim();
+    if (!UUID_RE.test(claimId)) {
+      return NextResponse.json({ error: "Invalid claimId" }, { status: 400 });
+    }
+
+    const { data: claim, error: claimErr } = await admin
+      .from("merchant_claim_requests")
+      .select("id,place_id,user_id,status")
+      .eq("id", claimId)
+      .maybeSingle();
+
+    if (claimErr) return NextResponse.json({ error: claimErr.message }, { status: 500 });
+    if (!claim) return NextResponse.json({ error: "Claim request not found" }, { status: 404 });
+
+    if (body.action === "approve_claim") {
+      const { error: placeErr } = await admin
+        .from("guide_places")
+        .update({
+          merchant_id: claim.user_id,
+          business_status: "claimed",
+        })
+        .eq("id", claim.place_id);
+      if (placeErr) return NextResponse.json({ error: placeErr.message }, { status: 400 });
+
+      const { error: approveErr } = await admin
+        .from("merchant_claim_requests")
+        .update({
+          status: "approved",
+          admin_note: String(body.adminNote ?? "").trim() || null,
+          reviewed_by: guard.user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", claimId);
+      if (approveErr) return NextResponse.json({ error: approveErr.message }, { status: 400 });
+
+      // Automatically reject competing pending requests for the same place
+      await admin
+        .from("merchant_claim_requests")
+        .update({
+          status: "rejected",
+          admin_note: "此商戶已由其他核實負責人認領。",
+          reviewed_by: guard.user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("place_id", claim.place_id)
+        .eq("status", "pending")
+        .neq("id", claimId);
+
+      return NextResponse.json({ ok: true });
+    }
+
+    const { error: rejectErr } = await admin
+      .from("merchant_claim_requests")
+      .update({
+        status: "rejected",
+        admin_note: String(body.adminNote ?? "").trim() || null,
+        reviewed_by: guard.user.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", claimId);
+    if (rejectErr) return NextResponse.json({ error: rejectErr.message }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body?.action === "update_plan") {
+    const placeId = String(body.placeId ?? "").trim();
+    if (!UUID_RE.test(placeId)) {
+      return NextResponse.json({ error: "Invalid placeId" }, { status: 400 });
+    }
+
+    const tier =
+      body.plan_tier === "featured" || body.plan_tier === "pro" || body.plan_tier === "free"
+        ? body.plan_tier
+        : "free";
+    const isFeatured = typeof body.is_featured === "boolean" ? body.is_featured : tier === "featured";
+    const featuredUntil = body.featured_until ? String(body.featured_until).trim() : null;
+
+    const updatePayload: Record<string, unknown> = {
+      plan_tier: tier,
+      is_featured: isFeatured,
+      featured_until: featuredUntil || null,
+    };
+    if (body.promo_title !== undefined) {
+      updatePayload.promo_title = String(body.promo_title || "").trim() || null;
+    }
+    if (body.promo_description !== undefined) {
+      updatePayload.promo_description = String(body.promo_description || "").trim() || null;
+    }
+
+    const { error: updateErr } = await admin.from("guide_places").update(updatePayload).eq("id", placeId);
+    if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+}

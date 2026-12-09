@@ -25,7 +25,20 @@ type GuidePlaceRow = {
   has_fencing: boolean;
   has_parking: boolean;
   metadata: unknown;
+  merchant_id?: string | null;
+  business_status?: "unclaimed" | "claimed";
+  plan_tier?: "free" | "pro" | "featured";
+  is_featured?: boolean;
+  featured_until?: string | null;
+  promo_title?: string | null;
+  promo_description?: string | null;
 };
+
+const FULL_SELECT =
+  "id,category_id,subcategory_id,subcategory_ids,name,district,address,opening_hours,plus_code,latitude,longitude,image_url,image_urls,facility_tag_ids,has_grass,has_wash_station,has_fencing,has_parking,metadata,merchant_id,business_status,plan_tier,is_featured,featured_until,promo_title,promo_description";
+
+const BASE_SELECT =
+  "id,category_id,subcategory_id,subcategory_ids,name,district,address,opening_hours,plus_code,latitude,longitude,image_url,image_urls,facility_tag_ids,has_grass,has_wash_station,has_fencing,has_parking,metadata,merchant_id,business_status";
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
@@ -34,20 +47,27 @@ export async function GET(req: NextRequest) {
   const district = String(url.searchParams.get("district") || "").trim();
 
   const admin = supabaseAdmin();
-  let query = admin
-    .from("guide_places")
-    .select(
-      "id,category_id,subcategory_id,subcategory_ids,name,district,address,opening_hours,plus_code,latitude,longitude,image_url,image_urls,facility_tag_ids,has_grass,has_wash_station,has_fencing,has_parking,metadata",
-    )
-    .order("district", { ascending: true })
-    .order("name", { ascending: true });
+  const buildQuery = (selectCols: string) => {
+    let q = admin
+      .from("guide_places")
+      .select(selectCols)
+      .order("district", { ascending: true })
+      .order("name", { ascending: true });
+    if (categoryId) q = q.eq("category_id", categoryId);
+    if (subcategoryId) q = q.contains("subcategory_ids", [subcategoryId]);
+    if (district) q = q.eq("district", district);
+    return q;
+  };
 
-  if (categoryId) query = query.eq("category_id", categoryId);
-  if (subcategoryId) query = query.contains("subcategory_ids", [subcategoryId]);
-  if (district) query = query.eq("district", district);
+  let { data, error } = await buildQuery(FULL_SELECT);
+  // Gracefully fall back if migration 046 hasn't been executed in Supabase yet
+  if (error && error.message.includes("column")) {
+    const fallback = await buildQuery(BASE_SELECT);
+    data = fallback.data;
+    error = fallback.error;
+  }
 
-  const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ items: (data ?? []) as GuidePlaceRow[] });
+  return NextResponse.json({ items: (data ?? []) as unknown as GuidePlaceRow[] });
 }

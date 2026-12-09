@@ -43,10 +43,17 @@ function writeCachedLogo(url: string) {
 }
 
 export function SiteLogoProvider({ children }: { children: ReactNode }) {
-  const [cachedUrl, setCachedUrl] = useState<string>(() => readCachedLogo());
+  const [cachedUrl, setCachedUrl] = useState<string>("");
   const [remoteUrl, setRemoteUrl] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [nonce, setNonce] = useState<number>(0);
+
+  useEffect(() => {
+    const cached = readCachedLogo();
+    if (cached) {
+      queueMicrotask(() => setCachedUrl(cached));
+    }
+  }, []);
 
   const effectiveLogoUrl = useMemo(() => {
     const primary = remoteUrl.trim() || cachedUrl.trim();

@@ -28,11 +28,11 @@ export default function AdminNav() {
   };
 
   return (
-    <div className="sticky top-0 z-[70] w-full bg-white/80 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3">
+    <div className="sticky top-0 z-[80] h-16 w-full border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="flex h-full w-full items-center justify-between gap-3 px-4 md:px-6">
         <div className="flex items-center gap-2">
           <div className="rounded-2xl bg-slate-900 px-3 py-2 text-xs font-black text-white">日日寵 Admin</div>
-          <div className="hidden items-center gap-2 sm:flex">
+          <div className="hidden items-center gap-1.5 sm:flex">
             <Link href="/admin/dashboard" className={itemClass("/admin/dashboard")}>
               📊 數據與審批看板
             </Link>
@@ -46,7 +46,7 @@ export default function AdminNav() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 sm:hidden">
+          <div className="flex items-center gap-1.5 sm:hidden">
             <Link href="/admin/dashboard" className={itemClass("/admin/dashboard")}>
               📊
             </Link>
@@ -57,6 +57,14 @@ export default function AdminNav() {
               👥
             </Link>
           </div>
+          <a
+            href="/?mode=life"
+            target="_blank"
+            rel="noreferrer"
+            className="hidden rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
+          >
+            🌐 預覽前台 ↗
+          </a>
           <button
             type="button"
             onClick={() => void signOut()}
@@ -66,7 +74,6 @@ export default function AdminNav() {
           </button>
         </div>
       </div>
-      <div className="h-px w-full bg-slate-200/70" />
     </div>
   );
 }

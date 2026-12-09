@@ -1,0 +1,1102 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+
+import type { AdoptionRow } from "@/app/api/adoptions/route";
+import { DISTRICTS_HK } from "@/lib/pets/district";
+import { uploadPetImage } from "@/lib/pets/image-upload";
+import { SiteFooter } from "@/components/SiteFooterNotice";
+import { useSiteLogo } from "@/lib/site-logo/client";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+
+const SPECIES_LABELS: Record<AdoptionRow["species"], { icon: string; label: string }> = {
+  cat: { icon: "🐱", label: "貓咪" },
+  dog: { icon: "🐶", label: "狗狗" },
+  rabbit: { icon: "🐰", label: "兔仔" },
+  bird: { icon: "🦜", label: "雀鳥" },
+  other: { icon: "🐾", label: "其他寵物" },
+};
+
+const GENDER_LABELS: Record<AdoptionRow["gender"], string> = {
+  male: "♂️ 男仔",
+  female: "♀️ 女仔",
+  unknown: "性別待定",
+};
+
+type OrgPreset = {
+  code: string;
+  name: string;
+  subtitle: string;
+  url: string;
+  logoUrl?: string;
+  badgeStyle: string;
+};
+
+const ORG_PRESETS: OrgPreset[] = [
+  {
+    code: "SPCA",
+    name: "SPCA 愛護動物協會",
+    subtitle: "貓狗及異寵 · 全港中心",
+    url: "https://www.spca.org.hk/zh-hant/adoption/animals-for-adoption/",
+    badgeStyle: "bg-[#1B365D] text-white",
+  },
+  {
+    code: "HKDR",
+    name: "HKDR 救狗之家",
+    subtitle: "犬隻領養 · 大埔／鴨脷洲",
+    url: "https://hongkongdogrescue.com/",
+    badgeStyle: "bg-[#B45309] text-white",
+  },
+  {
+    code: "LAP",
+    name: "LAP 終生庇護動物",
+    subtitle: "貓狗領養 · 西營盤中心",
+    url: "https://www.lap.org.hk/",
+    logoUrl: "https://www.google.com/s2/favicons?domain=lap.org.hk&sz=128",
+    badgeStyle: "bg-stone-100 text-stone-800",
+  },
+  {
+    code: "SAA",
+    name: "SAA 保護遺棄動物",
+    subtitle: "貓狗領養 · 元朗僑興路",
+    url: "https://www.saa.org.hk/",
+    logoUrl: "https://www.google.com/s2/favicons?domain=saa.org.hk&sz=128",
+    badgeStyle: "bg-stone-100 text-stone-800",
+  },
+  {
+    code: "毛守",
+    name: "毛守救援",
+    subtitle: "流浪救援 · 官方網站",
+    url: "https://www.pgrs.life/",
+    badgeStyle: "bg-[#9A3412] text-white",
+  },
+  {
+    code: "阿棍屋",
+    name: "阿棍屋",
+    subtitle: "善心救援 · 貓狗領養",
+    url: "https://www.hjoy.org/",
+    badgeStyle: "bg-[#3F6212] text-white",
+  },
+];
+
+export default function AdoptPageClient() {
+  const { effectiveLogoUrl } = useSiteLogo();
+  const [items, setItems] = useState<AdoptionRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [migrationPending, setMigrationPending] = useState(false);
+  const [viewerUserId, setViewerUserId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [speciesFilter, setSpeciesFilter] = useState<string>("all");
+  const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"approved" | "adopted" | "mine">("approved");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Create form state
+  const [sourceType, setSourceType] = useState<"organization" | "community">("organization");
+  const [petName, setPetName] = useState("");
+  const [species, setSpecies] = useState<AdoptionRow["species"]>("cat");
+  const [breed, setBreed] = useState("");
+  const [gender, setGender] = useState<AdoptionRow["gender"]>("unknown");
+  const [ageText, setAgeText] = useState("");
+  const [district, setDistrict] = useState("全港");
+  const [neutered, setNeutered] = useState(false);
+  const [vaccinated, setVaccinated] = useState(false);
+  const [microchipped, setMicrochipped] = useState(false);
+  const [orgName, setOrgName] = useState("");
+  const [externalUrl, setExternalUrl] = useState("");
+  const [contactInfo, setContactInfo] = useState("");
+  const [story, setStory] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [noSaleAgreed, setNoSaleAgreed] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3500);
+  };
+
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const triggerReload = () => setReloadNonce((n) => n + 1);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const qs = new URLSearchParams();
+        if (statusFilter === "mine") {
+          qs.set("mine", "1");
+        } else {
+          qs.set("status", statusFilter);
+        }
+        if (speciesFilter !== "all") qs.set("species", speciesFilter);
+        if (sourceFilter !== "all") qs.set("source_type", sourceFilter);
+
+        const res = await fetch(`/api/adoptions?${qs.toString()}`, { cache: "no-store" });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          items?: AdoptionRow[];
+          migrationPending?: boolean;
+          viewerUserId?: string | null;
+          error?: string;
+        } | null;
+
+        if (cancelled) return;
+        if (res.status === 401) {
+          setItems([]);
+          setErrorMsg("請先返回首頁登入會員，即可查看你發佈的領養帖。");
+          setLoading(false);
+          return;
+        }
+        if (!res.ok || !json?.ok) throw new Error(json?.error || "載入領養資料失敗");
+        setErrorMsg(null);
+        setMigrationPending(Boolean(json.migrationPending));
+        setItems(Array.isArray(json.items) ? json.items : []);
+        setViewerUserId(json.viewerUserId ?? null);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error && err.message ? err.message : "載入失敗");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [speciesFilter, sourceFilter, statusFilter, reloadNonce]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((item) =>
+      [item.pet_name, item.breed, item.organization_name, item.district, item.story]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [items, searchQuery]);
+
+  const handleImageFile = async (file: File | null) => {
+    if (!file) return;
+    setUploadingImage(true);
+    setFormError(null);
+    try {
+      const uploaded = await uploadPetImage(supabaseBrowser(), file, { folder: "adoptions" });
+      if (uploaded) {
+        setImageUrl(uploaded);
+      } else {
+        setFormError("相片上載失敗，你亦可以直接貼上圖片網址。");
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "相片上載失敗");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    if (!noSaleAgreed) {
+      setFormError("請先勾選確認此為純領養，不含任何買賣或商業收費。");
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const res = await fetch("/api/adoptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source_type: sourceType,
+          pet_name: petName,
+          species,
+          breed,
+          gender,
+          age_text: ageText,
+          district,
+          neutered,
+          vaccinated,
+          microchipped,
+          organization_name: orgName,
+          external_apply_url: externalUrl,
+          contact_info: contactInfo,
+          story,
+          image_url: imageUrl,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        autoApproved?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "發佈失敗");
+
+      setCreateOpen(false);
+      setPetName("");
+      setBreed("");
+      setAgeText("");
+      setOrgName("");
+      setExternalUrl("");
+      setContactInfo("");
+      setStory("");
+      setImageUrl("");
+      showToast(
+        json.autoApproved
+          ? "🎉 領養帖已即時公開上架！"
+          : "✅ 已提交領養帖！管理員審批通過後將公開顯示。",
+      );
+      triggerReload();
+    } catch (err) {
+      setFormError(err instanceof Error && err.message ? err.message : "提交失敗");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleAdopted = async (item: AdoptionRow) => {
+    if (busyId) return;
+    const nextStatus = item.status === "adopted" ? "approved" : "adopted";
+    setBusyId(item.id);
+    try {
+      const res = await fetch("/api/adoptions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, status: nextStatus }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "更新狀態失敗");
+      showToast(nextStatus === "adopted" ? "🏡 恭喜毛孩搵到溫暖新家！" : "已重新開放領養");
+      setSelectedPet(null);
+      triggerReload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "更新失敗");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FFFDF9] text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white">
+        {/* 電腦版統一頁頂 (≥1280px) */}
+        <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
+          <Link href="/" className="flex shrink-0 items-center justify-start">
+            <img
+              key={effectiveLogoUrl}
+              src={effectiveLogoUrl}
+              alt="日日寵"
+              className="h-24 w-auto object-contain"
+              loading="eager"
+              onLoad={(e) => {
+                e.currentTarget.style.display = "";
+              }}
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+          </Link>
+
+          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+            <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
+              <Link
+                href="/?mode=sos"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🚨 SOS 尋寵地圖
+              </Link>
+              <Link
+                href="/?mode=life"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🐾 寵物指南地圖
+              </Link>
+              <Link
+                href="/services"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🚗 保險・Call車・上門
+              </Link>
+              <span className="whitespace-nowrap rounded-2xl bg-orange-500 px-3.5 py-2.5 text-center text-sm font-black text-white shadow">
+                ❤️ 寵物領養
+              </span>
+              <Link
+                href="/shop"
+                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+              >
+                🛍️ 寵物市集
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "mine" ? "approved" : "mine"))}
+              className={[
+                "rounded-2xl px-4 py-2.5 text-sm font-black transition",
+                statusFilter === "mine"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200/80",
+              ].join(" ")}
+            >
+              📋 我的領養帖
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="rounded-2xl bg-orange-500 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600"
+            >
+              ＋ 發佈領養 POST
+            </button>
+          </div>
+        </div>
+
+        {/* 手機及平板版統一頁頂 (<1280px) */}
+        <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
+          <div className="flex w-full items-center justify-between">
+            <Link href="/" className="flex shrink-0 items-center">
+              <img
+                key={effectiveLogoUrl}
+                src={effectiveLogoUrl}
+                alt="日日寵"
+                className="h-12 w-auto object-contain sm:h-14"
+                loading="eager"
+                onLoad={(e) => {
+                  e.currentTarget.style.display = "";
+                }}
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            </Link>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setStatusFilter((prev) => (prev === "mine" ? "approved" : "mine"))}
+                className={[
+                  "rounded-xl px-2.5 py-1.5 text-xs font-black sm:px-3.5 sm:py-2",
+                  statusFilter === "mine" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700",
+                ].join(" ")}
+              >
+                📋 我的
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-black text-white shadow-sm sm:px-4 sm:py-2"
+              >
+                ＋ 發佈
+              </button>
+            </div>
+          </div>
+
+          <div className="grid w-full grid-cols-5 gap-1">
+            <Link
+              href="/?mode=sos"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🚨 SOS</span>
+              <span className="hidden sm:inline">🚨 SOS 尋寵</span>
+            </Link>
+            <Link
+              href="/?mode=life"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🐾 地圖</span>
+              <span className="hidden sm:inline">🐾 寵物指南地圖</span>
+            </Link>
+            <Link
+              href="/services"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🚗 上門</span>
+              <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
+            </Link>
+            <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-orange-500 px-1.5 py-1.5 text-[11px] font-bold text-white shadow-sm sm:text-xs">
+              <span className="sm:hidden">❤️ 領養</span>
+              <span className="hidden sm:inline">❤️ 寵物領養</span>
+            </span>
+            <Link
+              href="/shop"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
+            >
+              <span className="sm:hidden">🛍️ 市集</span>
+              <span className="hidden sm:inline">🛍️ 寵物市集</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {toast ? (
+          <div className="mb-4 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-lg">
+            {toast}
+          </div>
+        ) : null}
+
+        {migrationPending ? (
+          <div className="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm font-semibold text-amber-900">
+            領養資料表 `pet_adoptions` 尚未建立，請先到 Supabase Dashboard → SQL Editor 執行{" "}
+            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs">
+              supabase/migrations/047_pet_adoptions.sql
+            </code>
+            。
+          </div>
+        ) : null}
+
+        {/* DayDayPet Warm Apricot-Sage Hero */}
+        <section className="mb-6 rounded-3xl border border-orange-200/70 bg-gradient-to-r from-[#FFF3E6] via-[#FFF9F2] to-[#ECFDF5] p-6 shadow-sm sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="max-w-xl">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-4 py-1.5 text-sm font-black text-orange-900 ring-1 ring-orange-200/80">
+                🐾 領養代替購買 · 嚴禁任何買賣或收費
+              </div>
+              <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                給等待中的毛孩，一個溫暖的家
+              </h2>
+              <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-600 sm:text-base">
+                整理香港主要動保機構的官方領養連結，同時歡迎會員與暫托家庭免費發佈待領養毛孩資訊，一起幫牠們尋找新家。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-md shadow-orange-200/70 transition hover:-translate-y-0.5 hover:bg-orange-600"
+            >
+              ＋ 免費發佈領養 POST
+            </button>
+          </div>
+        </section>
+
+        {/* HK adoption org cards */}
+        <section className="mb-6 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+          <div>
+            <h3 className="text-lg font-black text-slate-900">🏡 香港主要動保領養機構</h3>
+            <p className="mt-1 text-sm font-medium text-slate-600">
+              點擊即可前往官方網站瀏覽最新待領養毛孩及申請流程
+            </p>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {ORG_PRESETS.map((org) => (
+              <a
+                key={org.name}
+                href={org.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex items-center gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:-translate-y-0.5 hover:border-orange-300 hover:bg-orange-50/30 hover:shadow-sm"
+              >
+                <div
+                  className={[
+                    "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-black tracking-tight",
+                    org.logoUrl ? "bg-white p-1.5 ring-1 ring-slate-200" : org.badgeStyle,
+                  ].join(" ")}
+                >
+                  {org.logoUrl ? (
+                    <img
+                      src={org.logoUrl}
+                      alt={org.name}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <span>{org.code}</span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-base font-black text-slate-900 group-hover:text-orange-700">
+                    {org.name}
+                  </div>
+                  <div className="mt-0.5 truncate text-xs font-semibold text-slate-500">
+                    {org.subtitle}
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-xl bg-orange-50 px-3 py-1.5 text-xs font-black text-orange-700 transition group-hover:bg-orange-500 group-hover:text-white">
+                  官網 ↗
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        {/* Filters */}
+        <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: "全部毛孩" },
+                { id: "cat", label: "🐱 貓咪" },
+                { id: "dog", label: "🐶 狗狗" },
+                { id: "rabbit", label: "🐰 兔仔" },
+                { id: "bird", label: "🦜 雀鳥" },
+                { id: "other", label: "🐾 其他寵物" },
+              ] as const
+            ).map((sp) => (
+              <button
+                key={sp.id}
+                type="button"
+                onClick={() => setSpeciesFilter(sp.id)}
+                className={[
+                  "rounded-full px-4 py-2 text-sm font-bold transition",
+                  speciesFilter === sp.id
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                ].join(" ")}
+              >
+                {sp.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
+            >
+              <option value="all">全部來源</option>
+              <option value="organization">🏛️ 機構外連領養</option>
+              <option value="community">🐾 由會員發佈</option>
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "approved" | "adopted" | "mine")}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
+            >
+              <option value="approved">❤️ 開放領養中</option>
+              <option value="adopted">🏡 已成功領養</option>
+              <option value="mine">📋 我發佈的領養帖</option>
+            </select>
+
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜尋名字、品種、機構…"
+              className="w-52 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold placeholder:text-slate-400 focus:border-orange-400 focus:outline-none"
+            />
+          </div>
+        </section>
+
+        {errorMsg ? (
+          <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+            {errorMsg}
+          </div>
+        ) : null}
+
+        {loading ? (
+          <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center text-sm font-bold text-slate-500">
+            載入待領養毛孩中…
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-orange-200 bg-white p-12 text-center">
+            <div className="text-4xl">🐾</div>
+            <div className="mt-2 text-lg font-black text-slate-900">暫時未有符合條件的領養毛孩</div>
+            <div className="mt-1.5 text-sm font-semibold text-slate-600">
+              歡迎會員或動保機構免費發佈待領養毛孩資訊，幫佢哋更快搵到溫暖新家！
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="mt-5 rounded-xl bg-orange-500 px-6 py-3 text-sm font-black text-white shadow-sm hover:bg-orange-600"
+            >
+              ＋ 發佈第一個領養 POST
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredItems.map((item) => {
+              const sp = SPECIES_LABELS[item.species] ?? SPECIES_LABELS.other;
+              return (
+                <article
+                  key={item.id}
+                  onClick={() => setSelectedPet(item)}
+                  className="group flex cursor-pointer flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.pet_name}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-5xl">
+                        {sp.icon}
+                      </div>
+                    )}
+                    <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                      <span className="rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-black text-slate-900 shadow-sm">
+                        {sp.icon} {sp.label}
+                      </span>
+                      {item.status === "adopted" ? (
+                        <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-black text-white shadow-sm">
+                          🏡 已搵到新家
+                        </span>
+                      ) : item.status === "pending" ? (
+                        <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-black text-white shadow-sm">
+                          ⏳ 審批中
+                        </span>
+                      ) : null}
+                    </div>
+                    <span
+                      className={[
+                        "absolute right-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-black shadow-sm",
+                        item.source_type === "organization"
+                          ? "bg-rose-600 text-white"
+                          : "bg-slate-900/85 text-white",
+                      ].join(" ")}
+                    >
+                      {item.source_type === "organization" ? "🏛️ 機構領養" : "🐾 由會員發佈"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="text-lg font-black text-slate-900">{item.pet_name}</h2>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                        {item.district}
+                      </span>
+                    </div>
+
+                    <div className="mt-1 text-xs font-semibold text-slate-500">
+                      {[item.breed, GENDER_LABELS[item.gender], item.age_text].filter(Boolean).join(" · ")}
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {item.neutered ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          ✅ 已絕育
+                        </span>
+                      ) : null}
+                      {item.vaccinated ? (
+                        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200">
+                          💉 已打針
+                        </span>
+                      ) : null}
+                      {item.microchipped ? (
+                        <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700 ring-1 ring-violet-200">
+                          💾 已植晶片
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <p className="mt-3 line-clamp-2 flex-1 text-xs font-medium leading-relaxed text-slate-600">
+                      {item.story}
+                    </p>
+
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <span className="truncate text-[11px] font-bold text-slate-500">
+                        {item.organization_name || "由會員發佈"}
+                      </span>
+                      {item.external_apply_url ? (
+                        <a
+                          href={item.external_apply_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-rose-700"
+                        >
+                          🔗 機構申請 ↗
+                        </a>
+                      ) : (
+                        <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-black text-white">
+                          查看詳情 →
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {/* Pet Detail Modal */}
+      {selectedPet ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setSelectedPet(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">{selectedPet.pet_name}</h2>
+                <div className="text-xs font-semibold text-slate-500">
+                  {[
+                    SPECIES_LABELS[selectedPet.species]?.label,
+                    selectedPet.breed,
+                    GENDER_LABELS[selectedPet.gender],
+                    selectedPet.age_text,
+                    selectedPet.district,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPet(null)}
+                className="rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-black text-slate-600 hover:bg-slate-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-6">
+              {selectedPet.image_url ? (
+                <img
+                  src={selectedPet.image_url}
+                  alt={selectedPet.pet_name}
+                  className="mb-4 max-h-80 w-full rounded-2xl object-cover"
+                />
+              ) : null}
+
+              <div className="flex flex-wrap gap-2">
+                {selectedPet.organization_name ? (
+                  <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-black text-rose-800 ring-1 ring-rose-200">
+                    🏛️ {selectedPet.organization_name}
+                  </span>
+                ) : null}
+                {selectedPet.neutered ? (
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800 ring-1 ring-emerald-200">
+                    ✅ 已絕育
+                  </span>
+                ) : null}
+                {selectedPet.vaccinated ? (
+                  <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-black text-sky-800 ring-1 ring-sky-200">
+                    💉 已打針
+                  </span>
+                ) : null}
+                {selectedPet.microchipped ? (
+                  <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-black text-violet-800 ring-1 ring-violet-200">
+                    💾 已植晶片
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm font-medium leading-relaxed whitespace-pre-wrap text-slate-800">
+                {selectedPet.story}
+              </div>
+
+              {selectedPet.contact_info ? (
+                <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                  <div className="text-xs font-black text-emerald-900">📞 領養聯絡方式</div>
+                  <div className="mt-1 text-sm font-bold text-slate-900">{selectedPet.contact_info}</div>
+                </div>
+              ) : null}
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                {selectedPet.external_apply_url ? (
+                  <a
+                    href={selectedPet.external_apply_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 rounded-2xl bg-rose-600 px-5 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-rose-700"
+                  >
+                    🔗 前往機構官方網頁申請領養 ↗
+                  </a>
+                ) : null}
+
+                {viewerUserId && selectedPet.user_id === viewerUserId ? (
+                  <button
+                    type="button"
+                    disabled={busyId === selectedPet.id}
+                    onClick={() => void handleToggleAdopted(selectedPet)}
+                    className="rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {selectedPet.status === "adopted" ? "重新開放領養" : "🏡 標記已搵到新家"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Create Adoption Post Modal */}
+      {createOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setCreateOpen(false)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">➕ 發佈寵物領養 POST</h2>
+                <p className="text-xs font-semibold text-slate-500">
+                  支援動保機構附官網連結，或平台義工直接刊登待領養毛孩
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-black text-slate-600 hover:bg-slate-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateSubmit(e)}
+              className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSourceType("organization")}
+                  className={[
+                    "rounded-2xl border p-3 text-left text-xs font-black transition",
+                    sourceType === "organization"
+                      ? "border-rose-500 bg-rose-50 text-rose-900"
+                      : "border-slate-200 bg-white text-slate-600",
+                  ].join(" ")}
+                >
+                  🏛️ 動保機構 / 附官網連結
+                  <div className="mt-0.5 text-[11px] font-semibold opacity-80">
+                    用戶可直接跳轉機構表格申請
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSourceType("community")}
+                  className={[
+                    "rounded-2xl border p-3 text-left text-xs font-black transition",
+                    sourceType === "community"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-900"
+                      : "border-slate-200 bg-white text-slate-600",
+                  ].join(" ")}
+                >
+                  🐾 由會員發佈
+                  <div className="mt-0.5 text-[11px] font-semibold opacity-80">
+                    留 WhatsApp / IG 直接聯絡
+                  </div>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-black text-slate-700">毛孩名字 *</label>
+                  <input
+                    required
+                    value={petName}
+                    onChange={(e) => setPetName(e.target.value)}
+                    placeholder="例如：豆豆 / Mimi"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-700">物種 *</label>
+                  <select
+                    value={species}
+                    onChange={(e) => setSpecies(e.target.value as AdoptionRow["species"])}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  >
+                    <option value="cat">🐱 貓咪</option>
+                    <option value="dog">🐶 狗狗</option>
+                    <option value="rabbit">🐰 兔仔</option>
+                    <option value="bird">🦜 雀鳥</option>
+                    <option value="other">🐾 其他寵物</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-700">品種（選填）</label>
+                  <input
+                    value={breed}
+                    onChange={(e) => setBreed(e.target.value)}
+                    placeholder="例如：唐貓、唐狗、布偶"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700">性別</label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as AdoptionRow["gender"])}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-semibold"
+                    >
+                      <option value="unknown">待定</option>
+                      <option value="male">♂️ 男仔</option>
+                      <option value="female">♀️ 女仔</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-slate-700">大約年齡</label>
+                    <input
+                      value={ageText}
+                      onChange={(e) => setAgeText(e.target.value)}
+                      placeholder="約 6 個月"
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-semibold"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-black text-slate-700">所在地區</label>
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  >
+                    <option value="全港">全港</option>
+                    {DISTRICTS_HK.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-700">
+                    {sourceType === "organization" ? "機構名稱" : "義工 / 暫托稱呼"}
+                  </label>
+                  <input
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    placeholder={sourceType === "organization" ? "例如：SPCA / HKDR / LAP" : "例如：大埔貓義工"}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-4 rounded-2xl bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700">
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={neutered} onChange={(e) => setNeutered(e.target.checked)} />
+                  ✅ 已絕育
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={vaccinated} onChange={(e) => setVaccinated(e.target.checked)} />
+                  💉 已打針
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={microchipped}
+                    onChange={(e) => setMicrochipped(e.target.checked)}
+                  />
+                  💾 已植晶片
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700">
+                  🔗 機構領養官網 / 申請表連結（https://...）
+                </label>
+                <input
+                  type="url"
+                  value={externalUrl}
+                  onChange={(e) => setExternalUrl(e.target.value)}
+                  placeholder="https://www.spca.org.hk/... 或 Google Form / IG / FB 連結"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700">
+                  📞 聯絡方式（WhatsApp / IG / 電話）
+                </label>
+                <input
+                  value={contactInfo}
+                  onChange={(e) => setContactInfo(e.target.value)}
+                  placeholder="例如：WhatsApp 9123 4567 或 IG @hk_cat_foster"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700">📷 毛孩相片</label>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-200">
+                    {uploadingImage ? "上載中…" : "選擇相片上載"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => void handleImageFile(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    placeholder="或直接貼上相片網址 https://..."
+                    className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                  />
+                </div>
+                {imageUrl ? (
+                  <img src={imageUrl} alt="預覽" className="mt-2 h-28 w-28 rounded-xl object-cover ring-1 ring-slate-200" />
+                ) : null}
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700">毛孩故事及領養要求 *</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={story}
+                  onChange={(e) => setStory(e.target.value)}
+                  placeholder="例如：性格親人乖巧、已做貓瘟測試、需裝窗網及家訪…"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 text-xs font-bold text-rose-900">
+                <input
+                  type="checkbox"
+                  checked={noSaleAgreed}
+                  onChange={(e) => setNoSaleAgreed(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>本人聲明此帖純屬愛心領養，絕不含任何動物買賣、繁殖或商業牟利性質。</span>
+              </label>
+
+              {formError ? (
+                <div className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
+                  {formError}
+                </div>
+              ) : null}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-black text-slate-700"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || uploadingImage}
+                  className="rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-black text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+                >
+                  {submitting ? "提交中…" : "提交領養 POST"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+      <SiteFooter />
+    </div>
+  );
+}

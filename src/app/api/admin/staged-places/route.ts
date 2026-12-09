@@ -242,19 +242,39 @@ export async function DELETE(req: NextRequest) {
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
   const url = new URL(req.url);
-  const id = String(url.searchParams.get("id") || "").trim();
-  if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
-
+  const singleId = String(url.searchParams.get("id") || "").trim();
   const admin = supabaseAdmin();
-  const { data, error } = await admin
-    .from("staged_places")
-    .update({ status: "rejected" })
-    .eq("id", id)
-    .select(
-      "id,category_id,subcategory_id,subcategory_ids,name,district,address,opening_hours,plus_code,latitude,longitude,image_url,image_urls,facility_tag_ids,has_grass,has_wash_station,has_fencing,has_parking,metadata,status,source,created_at,updated_at",
-    )
-    .single();
 
+  if (singleId) {
+    const { data, error } = await admin
+      .from("staged_places")
+      .update({ status: "rejected" })
+      .eq("id", singleId)
+      .select(
+        "id,category_id,subcategory_id,subcategory_ids,name,district,address,opening_hours,plus_code,latitude,longitude,image_url,image_urls,facility_tag_ids,has_grass,has_wash_station,has_fencing,has_parking,metadata,status,source,created_at,updated_at",
+      )
+      .single();
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true, item: data as StagedPlaceRow });
+  }
+
+  const body = (await req.json().catch(() => null)) as { ids?: unknown; hardDelete?: boolean } | null;
+  const ids = Array.isArray(body?.ids)
+    ? Array.from(new Set(body.ids.map((v) => String(v ?? "").trim()).filter(Boolean)))
+    : [];
+
+  if (ids.length === 0) {
+    return NextResponse.json({ error: "Missing id or ids" }, { status: 400 });
+  }
+
+  if (body?.hardDelete) {
+    const { error, count } = await admin.from("staged_places").delete({ count: "exact" }).in("id", ids);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true, deletedCount: count ?? ids.length });
+  }
+
+  const { error } = await admin.from("staged_places").update({ status: "rejected" }).in("id", ids);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ ok: true, item: data as StagedPlaceRow });
+  return NextResponse.json({ ok: true, deletedCount: ids.length });
 }

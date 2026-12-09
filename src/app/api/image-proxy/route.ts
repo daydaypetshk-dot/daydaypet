@@ -5,6 +5,7 @@ const ALLOWED_HOSTS = new Set([
   "images.unsplash.com",
   "api.qrserver.com",
   "staticmap.openstreetmap.de",
+  "tile.openstreetmap.org",
   "a.basemaps.cartocdn.com",
   "b.basemaps.cartocdn.com",
   "c.basemaps.cartocdn.com",

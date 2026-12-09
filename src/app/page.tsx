@@ -1,30 +1,61 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DivIcon } from "leaflet";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import type { RealtimeChannel, Session, User } from "@supabase/supabase-js";
 
 import {
   type CaseIdentityCategory,
   CONTACT_IDENTITY_OPTIONS,
   getCaseIdentityCategory,
-  getContactActionTarget,
   getDefaultCaseTypeForIdentity,
-  getContactIdentityLabel,
   needsSourceLink,
   normalizeContactIdentity,
   syncIdentityWithCaseType,
   type ContactIdentityType,
 } from "@/lib/pets/contact-identity";
 import AppToast from "@/components/AppToast";
+import GuidePlaceDetailModal from "@/components/guide/GuidePlaceDetailModal";
+import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
+import MySosCasesModal from "@/components/sos/MySosCasesModal";
+import PetPassportModal from "@/components/sos/PetPassportModal";
+import { SidebarFilterControls, SidebarResultsList } from "@/components/MapSidebarList";
+import { MapAttributionLink } from "@/components/SiteFooterNotice";
 import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import type { SosMapCanvasProps } from "@/components/SosMapCanvas";
 import { downloadPosterPdf, type PetFormValues } from "@/components/PosterGenerator";
+import SosCaseDetailModal from "@/components/sos/SosCaseDetailModal";
+import { NotificationHelpModal, ScamWarningModal } from "@/components/sos/SosInfoModals";
+import {
+  SosBreedFilterChip,
+  type SosCase,
+  sosCaseMatchesKeyword,
+  type SosSpeciesFilter,
+  SosSpeciesFilterButton,
+  toSosCaseFromRow,
+} from "@/components/sos/SosListPrimitives";
+import TimelineImageLightbox from "@/components/sos/TimelineImageLightbox";
 import type { PetRow, PetTimelineItem } from "@/lib/pets/db";
-import { getDisplayAddress } from "@/lib/pets/display";
+import {
+  buildCoordinateKey,
+  type FacilityTagOption,
+  getGuidePlaceFeatureBadges,
+  type GuideCategoryOption,
+  guideItemMatchesFacilityTag,
+  guideItemMatchesKeyword,
+  guideItemMatchesTag,
+  type GuidePlaceRow,
+  haversineMeters,
+  isActiveFeaturedPlace,
+  type LifeGuideItem,
+  offsetOverlappingPosition,
+  parseGuidePlaceMetadata,
+  parseLeafletCoordinate,
+} from "@/lib/pets/guide-utils";
 import {
   geocodeHongKongAddress,
   reverseGeocodeHongKong,
@@ -46,31 +77,7 @@ import { useSiteLogo } from "@/lib/site-logo/client";
 
 type Mode = "life" | "sos";
 
-type SosSpeciesFilter = "all" | "cat" | "dog" | "bird" | "other";
 type MapLegendFilterState = Record<CaseIdentityCategory, boolean>;
-
-type SosCase = {
-  id: string;
-  species: Exclude<SosSpeciesFilter, "all">;
-  breed: string | null;
-  caseType: "lost" | "spotted_unrescued" | "found_rescued";
-  sourceLabel: string;
-  contactIdentityType: ContactIdentityType;
-  contactIdentity: string;
-  sourceUrl: string;
-  title: string;
-  locationName: string;
-  lostTime: string;
-  features: string;
-  phone: string;
-  position: [number, number];
-  avatarUrl: string;
-  photoUrl: string;
-  pulseColor: "red" | "blue" | "green";
-  timeline: PetTimelineItem[];
-  district: string | null;
-  enablePrivacy?: boolean | null;
-};
 
 type DistrictNotificationKind = "NEW_CASE" | "NEW_SIGHTING";
 
@@ -115,68 +122,6 @@ type PetBreedOption = {
   pet_type: "cat" | "dog" | "bird";
   breed_name: string;
   sort_order: number;
-};
-
-type GuideSubcategoryOption = {
-  id: string;
-  category_id: string;
-  name: string;
-  sort_order: number;
-};
-
-type GuideCategoryOption = {
-  id: string;
-  name: string;
-  icon: string;
-  sort_order: number;
-  subcategories: GuideSubcategoryOption[];
-};
-
-type GuidePlaceRow = {
-  id: string;
-  category_id: string;
-  subcategory_id: string;
-  subcategory_ids: string[];
-  name: string;
-  district: string;
-  address: string;
-  opening_hours: string | null;
-  plus_code: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  image_url: string | null;
-  image_urls: string[];
-  facility_tag_ids: string[];
-  has_grass: boolean;
-  has_wash_station: boolean;
-  has_fencing: boolean;
-  has_parking: boolean;
-  metadata?: unknown;
-};
-
-type FacilityTagOption = {
-  id: string;
-  name: string;
-  icon: string;
-  legacy_key: string | null;
-  sort_order: number;
-};
-
-type GuidePlaceFeatureBadge = {
-  key: string;
-  label: string;
-  className: string;
-};
-
-type LifeGuideItem = GuidePlaceRow & {
-  category_name: string;
-  category_icon: string;
-  subcategory_name: string;
-  subcategory_names: string[];
-  title: string;
-  position: [number, number] | null;
-  featureBadges: GuidePlaceFeatureBadge[];
-  distance_meters?: number | null;
 };
 
 const FOLLOW_DISTRICTS_STORAGE_KEY = "daydaypet_follow_districts_v2";
@@ -260,233 +205,6 @@ const defaultCitizenReportForm = (): CitizenReportForm => ({
   enablePrivacy: true,
 });
 
-type TimelineImageLightboxProps = {
-  src: string;
-  onClose: () => void;
-};
-
-function TimelineImageLightbox({ src, onClose }: TimelineImageLightboxProps) {
-  const dragStateRef = useRef<{
-    pointerId: number | null;
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-  }>({
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    originX: 0,
-    originY: 0,
-  });
-  const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-
-  const zoomOut = useCallback(() => {
-    setScale((prev) => Math.max(1, Number((prev - 0.5).toFixed(2))));
-  }, []);
-
-  const zoomIn = useCallback(() => {
-    setScale((prev) => Math.min(6, Number((prev + 0.5).toFixed(2))));
-  }, []);
-
-  const resetTransform = useCallback(() => {
-    setScale(1);
-    setOffset({ x: 0, y: 0 });
-    setIsDragging(false);
-    dragStateRef.current.pointerId = null;
-  }, []);
-
-  const handlePointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (scale <= 1) return;
-      event.preventDefault();
-      event.stopPropagation();
-      dragStateRef.current = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        originX: offset.x,
-        originY: offset.y,
-      };
-      setIsDragging(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
-    },
-    [offset.x, offset.y, scale],
-  );
-
-  const handlePointerMove = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const drag = dragStateRef.current;
-      if (!isDragging || drag.pointerId !== event.pointerId) return;
-      event.preventDefault();
-      const dx = event.clientX - drag.startX;
-      const dy = event.clientY - drag.startY;
-      setOffset({
-        x: drag.originX + dx,
-        y: drag.originY + dy,
-      });
-    },
-    [isDragging],
-  );
-
-  const finishDrag = useCallback((event?: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (event && drag.pointerId === event.pointerId && event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    dragStateRef.current.pointerId = null;
-    setIsDragging(false);
-  }, []);
-
-  const handleWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setScale((prev) => {
-      const delta = event.deltaY < 0 ? 0.2 : -0.2;
-      return Math.max(1, Math.min(6, Number((prev + delta).toFixed(2))));
-    });
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
-  useEffect(() => {
-    resetTransform();
-  }, [resetTransform, src]);
-
-  useEffect(() => {
-    if (scale <= 1) {
-      setOffset({ x: 0, y: 0 });
-    }
-  }, [scale]);
-
-  return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 999999,
-        backgroundColor: "rgba(0, 0, 0, 0.95)",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="關閉放大相片"
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-black/70 text-2xl font-black text-white shadow-2xl ring-1 ring-white/20 transition hover:bg-black/85 sm:h-16 sm:w-16"
-        style={{
-          position: "absolute",
-          top: "24px",
-          right: "24px",
-          zIndex: 1000002,
-          cursor: "pointer",
-        }}
-      >
-        X
-      </button>
-
-      <div className="flex h-full w-full items-center justify-center" onClick={(e) => e.stopPropagation()}>
-        <div
-          className="relative flex h-full w-full items-center justify-center overflow-hidden"
-          style={{
-            paddingTop: "88px",
-            paddingBottom: "120px",
-            paddingLeft: "8px",
-            paddingRight: "8px",
-          }}
-        >
-          <div
-            className="flex h-full w-full items-center justify-center overflow-hidden"
-            onWheel={handleWheel}
-          >
-            <div
-              className={[
-                "relative inline-flex max-h-full max-w-full items-center justify-center transition-transform duration-150",
-                scale > 1 ? (isDragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in",
-              ].join(" ")}
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-              style={{
-                transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
-                transformOrigin: "center center",
-              }}
-            >
-              <img
-                src={src}
-                alt="目擊現場相片全圖"
-                className="block max-h-full max-w-full select-none object-contain"
-                draggable={false}
-              />
-              <PhotoWatermarkOverlay />
-            </div>
-          </div>
-          <div
-            className="pointer-events-none"
-            style={{
-              position: "absolute",
-              bottom: "40px",
-              left: "50%",
-              transform: "translateX(-50%)",
-              zIndex: 1000002,
-              backgroundColor: "rgba(255, 255, 255, 0.15)",
-              backdropFilter: "blur(4px)",
-              padding: "8px 16px",
-              borderRadius: "9999px",
-              display: "flex",
-              gap: "16px",
-              alignItems: "center",
-            }}
-          >
-            <div className="pointer-events-auto flex items-center gap-3">
-              <button
-                type="button"
-                onClick={zoomOut}
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-white/12 text-2xl font-black text-white transition hover:bg-white/20"
-                aria-label="縮小圖片"
-              >
-                -
-              </button>
-              <button
-                type="button"
-                onClick={resetTransform}
-                className="flex h-12 min-w-[6.5rem] items-center justify-center rounded-full bg-white/12 px-4 text-base font-black text-white transition hover:bg-white/20"
-                aria-label="重設圖片位置與縮放"
-              >
-                🔄 重設
-              </button>
-              <button
-                type="button"
-                onClick={zoomIn}
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-white/12 text-2xl font-black text-white transition hover:bg-white/20"
-                aria-label="放大圖片"
-              >
-                +
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function pad2(n: number) {
   return String(n).padStart(2, "0");
 }
@@ -507,15 +225,6 @@ function buildIsoFromLocalParts(date: string, hour: string, minute: string) {
   return d.toISOString();
 }
 
-function parseLeafletCoordinate(value: unknown) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string") {
-    const parsed = parseFloat(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
 function getPushSubscriptionErrorMessage(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error || "");
   const lower = raw.toLowerCase();
@@ -534,98 +243,10 @@ function getPushSubscriptionErrorMessage(error: unknown) {
   return "無法建立 Push Subscription，可能是瀏覽器或裝置暫不支援離線推播。";
 }
 
-function formatHongKongDateTime(value: string) {
-  const d = new Date(value);
-  if (!Number.isFinite(d.getTime())) return value?.trim() || "時間：暫未提供";
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(
-    d.getHours(),
-  )}:${pad2(d.getMinutes())}`;
-}
-
 function waitForMs(ms: number) {
   return new Promise<void>((resolve) => {
     window.setTimeout(resolve, ms);
   });
-}
-
-const MOCK_SOS_CASES: SosCase[] = [
-  {
-    id: "case-a",
-    species: "cat",
-    breed: "唐貓 / 家貓",
-    caseType: "lost",
-    sourceLabel: "社交媒體轉貼 (主人帖文)",
-    contactIdentityType: "repost_owner",
-    contactIdentity: "社交媒體轉貼 (主人帖文)",
-    sourceUrl: "https://www.threads.com/",
-    title: "豆豉（失貓）",
-    locationName: "旺角朗豪坊後巷",
-    lostTime: "今日 14:00",
-    features: "親人、帶有紅色頸圈。",
-    phone: "9123 4567",
-    position: [22.3182, 114.1687],
-    avatarUrl:
-      "https://images.unsplash.com/photo-1518791841217-8f162f1e1131?auto=format&fit=crop&w=200&h=200&q=80",
-    photoUrl:
-      "https://images.unsplash.com/photo-1518791841217-8f162f1e1131?auto=format&fit=crop&w=1200&h=1200&q=90",
-    pulseColor: "red",
-    timeline: [],
-    district: "油尖旺區",
-  },
-  {
-    id: "case-b",
-    species: "dog",
-    breed: "柴犬",
-    caseType: "spotted_unrescued",
-    sourceLabel: "社交媒體轉貼 (路人目擊)",
-    contactIdentityType: "repost_sighting",
-    contactIdentity: "社交媒體轉貼 (路人目擊)",
-    sourceUrl: "https://www.facebook.com/",
-    title: "市民目擊柴犬",
-    locationName: "大角咀埃華街附近",
-    lostTime: "今日 16:10",
-    features: "左耳已剪、親人有晶片。",
-    phone: "6345 7788",
-    position: [22.3229, 114.1608],
-    avatarUrl:
-      "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=200&h=200&q=80",
-    photoUrl:
-      "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=1200&h=1200&q=90",
-    pulseColor: "blue",
-    timeline: [],
-    district: "油尖旺區",
-  },
-  {
-    id: "case-c",
-    species: "cat",
-    breed: "其他 / 不確定品種",
-    caseType: "found_rescued",
-    sourceLabel: "🏡 已救起搵主人",
-    contactIdentityType: "rescued_finder",
-    contactIdentity: "🏡 已救起搵主人",
-    sourceUrl: "daydaypet://rescued-demo",
-    title: "已救起虎紋貓",
-    locationName: "深水埗欽州街附近",
-    lostTime: "今日 18:20",
-    features: "已安置，性格溫和，正在等主人認領。",
-    phone: "9555 2233",
-    position: [22.3308, 114.1622],
-    avatarUrl:
-      "https://images.unsplash.com/photo-1574158622682-e40e69881006?auto=format&fit=crop&w=200&h=200&q=80",
-    photoUrl:
-      "https://images.unsplash.com/photo-1574158622682-e40e69881006?auto=format&fit=crop&w=1200&h=1200&q=90",
-    pulseColor: "green",
-    timeline: [],
-    district: "深水埗區",
-  },
-];
-
-function inferSpecies(text: string): Exclude<SosSpeciesFilter, "all"> {
-  const t = text.toLowerCase();
-  if (t.includes("貓") || t.includes("cat")) return "cat";
-  if (t.includes("狗") || t.includes("dog")) return "dog";
-  if (t.includes("鸚") || t.includes("bird") || t.includes("雀")) return "bird";
-  return "other";
 }
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -637,54 +258,6 @@ function urlBase64ToUint8Array(base64String: string) {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
-}
-
-function toSosCaseFromRow(p: PetRow): SosCase | null {
-  try {
-    const lat = parseLeafletCoordinate(p.latitude);
-    const lng = parseLeafletCoordinate(p.longitude);
-    if (lat == null || lng == null) return null;
-    const species = p.pet_type ?? inferSpecies(`${p.pet_name} ${p.features} ${p.location}`);
-    const caseType = p.case_type;
-    const identity = normalizeContactIdentity(p.source_type, p.case_type);
-    const category = getCaseIdentityCategory(identity);
-    const pulseColor: "red" | "blue" | "green" =
-      category === "seeking" ? "red" : category === "rescued" ? "green" : "blue";
-    const sourceUrl = String(p.source_link || p.source_url || "").trim();
-    const timeline = Array.isArray(p.timeline)
-      ? (p.timeline as PetTimelineItem[]).filter(
-          (t) => t && typeof t === "object" && typeof t.time === "string" && typeof t.text === "string",
-        )
-      : [];
-    return {
-      id: p.id,
-      species,
-      breed: typeof p.breed === "string" ? p.breed.trim() || null : null,
-      caseType,
-      sourceLabel: getContactIdentityLabel(identity),
-      contactIdentityType: identity,
-      contactIdentity: getContactIdentityLabel(identity),
-      sourceUrl,
-      title: p.pet_name,
-      locationName: getDisplayAddress(p.location, p.manual_address) || "未提供位置",
-      lostTime: typeof p.lost_time === "string" ? p.lost_time : "",
-      features: p.features,
-      phone: p.phone,
-      position: [lat, lng] as [number, number],
-      avatarUrl: p.image_url,
-      photoUrl: p.image_url,
-      pulseColor,
-      timeline,
-      district: p.district ?? null,
-      enablePrivacy:
-        (p as PetRow & { enablePrivacy?: boolean | null; enable_privacy?: boolean | null }).enablePrivacy ??
-        (p as PetRow & { enablePrivacy?: boolean | null; enable_privacy?: boolean | null }).enable_privacy ??
-        null,
-    };
-  } catch (error) {
-    console.error("Failed to map SOS case row:", p?.id, error);
-    return null;
-  }
 }
 
 function toPosterValuesFromCase(c: SosCase): PetFormValues {
@@ -766,321 +339,6 @@ function buildMyLocationIcon(Lmod: typeof import("leaflet")): DivIcon {
   });
 }
 
-function haversineMeters(a: [number, number], b: [number, number]) {
-  const toRad = (v: number) => (v * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(b[0] - a[0]);
-  const dLng = toRad(b[1] - a[1]);
-  const lat1 = toRad(a[0]);
-  const lat2 = toRad(b[0]);
-  const sinLat = Math.sin(dLat / 2);
-  const sinLng = Math.sin(dLng / 2);
-  const h = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-function formatDistanceMeters(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return "";
-  if (value < 1000) return `${Math.round(value)}m`;
-  const km = value / 1000;
-  return `${km.toFixed(km >= 10 ? 0 : 1)}km`;
-}
-
-function buildCoordinateKey(position: [number, number]) {
-  return `${position[0].toFixed(6)},${position[1].toFixed(6)}`;
-}
-
-function offsetOverlappingPosition(position: [number, number], index: number, total: number): [number, number] {
-  if (total <= 1 || index <= 0) return position;
-
-  const [lat, lng] = position;
-  const angle = index * 2.399963229728653;
-  const radiusMeters = 10 + Math.sqrt(index) * 8;
-  const latOffset = (radiusMeters * Math.sin(angle)) / 111320;
-  const cosLat = Math.cos((lat * Math.PI) / 180);
-  const safeCosLat = Math.abs(cosLat) < 0.0001 ? 0.0001 : cosLat;
-  const lngOffset = (radiusMeters * Math.cos(angle)) / (111320 * safeCosLat);
-
-  return [lat + latOffset, lng + lngOffset];
-}
-
-function getGuidePlaceFeatureBadges(place: GuidePlaceRow, facilityTags: FacilityTagOption[]): GuidePlaceFeatureBadge[] {
-  const tagIds = Array.isArray(place.facility_tag_ids) ? place.facility_tag_ids : [];
-  const classByLegacyKey: Record<string, string> = {
-    has_grass: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    has_wash_station: "bg-sky-50 text-sky-700 ring-sky-200",
-    has_fencing: "bg-violet-50 text-violet-700 ring-violet-200",
-    has_parking: "bg-amber-50 text-amber-700 ring-amber-200",
-  };
-
-  const badges: GuidePlaceFeatureBadge[] = [];
-  for (const tag of facilityTags) {
-    const legacyKey = String(tag.legacy_key || "").trim();
-    const hasLegacy = legacyKey ? (place as any)[legacyKey] === true : false;
-    const hit = tagIds.includes(tag.id) || hasLegacy;
-    if (!hit) continue;
-    const icon = String(tag.icon || "").trim() || "🏷️";
-    const label = `${icon} ${tag.name}`.trim();
-    const className = legacyKey && legacyKey in classByLegacyKey ? classByLegacyKey[legacyKey] : "bg-slate-50 text-slate-700 ring-slate-200";
-    badges.push({ key: tag.id, label, className });
-  }
-  return badges;
-}
-
-function normalizeGuideTag(value: unknown) {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-  return raw.replace(/\s+/g, "").replace(/[^\p{Script=Han}A-Za-z0-9]/gu, "");
-}
-
-function extractGuideItemTags(item: LifeGuideItem) {
-  const tags: string[] = [];
-  const push = (value: unknown) => {
-    const raw = String(value ?? "").trim();
-    if (!raw) return;
-    tags.push(raw);
-  };
-
-  for (const name of item.subcategory_names ?? []) push(name);
-  push(item.subcategory_name);
-  for (const badge of item.featureBadges) push(badge.label);
-
-  const extra = (item as any).tags as unknown;
-  if (Array.isArray(extra)) {
-    for (const entry of extra) push(entry);
-  } else if (typeof extra === "string") {
-    for (const part of extra.split(/[,，、|/]/g)) push(part);
-  }
-
-  return tags;
-}
-
-function guideItemMatchesTag(item: LifeGuideItem, query: string) {
-  const qRaw = String(query ?? "").trim();
-  if (!qRaw || qRaw === "all") return true;
-  const q = normalizeGuideTag(qRaw);
-  if (!q) return true;
-
-  const tags = extractGuideItemTags(item);
-  const normalizedTags = tags.map(normalizeGuideTag).filter(Boolean);
-
-  for (const t of normalizedTags) {
-    if (t.includes(q)) return true;
-  }
-
-  const keyword = ["清洗區", "草地", "圍欄", "泊車", "車位"].map(normalizeGuideTag).find((k) => k && q.includes(k)) ?? "";
-  if (keyword) {
-    for (const t of normalizedTags) {
-      if (t.includes(keyword)) return true;
-    }
-  }
-
-  return false;
-}
-
-type GuidePlaceListCardProps = {
-  item: LifeGuideItem;
-  active: boolean;
-  onClick: () => void;
-};
-
-function GuidePlaceListCard({ item, active, onClick }: GuidePlaceListCardProps) {
-  const compactFeatureLabels = item.featureBadges.map((badge) => ({
-    ...badge,
-    compact: badge.label.includes(" ") ? badge.label.split(" ").slice(1).join(" ").trim() : badge.label,
-  }));
-  const distanceLabel = formatDistanceMeters(item.distance_meters ?? null);
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        "w-full overflow-hidden rounded-2xl border bg-white text-left shadow-sm transition",
-        active ? "border-orange-400 ring-2 ring-orange-200" : "border-slate-200 hover:border-orange-200 hover:shadow-md",
-      ].join(" ")}
-    >
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-black text-slate-900">{item.title}</div>
-            <div className="mt-1 line-clamp-2 text-xs font-semibold leading-relaxed text-slate-600">{item.address}</div>
-          </div>
-          <div className="shrink-0 text-right">
-            <div className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-black text-slate-700">{item.district}</div>
-            {distanceLabel ? (
-              <div className="mt-1 text-[11px] font-black text-slate-500">{distanceLabel}</div>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-orange-50 px-2 py-1 text-[11px] font-black text-orange-700 ring-1 ring-orange-100">
-            {item.category_name}
-          </span>
-          {(item.subcategory_names.length > 0 ? item.subcategory_names : [item.subcategory_name]).map((name) => (
-            <span
-              key={`${item.id}-${name}`}
-              className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-black text-amber-800 ring-1 ring-amber-100"
-            >
-              {name}
-            </span>
-          ))}
-          {compactFeatureLabels.length > 0
-            ? compactFeatureLabels.map((badge) => (
-                <span
-                  key={`${item.id}-${badge.key}`}
-                  className={`rounded-full px-2 py-1 text-[11px] font-black ring-1 ${badge.className}`}
-                >
-                  {badge.compact}
-                </span>
-              ))
-            : null}
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function SosSpeciesFilterButton({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        "shrink-0 rounded-full border px-4 py-2.5 text-sm font-black",
-        "min-h-[44px]",
-        active
-          ? "bg-yellow-400 text-black border-2 border-black"
-          : "bg-white text-zinc-900 border-zinc-200",
-      ].join(" ")}
-    >
-      {label}
-    </button>
-  );
-}
-
-function SosBreedFilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        "shrink-0 rounded-full border px-3 py-2 text-xs font-black",
-        "min-h-[38px]",
-        active
-          ? "bg-slate-900 text-white border-slate-900"
-          : "bg-white text-slate-900 border-slate-200",
-      ].join(" ")}
-    >
-      {label}
-    </button>
-  );
-}
-
-function SosPetListCard({
-  c,
-  active,
-  onClick,
-}: {
-  c: SosCase;
-  active: boolean;
-  onClick: () => void;
-}) {
-  const category = getCaseIdentityCategory(c.contactIdentityType);
-  const tone =
-    category === "seeking"
-      ? {
-          dot: "bg-red-500",
-          status: "急尋中",
-          card: "border border-red-200/80 bg-red-50/20",
-          accent: "border-l-4 border-l-red-500",
-        }
-      : category === "rescued"
-        ? {
-            dot: "bg-emerald-500",
-            status: "已救起",
-            card: "border border-emerald-200/80 bg-emerald-50/20",
-            accent: "border-l-4 border-l-emerald-500",
-          }
-        : {
-            dot: "bg-blue-500",
-            status: "目擊中",
-            card: "border border-blue-200/80 bg-blue-50/20",
-            accent: "border-l-4 border-l-blue-500",
-          };
-  const speciesLabel = c.species === "cat" ? "🐱 貓貓" : c.species === "dog" ? "🐶 狗狗" : c.species === "bird" ? "🦜 鸚鵡/雀鳥" : "🐹 其他";
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        "w-full rounded-2xl px-3 py-3 text-left shadow-sm transition",
-        tone.card,
-        tone.accent,
-        active
-          ? "ring-2 ring-slate-900/10"
-          : "hover:shadow-md hover:brightness-[1.02]",
-      ].join(" ")}
-    >
-      <div className="flex items-start gap-3">
-        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-black/5">
-          {c.avatarUrl ? (
-            <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-base">🐾</div>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="truncate text-sm font-black text-slate-900">{c.title}</div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-black text-slate-700">
-                  {speciesLabel}
-                </span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-black text-slate-700">
-                  {c.district || "全港"}
-                </span>
-              </div>
-            </div>
-
-            <div className="shrink-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-black text-white">
-                <span className={`h-2.5 w-2.5 rounded-full ${tone.dot}`} />
-                {tone.status}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
-            <div className="truncate">⏰ {formatHongKongDateTime(c.lostTime)}</div>
-            <div className="shrink-0 text-slate-400">點擊定位 ➔</div>
-          </div>
-        </div>
-      </div>
-    </button>
-  );
-}
-
 export default function Home() {
   const supabase = useMemo(() => supabaseBrowser(), []);
   const { effectiveLogoUrl } = useSiteLogo();
@@ -1092,6 +350,14 @@ export default function Home() {
     return raw !== "0" && raw !== "false" && raw !== "off";
   })();
   const [mode, setMode] = useState<Mode>(SOS_ENABLED ? "sos" : "life");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const requested = new URLSearchParams(window.location.search).get("mode");
+    if (requested === "life" || (requested === "sos" && SOS_ENABLED)) {
+      queueMicrotask(() => setMode(requested));
+    }
+  }, [SOS_ENABLED]);
   const [lifeGuideCategory, setLifeGuideCategory] = useState<string>("");
   const [lifeGuideSubcategory, setLifeGuideSubcategory] = useState<string>("all");
   const [sosSpeciesFilter, setSosSpeciesFilter] = useState<SosSpeciesFilter>("all");
@@ -1100,7 +366,12 @@ export default function Home() {
   const [isLegendExpanded, setIsLegendExpanded] = useState(false);
   const [selectedPetId, setSelectedPetId] = useState<string>("");
   const [selectedGuidePlaceId, setSelectedGuidePlaceId] = useState<string>("");
-  const [selectedGuidePlaceImageIndex, setSelectedGuidePlaceImageIndex] = useState(0);
+  const [sosSearchQuery, setSosSearchQuery] = useState("");
+  const [guideSearchQuery, setGuideSearchQuery] = useState("");
+  const [selectedFacilityTagIds, setSelectedFacilityTagIds] = useState<string[]>([]);
+  const [only24hEmergency, setOnly24hEmergency] = useState(false);
+  const [facilityTagsExpanded, setFacilityTagsExpanded] = useState(false);
+  const [guideSubmissionOpen, setGuideSubmissionOpen] = useState(false);
   const [focusedPetId, setFocusedPetId] = useState<string>("");
   const [isListCollapsed, setIsListCollapsed] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
@@ -1109,10 +380,13 @@ export default function Home() {
   const [myLocation, setMyLocation] = useState<{ lat: number; lng: number; accuracy: number | null } | null>(null);
   const [isLocatingMyLocation, setIsLocatingMyLocation] = useState(false);
   const [isQuickDownloading, setIsQuickDownloading] = useState(false);
-  const [isSharing, setIsSharing] = useState(false);
   const [iconByCaseId, setIconByCaseId] = useState<Map<string, DivIcon>>(new Map());
   const [leafletModule, setLeafletModule] = useState<typeof import("leaflet") | null>(null);
   const [remoteCases, setRemoteCases] = useState<SosCase[] | null>(null);
+  const [isLoadingSosCases, setIsLoadingSosCases] = useState(true);
+  const [sosCasesError, setSosCasesError] = useState<string | null>(null);
+  const [guidePlacesError, setGuidePlacesError] = useState<string | null>(null);
+  const [guidePlacesReloadKey, setGuidePlacesReloadKey] = useState(0);
   const [session, setSession] = useState<Session | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -1164,6 +438,8 @@ export default function Home() {
   const [isMounted, setIsMounted] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [mySosModalOpen, setMySosModalOpen] = useState(false);
+  const [petPassportModalOpen, setPetPassportModalOpen] = useState(false);
   const [isStartingGoogleAuth, setIsStartingGoogleAuth] = useState(false);
   const [notificationPermissionState, setNotificationPermissionState] = useState<NotificationPermission | "unsupported">("default");
   const [notificationHelpModalOpen, setNotificationHelpModalOpen] = useState(false);
@@ -1216,10 +492,28 @@ export default function Home() {
     return selectedGuideCategory?.subcategories ?? [];
   }, [selectedGuideCategory]);
 
+  const show24hEmergencyFilter = useMemo(() => {
+    return Boolean(selectedGuideCategory && /獸醫|診所|醫院/.test(selectedGuideCategory.name));
+  }, [selectedGuideCategory]);
+
+  const visibleFacilityTags = useMemo(() => {
+    if (!selectedGuideCategory || facilityTags.length === 0) return [];
+    if (/公園|草地|休憩/.test(selectedGuideCategory.name)) {
+      return facilityTags;
+    }
+    const placesInCategory = guidePlaces.filter((item) => item.category_id === selectedGuideCategory.id);
+    if (placesInCategory.length === 0) return [];
+    return facilityTags.filter((tag) =>
+      placesInCategory.some((place) => guideItemMatchesFacilityTag(place, tag)),
+    );
+  }, [facilityTags, guidePlaces, selectedGuideCategory]);
+
   const filteredGuideItems = useMemo(() => {
     if (!selectedGuideCategory) return [];
     const selected = String(selectedDistrict || "").trim() || "全部";
-    return guidePlaces
+    const activeFacilityTags = facilityTags.filter((t) => selectedFacilityTagIds.includes(t.id));
+
+    const items = guidePlaces
       .map((item) => {
         const category = guideCategoryMap.get(item.category_id);
         const subcategoryNames = (Array.isArray(item.subcategory_ids) && item.subcategory_ids.length > 0
@@ -1243,22 +537,46 @@ export default function Home() {
           position,
           featureBadges: getGuidePlaceFeatureBadges(item, facilityTags),
           distance_meters,
+          parsedMetadata: parseGuidePlaceMetadata(item.metadata),
         } satisfies LifeGuideItem;
       })
       .filter((item) => {
         if (item.category_id !== selectedGuideCategory.id) return false;
         if (lifeGuideSubcategory !== "all" && !guideItemMatchesTag(item, lifeGuideSubcategory)) return false;
-        if (selected === "全部") return true;
-        return item.district === selected;
+        if (selected !== "全部" && item.district !== selected) return false;
+        if (only24hEmergency && !item.parsedMetadata.is24hEmergency) return false;
+        for (const tag of activeFacilityTags) {
+          if (!guideItemMatchesFacilityTag(item, tag)) return false;
+        }
+        if (guideSearchQuery.trim() && !guideItemMatchesKeyword(item, guideSearchQuery)) return false;
+        return true;
       });
+
+    items.sort((a, b) => {
+      const featDiff = (isActiveFeaturedPlace(b) ? 1 : 0) - (isActiveFeaturedPlace(a) ? 1 : 0);
+      if (featDiff !== 0) return featDiff;
+      if (myLocation) {
+        const da = a.distance_meters;
+        const db = b.distance_meters;
+        if (da != null && db != null) return da - db;
+        if (da != null) return -1;
+        if (db != null) return 1;
+      }
+      return 0;
+    });
+
+    return items;
   }, [
     facilityTags,
     guideCategoryMap,
     guidePlaces,
+    guideSearchQuery,
     guideSubcategoryMap,
     lifeGuideSubcategory,
     myLocation,
+    only24hEmergency,
     selectedDistrict,
+    selectedFacilityTagIds,
     selectedGuideCategory,
   ]);
 
@@ -1343,6 +661,7 @@ export default function Home() {
 
     const loadGuidePlaces = async () => {
       setIsLoadingGuidePlaces(true);
+      setGuidePlacesError(null);
       try {
         const res = await fetch("/api/guide-places", { method: "GET", cache: "no-store" });
         const json = (await res.json().catch(() => null)) as { items?: GuidePlaceRow[]; error?: string } | null;
@@ -1350,9 +669,10 @@ export default function Home() {
         if (!cancelled) {
           setGuidePlaces(Array.isArray(json?.items) ? json.items : []);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
           setGuidePlaces([]);
+          setGuidePlacesError(err instanceof Error && err.message ? err.message : "讀取指南地點失敗，請稍後再試。");
         }
       } finally {
         if (!cancelled) {
@@ -1366,6 +686,20 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
+  }, [guidePlacesReloadKey]);
+
+  // Auto-refresh guide places when returning to this tab (e.g. after editing in Admin Dashboard)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    let lastRefreshAt = Date.now();
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < 10_000) return;
+      lastRefreshAt = Date.now();
+      setGuidePlacesReloadKey((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
 
   useEffect(() => {
@@ -2278,19 +1612,29 @@ export default function Home() {
     }
   }, [selectedPetId]);
 
-  const fetchApprovedPets = async () => {
-    const { data, error } = await supabase
-      .from("pets")
-      .select("*")
-      .eq("status", "approved")
-      .not("latitude", "is", null)
-      .not("longitude", "is", null)
-      .order("created_at", { ascending: false });
-    if (error) return;
-    const items = (data ?? []) as PetRow[];
-    const mapped = items.map(toSosCaseFromRow).filter(Boolean) as SosCase[];
-    setRemoteCases(mapped);
-  };
+  const fetchApprovedPets = useCallback(async () => {
+    setSosCasesError(null);
+    try {
+      const { data, error } = await supabase
+        .from("pets")
+        .select("*")
+        .eq("status", "approved")
+        .not("latitude", "is", null)
+        .not("longitude", "is", null)
+        .order("created_at", { ascending: false });
+      if (error) {
+        setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
+        return;
+      }
+      const items = (data ?? []) as PetRow[];
+      const mapped = items.map(toSosCaseFromRow).filter(Boolean) as SosCase[];
+      setRemoteCases(mapped);
+    } catch {
+      setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
+    } finally {
+      setIsLoadingSosCases(false);
+    }
+  }, [supabase]);
 
   const submitCitizenReport = useCallback(async (payload: CitizenReportForm, user: User) => {
     if (!user?.id) {
@@ -2423,12 +1767,27 @@ export default function Home() {
           .not("latitude", "is", null)
           .not("longitude", "is", null)
           .order("created_at", { ascending: false });
-        if (error) return;
+        if (error) {
+          if (!cancelled) {
+            setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
+            setIsLoadingSosCases(false);
+          }
+          return;
+        }
         const items = (data ?? []) as PetRow[];
         const mapped = items.map(toSosCaseFromRow).filter(Boolean) as SosCase[];
         if (cancelled) return;
         setRemoteCases(mapped);
-      } catch {}
+        setSosCasesError(null);
+      } catch {
+        if (!cancelled) {
+          setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingSosCases(false);
+        }
+      }
     };
 
     void fetchPets();
@@ -2497,8 +1856,7 @@ export default function Home() {
   }, [consumePendingReportAfterLogin, followDistricts, getFreshSignedInUser, supabase, syncOfflinePushSubscription]);
 
   const sosCases = useMemo(() => {
-    if (remoteCases !== null) return remoteCases;
-    return MOCK_SOS_CASES;
+    return remoteCases ?? [];
   }, [remoteCases]);
 
   const selectedPet = useMemo(() => {
@@ -2510,10 +1868,6 @@ export default function Home() {
     return filteredGuideItems.find((item) => item.id === selectedGuidePlaceId) ?? null;
   }, [filteredGuideItems, selectedGuidePlaceId]);
 
-  useEffect(() => {
-    setSelectedGuidePlaceImageIndex(0);
-  }, [selectedGuidePlaceId]);
-
   const visibleSosCases = useMemo(() => {
     if (mode !== "sos") return [];
     return sosCases.filter((c) => {
@@ -2523,9 +1877,10 @@ export default function Home() {
         (typeof c.breed === "string" && c.breed.trim() && c.breed.trim() === sosBreedFilter);
       const category = getCaseIdentityCategory(c.contactIdentityType);
       const matchesLegend = mapLegendFilters[category];
-      return matchesSpecies && matchesBreed && matchesLegend;
+      const matchesKeyword = sosCaseMatchesKeyword(c, sosSearchQuery);
+      return matchesSpecies && matchesBreed && matchesLegend && matchesKeyword;
     });
-  }, [mapLegendFilters, mode, sosBreedFilter, sosCases, sosSpeciesFilter]);
+  }, [mapLegendFilters, mode, sosBreedFilter, sosCases, sosSearchQuery, sosSpeciesFilter]);
 
   const filteredSosCases = useMemo(() => {
     const target = String(selectedDistrict || "").trim();
@@ -2786,7 +2141,7 @@ export default function Home() {
     return `calc(env(safe-area-inset-bottom) + ${shouldShowMobileBottomControls ? 84 : 20}px)`;
   }, [isMdUp, shouldShowMobileBottomControls]);
   const myLocationFabBottom = useMemo(() => {
-    if (isMdUp) return "1.5rem";
+    if (isMdUp) return "5.5rem";
     return `calc(${mobileFabBottom} + 64px)`;
   }, [isMdUp, mobileFabBottom]);
 
@@ -3216,8 +2571,8 @@ export default function Home() {
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[1400] border-b border-gray-100 bg-white pt-[env(safe-area-inset-top)] md:pt-0">
         <div ref={mobileHeaderRef} className="pointer-events-auto">
-          {/* 電腦版 Header (≥768px)：單行三欄大氣佈局 */}
-          <header className="hidden md:flex items-center justify-between w-full h-28 px-6 bg-white border-b border-gray-100 relative">
+          {/* 電腦版 Header (≥1280px)：單行三欄大氣佈局 */}
+          <header className="hidden xl:flex items-center justify-between w-full h-28 px-6 bg-white border-b border-gray-100 relative">
             <div className="flex items-center justify-start">
               <div className="relative flex shrink-0 items-center justify-center overflow-visible">
                 <img
@@ -3233,12 +2588,12 @@ export default function Home() {
             </div>
 
             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 z-10">
-              <div className={["grid rounded-2xl bg-slate-100 p-1", SOS_ENABLED ? "grid-cols-2" : "grid-cols-1"].join(" ")}>
+              <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
                 <button
                   type="button"
                   onClick={() => setMode("sos")}
                   className={[
-                    "rounded-2xl px-4 py-2.5 text-center text-sm font-black transition",
+                    "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
                     mode === "sos" ? "bg-red-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                   ].join(" ")}
                 >
@@ -3249,13 +2604,31 @@ export default function Home() {
                     type="button"
                     onClick={() => setMode("life")}
                     className={[
-                      "rounded-2xl px-4 py-2.5 text-center text-sm font-black transition",
+                      "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
                       mode === "life" ? "bg-emerald-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                     ].join(" ")}
                   >
-                    🐾 香港寵物指南
+                    🐾 寵物指南地圖
                   </button>
                 ) : null}
+                <Link
+                  href="/services"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                >
+                  🚗 保險・Call車・上門
+                </Link>
+                <Link
+                  href="/adopt"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                >
+                  ❤️ 寵物領養
+                </Link>
+                <Link
+                  href="/shop"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                >
+                  🛍️ 寵物市集
+                </Link>
               </div>
             </div>
 
@@ -3320,6 +2693,33 @@ export default function Home() {
                       </div>
                       <button
                         type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setPetPassportModalOpen(true);
+                        }}
+                        className="w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                      >
+                        🪪 我的毛孩護照
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setMySosModalOpen(true);
+                        }}
+                        className="w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                      >
+                        🐾 我的尋寵報料
+                      </button>
+                      <Link
+                        href="/merchant"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
+                      >
+                        🏪 商戶管理中心
+                      </Link>
+                      <button
+                        type="button"
                         onClick={() => void handleSignOut()}
                         className="w-full px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
                       >
@@ -3332,8 +2732,8 @@ export default function Home() {
             </div>
           </header>
 
-          {/* 手機版 Header (<768px)：雙行精緻，頭像 100% 不被擠 */}
-          <header className="flex md:hidden flex-col w-full px-3 py-2 bg-white border-b border-gray-100 gap-2">
+          {/* 手機及平板版 Header (<1280px)：雙行精緻，絕不重疊或截斷 */}
+          <header className="flex xl:hidden flex-col w-full px-3 sm:px-5 py-2 bg-white border-b border-gray-100 gap-2">
             <div className="flex items-center justify-between w-full">
               <div className="flex items-center justify-start">
                 <div className="relative flex shrink-0 items-center justify-center overflow-visible">
@@ -3408,6 +2808,33 @@ export default function Home() {
                         </div>
                         <button
                           type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setPetPassportModalOpen(true);
+                          }}
+                          className="w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                        >
+                          🪪 我的毛孩護照
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setMySosModalOpen(true);
+                          }}
+                          className="w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                        >
+                          🐾 我的尋寵報料
+                        </button>
+                        <Link
+                          href="/merchant"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
+                        >
+                          🏪 商戶管理中心
+                        </Link>
+                        <button
+                          type="button"
                           onClick={() => void handleSignOut()}
                           className="w-full px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
                         >
@@ -3420,29 +2847,52 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-2 w-full">
+            <div className={["grid w-full gap-1", SOS_ENABLED ? "grid-cols-5" : "grid-cols-4"].join(" ")}>
               <button
                 type="button"
                 onClick={() => setMode("sos")}
                 className={[
-                  "inline-flex items-center justify-center whitespace-nowrap text-xs px-3 py-1.5 rounded-full shadow-sm font-medium transition",
+                  "inline-flex items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-[11px] font-bold shadow-sm transition sm:text-xs",
                   mode === "sos" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 ring-1 ring-slate-200",
                 ].join(" ")}
               >
-                🚨 SOS 尋寵地圖
+                <span className="sm:hidden">🚨 SOS</span>
+                <span className="hidden sm:inline">🚨 SOS 尋寵</span>
               </button>
               {SOS_ENABLED ? (
                 <button
                   type="button"
                   onClick={() => setMode("life")}
                   className={[
-                    "inline-flex items-center justify-center whitespace-nowrap text-xs px-3 py-1.5 rounded-full shadow-sm font-medium transition",
+                    "inline-flex items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-[11px] font-bold shadow-sm transition sm:text-xs",
                     mode === "life" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 ring-1 ring-slate-200",
                   ].join(" ")}
                 >
-                  🐾 香港寵物指南
+                  <span className="sm:hidden">🐾 地圖</span>
+                  <span className="hidden sm:inline">🐾 寵物指南地圖</span>
                 </button>
               ) : null}
+              <Link
+                href="/services"
+                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80 sm:text-xs"
+              >
+                <span className="sm:hidden">🚗 上門</span>
+                <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
+              </Link>
+              <Link
+                href="/adopt"
+                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80 sm:text-xs"
+              >
+                <span className="sm:hidden">❤️ 領養</span>
+                <span className="hidden sm:inline">❤️ 寵物領養</span>
+              </Link>
+              <Link
+                href="/shop"
+                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80 sm:text-xs"
+              >
+                <span className="sm:hidden">🛍️ 市集</span>
+                <span className="hidden sm:inline">🛍️ 寵物市集</span>
+              </Link>
             </div>
           </header>
         </div>
@@ -3481,13 +2931,17 @@ export default function Home() {
                   <button
                     key={category.id}
                     type="button"
-                    onClick={() => setLifeGuideCategory(category.name)}
+                    onClick={() => {
+                      setLifeGuideCategory(category.name);
+                      setSelectedFacilityTagIds([]);
+                        setOnly24hEmergency(false);
+                        setFacilityTagsExpanded(false);
+                    }}
                     className={[
-                      "rounded-full px-3 py-2 text-sm font-extrabold text-white shadow-lg",
-                      "ring-1 ring-black/10 transition",
+                      "rounded-full px-3.5 py-2 text-sm font-black shadow-md transition",
                       lifeGuideCategory === category.name
-                        ? "bg-orange-600"
-                        : "bg-orange-500/90 opacity-80 hover:opacity-100",
+                        ? "bg-orange-600 text-white ring-2 ring-white shadow-lg"
+                        : "bg-white/95 text-slate-900 ring-1 ring-black/10 hover:bg-orange-50 hover:text-orange-700",
                     ].join(" ")}
                   >
                     {category.icon} {category.name}
@@ -3534,6 +2988,94 @@ export default function Home() {
                   暫時未有指南分類，請先到後台新增。
                 </div>
               ) : null}
+
+              {(show24hEmergencyFilter || visibleFacilityTags.length > 0 || selectedFacilityTagIds.length > 0 || only24hEmergency) ? (() => {
+                const MAX_COLLAPSED_TAGS = 6;
+                const hasMoreTags = visibleFacilityTags.length > MAX_COLLAPSED_TAGS;
+                const collapsedTags = hasMoreTags
+                  ? [
+                      ...visibleFacilityTags.slice(0, MAX_COLLAPSED_TAGS),
+                      ...visibleFacilityTags
+                        .slice(MAX_COLLAPSED_TAGS)
+                        .filter((t) => selectedFacilityTagIds.includes(t.id)),
+                    ]
+                  : visibleFacilityTags;
+                const hiddenCount = Math.max(0, visibleFacilityTags.length - collapsedTags.length);
+                const tagsToRender = facilityTagsExpanded ? visibleFacilityTags : collapsedTags;
+                return (
+                  <div
+                    className={[
+                      "pointer-events-auto mt-2 flex w-full items-center gap-1.5",
+                      facilityTagsExpanded
+                        ? "flex-wrap rounded-2xl bg-white/95 p-2.5 shadow-xl ring-1 ring-black/10 backdrop-blur"
+                        : "scrollbar-none flex-nowrap overflow-x-auto pb-1",
+                    ].join(" ")}
+                  >
+                    {show24hEmergencyFilter ? (
+                      <button
+                        type="button"
+                        onClick={() => setOnly24hEmergency((prev) => !prev)}
+                        className={[
+                          "shrink-0 rounded-full px-3 py-1.5 text-xs font-black shadow-md ring-1 transition",
+                          only24hEmergency
+                            ? "bg-red-600 text-white ring-red-700"
+                            : "bg-white/95 text-slate-700 ring-black/10 hover:bg-white",
+                        ].join(" ")}
+                      >
+                        🚑 24小時急診
+                      </button>
+                    ) : null}
+                    {tagsToRender.map((tag) => {
+                      const active = selectedFacilityTagIds.includes(tag.id);
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedFacilityTagIds((prev) =>
+                              prev.includes(tag.id) ? prev.filter((id) => id !== tag.id) : [...prev, tag.id],
+                            )
+                          }
+                          className={[
+                            "shrink-0 rounded-full px-3 py-1.5 text-xs font-black shadow-md ring-1 transition",
+                            active
+                              ? "bg-emerald-600 text-white ring-emerald-700"
+                              : "bg-white/95 text-slate-700 ring-black/10 hover:bg-white",
+                          ].join(" ")}
+                        >
+                          {tag.icon ? tag.icon + " " : ""}{tag.name}
+                        </button>
+                      );
+                    })}
+                    {hasMoreTags ? (
+                      <button
+                        type="button"
+                        onClick={() => setFacilityTagsExpanded((prev) => !prev)}
+                        className={[
+                          "shrink-0 rounded-full px-3 py-1.5 text-xs font-black shadow-md ring-1 transition",
+                          facilityTagsExpanded
+                            ? "bg-slate-800 text-white ring-slate-900 hover:bg-slate-700"
+                            : "bg-sky-50 text-sky-800 ring-sky-300 hover:bg-sky-100",
+                        ].join(" ")}
+                      >
+                        {facilityTagsExpanded ? "收起設施 ▲" : `🎛️ 更多設施 (+${hiddenCount}) ▾`}
+                      </button>
+                    ) : null}
+                    {(selectedFacilityTagIds.length > 0 || only24hEmergency) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedFacilityTagIds([]);
+                          setOnly24hEmergency(false);
+                        }}
+                        className="shrink-0 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-black text-white shadow-md hover:bg-slate-800"
+                      >
+                        清除標籤
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })() : null}
             </>
           ) : (
             <>
@@ -3604,80 +3146,107 @@ export default function Home() {
               <div className="text-lg font-black text-slate-900">
                 {mode === "sos" ? "🐾 附近毛孩列表" : "📖 香港寵物指南列表"}
               </div>
-              <div className="mt-1 text-sm font-semibold text-slate-600">
-                {mode === "sos"
-                  ? `共 ${filteredSosCases.length} 宗案件`
-                  : `共 ${filteredGuideItems.length} 個設施`}
+              <div className="mt-1 flex items-center justify-between gap-2 text-sm font-semibold text-slate-600">
+                <span>
+                  {mode === "sos"
+                    ? `共 ${filteredSosCases.length} 宗案件`
+                    : `共 ${filteredGuideItems.length} 個設施`}
+                </span>
+                <MapAttributionLink />
               </div>
-              <div className="mt-3">
-                <div className="text-[11px] font-black tracking-wide text-slate-500">分區篩選</div>
-                <select
-                  value={selectedDistrict}
-                  onChange={(e) => setSelectedDistrict(e.target.value)}
-                  className={[
-                    "mt-2 w-full rounded-2xl border px-3 py-2.5 text-sm font-black shadow-sm outline-none transition",
-                    "bg-white text-slate-900 border-slate-200 ring-1 ring-black/5",
-                    "hover:bg-slate-50 focus:ring-2 focus:ring-slate-300",
-                  ].join(" ")}
-                >
-                  {Object.keys(HONG_KONG_DISTRICTS).map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {mode !== "sos" && SOS_ENABLED ? (
-                <button
-                  type="button"
-                  onClick={() => setMode("sos")}
-                  className="mt-3 rounded-2xl bg-red-600 px-4 py-3 text-sm font-black text-white shadow-sm hover:bg-red-700"
-                >
-                  🚨 切換到 SOS尋寵地圖
-                </button>
+              <SidebarFilterControls
+                mode={mode}
+                compact
+                districtOptions={Object.keys(HONG_KONG_DISTRICTS)}
+                selectedDistrict={selectedDistrict}
+                onChangeDistrict={setSelectedDistrict}
+                sosSearchQuery={sosSearchQuery}
+                onChangeSosSearchQuery={setSosSearchQuery}
+                guideSearchQuery={guideSearchQuery}
+                onChangeGuideSearchQuery={setGuideSearchQuery}
+              />
+              {mode !== "sos" ? (
+                <div className="mt-3 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGuideSubmissionOpen(true)}
+                    className="w-full rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-black text-emerald-800 shadow-sm transition hover:bg-emerald-100"
+                  >
+                    ＋ 報料新地點 / 商戶免費上架
+                  </button>
+                  {SOS_ENABLED ? (
+                    <button
+                      type="button"
+                      onClick={() => setMode("sos")}
+                      className="rounded-2xl bg-red-600 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-red-700"
+                    >
+                      🚨 切換到 SOS尋寵地圖
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
+              <GuideSubmissionModal
+                open={guideSubmissionOpen}
+                onClose={() => setGuideSubmissionOpen(false)}
+                initialMode="new_place"
+                categories={guideCategories}
+                onSubmitted={(msg) => showToast(msg, "success")}
+              />
             </div>
 
             <div ref={sosListContainerRef} className="flex-1 overflow-y-auto px-5 py-4">
-              {mode === "sos" ? (
-                filteredSosCases.length === 0 ? (
-                  <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 ring-1 ring-slate-200">
-                    附近暫無案件
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {filteredSosCases.map((c) => (
-                      <div key={c.id} ref={(el) => void sosCardRefMap.current.set(c.id, el)}>
-                        <SosPetListCard
-                          c={c}
-                          active={focusedPetId === c.id}
-                          onClick={() => handleListCaseClick(c)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )
-              ) : isLoadingGuidePlaces && guidePlaces.length === 0 ? (
-                <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 ring-1 ring-slate-200">
-                  正在載入指南設施資料…
-                </div>
-              ) : filteredGuideItems.length === 0 ? (
-                <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 ring-1 ring-slate-200">
-                  目前未有對應設施資料
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {filteredGuideItems.map((item) => (
-                    <div key={item.id} ref={(el) => void guideCardRefMap.current.set(item.id, el)}>
-                      <GuidePlaceListCard
-                        item={item}
-                        active={focusedGuidePlaceId === item.id}
-                        onClick={() => handleGuidePlaceClick(item)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
+              <SidebarResultsList
+                mode={mode}
+                isLoadingSosCases={isLoadingSosCases}
+                sosCasesError={sosCasesError}
+                hasRemoteCases={remoteCases !== null}
+                onRetrySosCases={() => {
+                  setIsLoadingSosCases(true);
+                  void fetchApprovedPets();
+                }}
+                filteredSosCases={filteredSosCases}
+                focusedPetId={focusedPetId}
+                onSelectSosCase={handleListCaseClick}
+                hasActiveSosFilters={Boolean(
+                  sosSearchQuery ||
+                    selectedDistrict !== "全部" ||
+                    sosSpeciesFilter !== "all" ||
+                    sosBreedFilter !== "all" ||
+                    !mapLegendFilters.seeking ||
+                    !mapLegendFilters.sighting ||
+                    !mapLegendFilters.rescued,
+                )}
+                onResetSosFilters={() => {
+                  setSosSearchQuery("");
+                  setSelectedDistrict("全部");
+                  setSosSpeciesFilter("all");
+                  setSosBreedFilter("all");
+                  setMapLegendFilters(DEFAULT_MAP_LEGEND_FILTERS);
+                }}
+                isLoadingGuidePlaces={isLoadingGuidePlaces}
+                guidePlacesError={guidePlacesError}
+                hasGuidePlaces={guidePlaces.length > 0}
+                onRetryGuidePlaces={() => setGuidePlacesReloadKey((n) => n + 1)}
+                filteredGuideItems={filteredGuideItems}
+                focusedGuidePlaceId={focusedGuidePlaceId}
+                onSelectGuidePlace={handleGuidePlaceClick}
+                hasActiveGuideFilters={Boolean(
+                  guideSearchQuery ||
+                    selectedDistrict !== "全部" ||
+                    lifeGuideSubcategory !== "all" ||
+                    selectedFacilityTagIds.length > 0 ||
+                    only24hEmergency,
+                )}
+                onResetGuideFilters={() => {
+                  setGuideSearchQuery("");
+                  setSelectedDistrict("全部");
+                  setLifeGuideSubcategory("all");
+                  setSelectedFacilityTagIds([]);
+                  setOnly24hEmergency(false);
+                }}
+                sosCardRefMap={sosCardRefMap}
+                guideCardRefMap={guideCardRefMap}
+              />
             </div>
           </div>
         </div>
@@ -4252,685 +3821,140 @@ export default function Home() {
             </button>
 
             <div ref={mobileListContainerRef} className="h-[calc(75svh-70px)] overflow-y-auto px-4 pb-5">
-              <div className="pt-3">
-                <div className="text-[11px] font-black tracking-wide text-slate-500">分區篩選</div>
-                <select
-                  value={selectedDistrict}
-                  onChange={(e) => setSelectedDistrict(e.target.value)}
-                  className={[
-                    "mt-2 w-full rounded-2xl border px-4 py-3 text-sm font-black shadow-sm outline-none transition",
-                    "bg-white text-slate-900 border-slate-200 ring-1 ring-black/5",
-                    "hover:bg-slate-50 focus:ring-2 focus:ring-slate-300",
-                  ].join(" ")}
-                >
-                  {Object.keys(HONG_KONG_DISTRICTS).map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {mode === "sos" ? (
-                filteredSosCases.length === 0 ? (
-                  <div className="mt-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 ring-1 ring-slate-200">
-                    附近暫無案件
-                  </div>
-                ) : (
-                  <div className="space-y-3 pb-4 pt-3">
-                    {filteredSosCases.map((c) => (
-                      <div key={c.id} ref={(el) => void sosCardRefMap.current.set(c.id, el)}>
-                        <SosPetListCard
-                          c={c}
-                          active={focusedPetId === c.id}
-                          onClick={() => handleListCaseClick(c)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )
-              ) : isLoadingGuidePlaces && guidePlaces.length === 0 ? (
-                <div className="mt-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 ring-1 ring-slate-200">
-                  正在載入指南設施資料…
-                </div>
-              ) : filteredGuideItems.length === 0 ? (
-                <div className="mt-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 ring-1 ring-slate-200">
-                  目前未有對應設施資料
-                </div>
-              ) : (
-                <div className="space-y-3 pb-4 pt-3">
-                  {filteredGuideItems.map((item) => (
-                    <div key={item.id} ref={(el) => void guideCardRefMap.current.set(item.id, el)}>
-                      <GuidePlaceListCard
-                        item={item}
-                        active={focusedGuidePlaceId === item.id}
-                        onClick={() => handleGuidePlaceClick(item)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {selectedGuidePlace ? (
-        <div className="fixed inset-0 z-[1550] bg-black/50 backdrop-blur-sm">
-          <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-6">
-            <div
-              className={[
-                "relative z-50 mx-auto w-full max-h-[85vh] md:max-h-[90vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl",
-              ].join(" ")}
-            >
-              <div className="sticky top-0 z-10 bg-white pb-3 border-b border-gray-100 pt-4 md:pt-6">
-                <div className="px-4 md:px-6 flex items-start justify-between gap-4">
-                  <div className="pr-10 text-[2.2rem] font-black leading-tight text-gray-900">
-                    {selectedGuidePlace.title}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedGuidePlaceId("")}
-                    aria-label="關閉彈窗"
-                    className="p-2 text-gray-500 hover:text-gray-800 transition-colors shrink-0"
-                  >
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div className="max-h-[85vh] md:max-h-[90vh] overflow-y-auto pt-4 md:pt-6">
-                <div className="px-4 pb-6 md:px-6">
-                  <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-                    <div className="space-y-4">
-                      <div className="rounded-2xl bg-white p-1">
-
-                        <div className="space-y-3">
-                          <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
-                            <div className="text-base font-medium text-slate-800">
-                              <span className="font-black">🏷️ 分類：</span>
-                              {selectedGuidePlace.category_icon} {selectedGuidePlace.category_name} ·{" "}
-                              {(selectedGuidePlace.subcategory_names.length > 0
-                                ? selectedGuidePlace.subcategory_names
-                                : [selectedGuidePlace.subcategory_name]
-                              ).join(" / ")}
-                            </div>
-                            <div className="text-base font-medium text-slate-800">
-                              <span className="font-black">📍 詳細地址：</span>
-                              {selectedGuidePlace.address}
-                            </div>
-                            <div className="text-base font-medium text-slate-800">
-                              <span className="font-black">📏 距離：</span>
-                              {myLocation && selectedGuidePlace.position
-                                ? formatDistanceMeters(selectedGuidePlace.distance_meters ?? null) || "—"
-                                : "允許定位以顯示距離"}
-                            </div>
-                            <div className="text-base font-medium text-slate-800">
-                              <span className="font-black">⏰ 開放時間：</span>
-                              {selectedGuidePlace.opening_hours?.trim() ? selectedGuidePlace.opening_hours : "營業時間待補"}
-                            </div>
-                          </div>
-
-                          <div className="rounded-2xl bg-gray-50 p-4 text-lg font-medium leading-relaxed text-gray-700">
-                            <div className="mb-2 text-sm font-bold text-slate-600">🏷️ 設施標籤</div>
-                            <div className="flex flex-wrap gap-2">
-                              {selectedGuidePlace.featureBadges.length > 0 ? (
-                                selectedGuidePlace.featureBadges.map((badge) => (
-                                  <span
-                                    key={`${selectedGuidePlace.id}-detail-${badge.key}`}
-                                    className={`rounded-full px-3 py-2 text-sm font-black ring-1 ${badge.className}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                ))
-                              ) : (
-                                <span className="rounded-full bg-slate-100 px-3 py-2 text-sm font-black text-slate-500 ring-1 ring-slate-200">
-                                  暫未提供設施標籤
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      {(() => {
-                        const imageUrls =
-                          Array.isArray(selectedGuidePlace.image_urls) && selectedGuidePlace.image_urls.length > 0
-                            ? selectedGuidePlace.image_urls
-                            : selectedGuidePlace.image_url
-                              ? [selectedGuidePlace.image_url]
-                              : [];
-                        const safeSelectedIndex =
-                          imageUrls.length === 0 ? 0 : Math.min(selectedGuidePlaceImageIndex, imageUrls.length - 1);
-                        const primaryImageUrl = imageUrls[safeSelectedIndex] ?? "";
-
-                        return primaryImageUrl ? (
-                          <div className="space-y-3">
-                            <div className="relative rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5" style={{ position: "relative" }}>
-                              <img
-                                src={primaryImageUrl}
-                                alt={selectedGuidePlace.title}
-                                className="aspect-[4/3] w-full object-cover md:aspect-square"
-                                loading="lazy"
-                              />
-                            </div>
-                            {imageUrls.length > 1 ? (
-                              <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm ring-1 ring-black/5">
-                                <div className="mb-2 text-xs font-black text-slate-500">相片集</div>
-                                <div className="grid grid-cols-4 gap-2">
-                                  {imageUrls.map((url, index) => (
-                                    <button
-                                      key={`${selectedGuidePlace.id}-gallery-${index}`}
-                                      type="button"
-                                      onClick={() => setSelectedGuidePlaceImageIndex(index)}
-                                      className={[
-                                        "overflow-hidden rounded-xl border bg-slate-50 transition",
-                                        safeSelectedIndex === index
-                                          ? "border-emerald-500 ring-2 ring-emerald-200"
-                                          : "border-slate-200 hover:border-slate-300",
-                                      ].join(" ")}
-                                      aria-label={`查看第 ${index + 1} 張相片`}
-                                      aria-pressed={safeSelectedIndex === index}
-                                    >
-                                      <img
-                                        src={url}
-                                        alt={`${selectedGuidePlace.title} 相片 ${index + 1}`}
-                                        className="aspect-square w-full object-cover"
-                                        loading="lazy"
-                                      />
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5 md:aspect-square">
-                            暫無相片
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {selectedPet ? (
-        <div className="fixed inset-0 z-[1550] bg-black/50 backdrop-blur-sm">
-          <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-6">
-            <div
-              className={[
-                "relative z-50 mx-auto w-full max-h-[85vh] md:max-h-[90vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl",
-              ].join(" ")}
-            >
-              <div className="sticky top-0 z-10 bg-white pb-3 border-b border-gray-100 pt-4 md:pt-6">
-                <div className="px-4 md:px-6 flex items-start justify-between gap-4">
-                  <div className="pr-10 text-[2.2rem] font-black leading-tight text-gray-900">
-                    {selectedPet.title}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPetId("")}
-                    aria-label="關閉彈窗"
-                    className="p-2 text-gray-500 hover:text-gray-800 transition-colors shrink-0"
-                  >
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div className="max-h-[85vh] md:max-h-[90vh] overflow-y-auto pt-4 md:pt-6">
-                <div className="px-4 pb-6 md:px-6">
-                  {(() => {
-                    const raw = String(selectedPet.phone || "").trim();
-                    const cleanPhone = raw.replace(/[\s\-+()]/g, "");
-                    const digits = cleanPhone.replace(/\D/g, "");
-                    const telHref = digits
-                      ? digits.startsWith("852")
-                        ? `tel:+${digits}`
-                        : `tel:${digits}`
-                      : "";
-                    let formattedPhone = "";
-                    if (digits) {
-                      if (digits.startsWith("852")) {
-                        formattedPhone = digits;
-                      } else if (digits.length === 8) {
-                        formattedPhone = `852${digits}`;
-                      } else {
-                        formattedPhone = digits;
-                      }
-                    }
-                    const contactTarget = getContactActionTarget(selectedPet.contactIdentityType);
-                    const originalPostUrl = String(selectedPet.sourceUrl || "").trim();
-                    const hasOriginalPostUrl = /^https?:\/\//i.test(originalPostUrl);
-                    const currentCasePageUrl = (() => {
-                      const url = new URL(`/sos/${encodeURIComponent(selectedPet.id)}`, window.location.origin);
-                      return url.toString();
-                    })();
-                    const petTitle = String(selectedPet.title || "").trim() || "尋寵案件";
-                    const petDistrict = String(selectedPet.district || "").trim();
-                    const petLocation = String(selectedPet.locationName || "").trim();
-                    const caseTitleLine = `🐾 案件名稱：${petTitle}`;
-                    const locationLine = `📍 地區/地點：${petDistrict ? `${petDistrict} ` : ""}${petLocation}`.trimEnd();
-                    const originalPostBlock = hasOriginalPostUrl
-                      ? `\n🧾 主 post / 原貼文連結：\n${originalPostUrl}\n`
-                      : "";
-                    const msg = [
-                      "你好，我在【日日寵 DayDayPet】看到你發布的尋寵案件：",
-                      caseTitleLine,
-                      locationLine + originalPostBlock,
-                      `🌐 平台案件連結：\n${currentCasePageUrl}`,
-                      "",
-                      "想向你查詢關於這隻毛孩的詳細情況，謝謝！",
-                    ].join("\n");
-                    const encodedMessage = encodeURIComponent(msg);
-                    const whatsappHref = formattedPhone
-                      ? `https://wa.me/${formattedPhone}?text=${encodedMessage}`
-                      : "";
-                    const sourceHref = String(selectedPet.sourceUrl || "").trim();
-                    const canOpenSourceHref = /^https?:\/\//i.test(sourceHref);
-                    const shareUrl = currentCasePageUrl;
-                    const isPrivacyProtectionEnabled = selectedPet.enablePrivacy !== false;
-                    const featureText = (() => {
-                      const t = String(selectedPet.features || "").trim();
-                      if (!t) return "暫無描述";
-                      if (/^(na|n\/a|null|nil|無|未知)$/i.test(t)) return "暫無描述";
-                      return t;
-                    })();
-
-                    return (
-                      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-                        <div className="space-y-4">
-                          <div className="rounded-2xl bg-white p-1">
-                            <div className="space-y-3">
-                              <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
-                                <div className="text-base font-medium text-slate-800">
-                                  <span className="font-black">👤 聯絡人身份：</span>
-                                  {selectedPet.contactIdentity}
-                                </div>
-                                <div className="text-base font-medium text-slate-800">
-                                  <span className="font-black">📍 詳細地點：</span>
-                                  {selectedPet.locationName}
-                                </div>
-                                <div className="text-base font-medium text-slate-800">
-                                  <span className="font-black">⏰ 發生時間：</span>
-                                  {formatHongKongDateTime(selectedPet.lostTime)}
-                                </div>
-                              </div>
-                              <div className="rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
-                                <div className="text-sm font-bold text-slate-600">📞 聯絡電話</div>
-                                <div className="mt-2 text-xl font-bold text-red-600">
-                                  {isPrivacyProtectionEnabled
-                                    ? "聯絡電話：【已啟用防騙隱私保護，請使用下方綠色按鈕聯絡主人】"
-                                    : `聯絡電話：${selectedPet.phone || "91234567"}`}
-                                </div>
-                              </div>
-                              <div className="rounded-2xl bg-gray-50 p-4 text-lg font-medium leading-relaxed text-gray-700">
-                                <div className="mb-2 text-sm font-bold text-slate-600">🐾 毛孩特徵</div>
-                                <div>{featureText}</div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="space-y-3 pb-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const url = String(selectedPet.sourceUrl || "").trim();
-                                const isValid = /^https?:\/\//i.test(url);
-                                if (isValid) {
-                                  window.open(url, "_blank", "noopener,noreferrer");
-                                  return;
-                                }
-                                showToast("此案件暫無附帶第三方原貼文連結", "error");
-                              }}
-                              disabled={!canOpenSourceHref}
-                              className={[
-                                "w-full py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 mb-2",
-                                canOpenSourceHref
-                                  ? "bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium cursor-pointer"
-                                  : "bg-slate-50 border border-slate-200 text-slate-400 font-medium cursor-not-allowed",
-                              ].join(" ")}
-                            >
-                              🧾 主 post / 原貼文連結
-                            </button>
-
-                            <a
-                              href={whatsappHref || "#"}
-                              target={whatsappHref ? "_blank" : undefined}
-                              rel={whatsappHref ? "noopener noreferrer" : undefined}
-                              className={[
-                                "flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-center text-base font-black text-white shadow-lg",
-                                whatsappHref ? "bg-[#25D366] hover:bg-[#20ba5a]" : "bg-slate-300",
-                              ].join(" ")}
-                              aria-disabled={!whatsappHref}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                if (!whatsappHref) {
-                                  showToast("此案件貼主未提供 WhatsApp 聯絡電話，請使用其他方式聯絡。", "error");
-                                  return;
-                                }
-                                if (isPrivacyProtectionEnabled) {
-                                  openScamWarningModal(whatsappHref, "whatsapp");
-                                  return;
-                                }
-                                window.open(whatsappHref, "_blank");
-                              }}
-                            >
-                              <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true">
-                                <path d="M16 3C9.383 3 4 8.383 4 15c0 2.27.634 4.468 1.84 6.385L4.5 29l7.805-1.297A11.93 11.93 0 0 0 16 27c6.617 0 12-5.383 12-12S22.617 3 16 3zm0 21.6c-1.97 0-3.9-.527-5.58-1.523l-.4-.236-4.63.77.78-4.515-.257-.416A9.552 9.552 0 0 1 6.4 15C6.4 9.706 10.706 5.4 16 5.4S25.6 9.706 25.6 15 21.294 24.6 16 24.6zm5.513-7.208c-.302-.152-1.785-.88-2.062-.98-.277-.1-.479-.152-.68.152-.202.303-.781.98-.959 1.183-.176.202-.353.227-.655.076-.302-.152-1.274-.469-2.426-1.495-.896-.798-1.5-1.784-1.676-2.087-.176-.303-.019-.466.133-.618.136-.135.303-.353.454-.53.152-.176.202-.303.303-.505.101-.202.05-.379-.025-.53-.076-.152-.68-1.637-.932-2.24-.245-.589-.494-.509-.68-.519l-.58-.01c-.202 0-.53.076-.807.379-.277.303-1.06 1.036-1.06 2.526 0 1.49 1.086 2.93 1.237 3.132.152.202 2.14 3.269 5.183 4.585.724.312 1.288.499 1.728.639.726.231 1.386.198 1.907.12.582-.087 1.785-.73 2.037-1.434.252-.705.252-1.309.176-1.434-.075-.126-.277-.202-.579-.354z" />
-                              </svg>
-                              {`WhatsApp 聯絡${contactTarget}`}
-                            </a>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              <a
-                                href={telHref || "#"}
-                                className={[
-                                  "rounded-2xl border px-4 py-4 text-center text-sm font-black shadow-sm",
-                                  telHref
-                                    ? "border-red-200 bg-white text-red-700 hover:bg-red-50"
-                                    : "border-slate-200 bg-slate-50 text-slate-400",
-                                ].join(" ")}
-                                aria-disabled={!telHref}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  if (!telHref) return;
-                                  if (isPrivacyProtectionEnabled) {
-                                    openScamWarningModal(telHref, "tel");
-                                    return;
-                                  }
-                                  window.location.href = telHref;
-                                }}
-                              >
-                                {`📞 致電${contactTarget}`}
-                              </a>
-                              <button
-                                type="button"
-                                disabled={isSharing}
-                                className={[
-                                  "rounded-2xl bg-sky-500 px-4 py-4 text-center text-sm font-black text-white shadow-sm",
-                                  isSharing ? "opacity-70" : "hover:bg-sky-600",
-                                ].join(" ")}
-                                onClick={async () => {
-                                  if (isSharing) return;
-                                  setIsSharing(true);
-                                  const title = `[走失寵物尋求協助] ${selectedPet.title}`;
-                                  const text = `請幫忙分享！在${selectedPet.locationName}走失的${selectedPet.title}，尋求各界協助，點擊連結查看詳情：${shareUrl}`;
-                                  try {
-                                    if (typeof navigator !== "undefined" && "share" in navigator && typeof navigator.share === "function") {
-                                      await navigator.share({ title, text, url: shareUrl });
-                                      return;
-                                    }
-                                    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-                                      await navigator.clipboard.writeText(shareUrl);
-                                      showToast("✅ 已複製連結", "success");
-                                      return;
-                                    }
-                                    const body = document.body;
-                                    if (!body) {
-                                      throw new Error("此瀏覽器無法複製連結，請手動複製網址。");
-                                    }
-                                    const el = document.createElement("textarea");
-                                    el.value = shareUrl;
-                                    el.setAttribute("readonly", "true");
-                                    el.style.position = "fixed";
-                                    el.style.left = "-9999px";
-                                    body.appendChild(el);
-                                    el.select();
-                                    document.execCommand("copy");
-                                    body.removeChild(el);
-                                    showToast("✅ 已複製連結", "success");
-                                  } catch (err) {
-                                    const msg = err instanceof Error && err.message ? err.message : "分享失敗";
-                                    showToast(msg);
-                                  } finally {
-                                    setIsSharing(false);
-                                  }
-                                }}
-                              >
-                                {isSharing ? "分享中..." : "🔗 分享"}
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={quickDownloadPoster}
-                              disabled={isQuickDownloading}
-                              className={[
-                                "w-full rounded-2xl bg-orange-500 px-5 py-5 text-center text-base font-black text-white shadow-sm",
-                                isQuickDownloading ? "opacity-60" : "hover:bg-orange-600",
-                              ].join(" ")}
-                            >
-                              {isQuickDownloading ? "⏳ 生成中…" : "📄 生成尋寵街招 PDF"}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          {selectedPet.photoUrl ? (
-                            <div
-                              className="relative rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5"
-                              style={{ position: "relative" }}
-                            >
-                              <img
-                                src={selectedPet.photoUrl}
-                                alt={selectedPet.title}
-                                className="aspect-[4/3] w-full object-cover md:aspect-square"
-                                loading="lazy"
-                              />
-                              <div
-                                style={{
-                                  position: "absolute",
-                                  right: "0px",
-                                  top: "50%",
-                                  transform: "translateY(-50%)",
-                                  zIndex: 99999,
-                                  backgroundColor: "white",
-                                  color: "#0f172a",
-                                  padding: "11px 18px",
-                                  borderRadius: "6px 0 0 6px",
-                                  boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-                                  fontWeight: 900,
-                                  fontSize: "15px",
-                                  letterSpacing: "0.2em",
-                                  whiteSpace: "nowrap",
-                                  borderLeft: "1px solid #e2e8f0",
-                                  borderTop: "1px solid #e2e8f0",
-                                  borderBottom: "1px solid #e2e8f0",
-                                  pointerEvents: "none",
-                                  userSelect: "none",
-                                  display: "flex",
-                                  alignItems: "center",
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    letterSpacing: "normal",
-                                    marginRight: "6px",
-                                    fontSize: "16px",
-                                  }}
-                                >
-                                  🐾
-                                </span>
-                                日日寵 尋寵地圖
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5 md:aspect-square">
-                              暫無相片
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="md:col-span-2">
-                          <div className="mt-1 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="text-sm font-black text-slate-900">實時目擊時間軸</div>
-                              <button
-                                type="button"
-                                onClick={() => void openTimelineReport()}
-                                className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white"
-                              >
-                                ➕ 報告最新目擊
-                              </button>
-                            </div>
-
-                {timelineReportOpen ? (
-                  <div className="mt-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-                    <label className="block">
-                      <div className="text-xs font-black text-slate-700">目擊時間</div>
-                      <input
-                        value={timelineReportTime}
-                        onChange={(e) => setTimelineReportTime(e.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-                        placeholder="2026年06月15日 16:30"
-                      />
-                    </label>
-
-                    <label className="mt-3 block">
-                      <div className="text-xs font-black text-slate-700">情報內容描述</div>
-                      <textarea
-                        value={timelineReportText}
-                        onChange={(e) => setTimelineReportText(e.target.value)}
-                        className="mt-2 min-h-[84px] w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-                        placeholder="例：在太安樓地下街看見一隻橙色貓貓往港鐵站方向跑去"
-                      />
-                    </label>
-
-                    <div className="mt-3">
-                      <div className="text-xs font-black text-slate-700">📸 上傳現場相片 (選填)</div>
-                      <label
-                        htmlFor="timeline-sighting-image"
-                        className="mt-2 flex cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-center"
-                      >
-                        <div>
-                          <div className="text-sm font-black text-slate-900">
-                            {timelineReportImageUrl ? "重新選擇現場相片" : "點擊上傳現場相片"}
-                          </div>
-                          <div className="mt-1 text-xs font-semibold text-slate-500">
-                            支援 JPG / PNG / WEBP，大小上限 5MB
-                          </div>
-                        </div>
-                      </label>
-                      <input
-                        id="timeline-sighting-image"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={(e) => void handleTimelineImageFile(e.target.files?.[0])}
-                      />
-
-                      {timelineReportImageUrl ? (
-                        <div className="mt-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
-                          <div className="relative overflow-hidden rounded-xl">
-                            <img
-                              src={timelineReportImageUrl}
-                              alt="最新目擊現場相片預覽"
-                              className="h-32 w-full object-cover"
-                            />
-                            <PhotoWatermarkOverlay />
-                          </div>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <label
-                              htmlFor="timeline-sighting-image"
-                              className="cursor-pointer rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-900 ring-1 ring-slate-200"
-                            >
-                              重選圖片
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setTimelineReportImageUrl("")}
-                              className="rounded-xl bg-white px-3 py-2 text-xs font-black text-red-600 ring-1 ring-slate-200"
-                            >
-                              刪除圖片
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void submitTimelineReport()}
-                        disabled={isSubmittingTimelineReport}
-                        className={[
-                          "rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white",
-                          isSubmittingTimelineReport ? "opacity-60" : "",
-                        ].join(" ")}
-                      >
-                        {isSubmittingTimelineReport ? "⏳ 提交中…" : "📤 提交情報"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTimelineReportOpen(false);
-                          setTimelineReportImageUrl("");
-                        }}
-                        className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-black text-slate-900"
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                <div className="mt-3 space-y-3">
-                  {selectedPet.timeline.length === 0 ? (
-                    <div className="text-sm font-semibold text-slate-600">暫無目擊紀錄更新</div>
-                  ) : (
-                    selectedPet.timeline.map((t, idx) => (
-                      <div key={`${t.time}-${idx}`} className="relative pl-6">
-                        <div className="absolute left-2 top-0 h-full border-l-2 border-slate-200" />
-                        <div className="absolute left-[7px] top-1 h-3 w-3 rounded-full bg-slate-900" />
-                        <div className="text-sm font-bold text-slate-900">
-                          {formatTimelineTimeForDisplay(t.time)}{" "}
-                          <span className="font-medium text-slate-700">{t.text}</span>
-                        </div>
-                        {t.imageUrl ? (
-                          <button
-                            type="button"
-                            onClick={() => openTimelineLightbox(t.imageUrl)}
-                            className="relative z-10 mt-2 inline-flex w-fit cursor-pointer overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-slate-400 pointer-events-auto"
-                            aria-label="放大查看目擊現場相片"
-                          >
-                            <img
-                              src={t.imageUrl}
-                              alt="最新目擊現場相片"
-                              className="pointer-events-none block h-28 w-auto max-w-xs object-cover"
-                              loading="lazy"
-                            />
-                            <PhotoWatermarkOverlay />
-                          </button>
-                        ) : null}
-                      </div>
-                    ))
+              <SidebarFilterControls
+                mode={mode}
+                districtOptions={Object.keys(HONG_KONG_DISTRICTS)}
+                selectedDistrict={selectedDistrict}
+                onChangeDistrict={setSelectedDistrict}
+                sosSearchQuery={sosSearchQuery}
+                onChangeSosSearchQuery={setSosSearchQuery}
+                guideSearchQuery={guideSearchQuery}
+                onChangeGuideSearchQuery={setGuideSearchQuery}
+              />
+              <div className="pb-4 pt-3">
+                <SidebarResultsList
+                  mode={mode}
+                  isLoadingSosCases={isLoadingSosCases}
+                  sosCasesError={sosCasesError}
+                  hasRemoteCases={remoteCases !== null}
+                  onRetrySosCases={() => {
+                    setIsLoadingSosCases(true);
+                    void fetchApprovedPets();
+                  }}
+                  filteredSosCases={filteredSosCases}
+                  focusedPetId={focusedPetId}
+                  onSelectSosCase={handleListCaseClick}
+                  hasActiveSosFilters={Boolean(
+                    sosSearchQuery ||
+                      selectedDistrict !== "全部" ||
+                      sosSpeciesFilter !== "all" ||
+                      sosBreedFilter !== "all" ||
+                      !mapLegendFilters.seeking ||
+                      !mapLegendFilters.sighting ||
+                      !mapLegendFilters.rescued,
                   )}
-                </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
+                  onResetSosFilters={() => {
+                    setSosSearchQuery("");
+                    setSelectedDistrict("全部");
+                    setSosSpeciesFilter("all");
+                    setSosBreedFilter("all");
+                    setMapLegendFilters(DEFAULT_MAP_LEGEND_FILTERS);
+                  }}
+                  isLoadingGuidePlaces={isLoadingGuidePlaces}
+                  guidePlacesError={guidePlacesError}
+                  hasGuidePlaces={guidePlaces.length > 0}
+                  onRetryGuidePlaces={() => setGuidePlacesReloadKey((n) => n + 1)}
+                  filteredGuideItems={filteredGuideItems}
+                  focusedGuidePlaceId={focusedGuidePlaceId}
+                  onSelectGuidePlace={handleGuidePlaceClick}
+                  hasActiveGuideFilters={Boolean(
+                    guideSearchQuery ||
+                      selectedDistrict !== "全部" ||
+                      lifeGuideSubcategory !== "all" ||
+                      selectedFacilityTagIds.length > 0 ||
+                      only24hEmergency,
+                  )}
+                  onResetGuideFilters={() => {
+                    setGuideSearchQuery("");
+                    setSelectedDistrict("全部");
+                    setLifeGuideSubcategory("all");
+                    setSelectedFacilityTagIds([]);
+                    setOnly24hEmergency(false);
+                  }}
+                  sosCardRefMap={sosCardRefMap}
+                  guideCardRefMap={guideCardRefMap}
+                />
               </div>
             </div>
           </div>
         </div>
       ) : null}
+
+      <GuidePlaceDetailModal
+        key={selectedGuidePlace?.id ?? "closed"}
+        place={selectedGuidePlace}
+        hasMyLocation={Boolean(myLocation)}
+        onClose={() => setSelectedGuidePlaceId("")}
+        onRequestLogin={() => {
+          setSelectedGuidePlaceId("");
+          setAuthModalOpen(true);
+        }}
+      />
+
+      <MySosCasesModal
+        open={mySosModalOpen}
+        onClose={() => setMySosModalOpen(false)}
+        onResolvedCase={() => {
+          void fetchApprovedPets();
+        }}
+      />
+
+      <PetPassportModal
+        open={petPassportModalOpen}
+        onClose={() => setPetPassportModalOpen(false)}
+        onImportToSos={(draft) => {
+          setPetPassportModalOpen(false);
+          setMode("sos");
+          setReportForm((prev) => ({
+            ...prev,
+            caseType: "lost",
+            petType: draft.pet_type,
+            petName: draft.pet_name,
+            breed: draft.breed,
+            features: draft.features,
+            imageUrl: draft.image_url,
+            enablePrivacy: true,
+          }));
+          setReportModalOpen(true);
+          showToast("🪪 已將毛孩資料導入 SOS 報料（晶片／腳環號碼已自動隱藏）", "success");
+        }}
+      />
+
+      <SosCaseDetailModal
+        pet={selectedPet}
+        onClose={() => setSelectedPetId("")}
+        onOpenScamWarning={openScamWarningModal}
+        onQuickDownloadPoster={quickDownloadPoster}
+        isQuickDownloading={isQuickDownloading}
+        showToast={showToast}
+        timelineReportOpen={timelineReportOpen}
+        timelineReportTime={timelineReportTime}
+        timelineReportText={timelineReportText}
+        timelineReportImageUrl={timelineReportImageUrl}
+        isSubmittingTimelineReport={isSubmittingTimelineReport}
+        onOpenTimelineReport={() => void openTimelineReport()}
+        onCloseTimelineReport={() => {
+          setTimelineReportOpen(false);
+          setTimelineReportImageUrl("");
+        }}
+        onChangeTimelineReportTime={setTimelineReportTime}
+        onChangeTimelineReportText={setTimelineReportText}
+        onHandleTimelineImageFile={(file) => void handleTimelineImageFile(file)}
+        onClearTimelineReportImage={() => setTimelineReportImageUrl("")}
+        onSubmitTimelineReport={() => void submitTimelineReport()}
+        formatTimelineTimeForDisplay={formatTimelineTimeForDisplay}
+        onOpenTimelineLightbox={openTimelineLightbox}
+      />
         </div>
       </div>
 
@@ -5481,79 +4505,10 @@ export default function Home() {
         </div>
       ) : null}
 
-      {notificationHelpModalOpen ? (
-        <div className="fixed inset-0 z-[1460] flex items-center justify-center bg-black/55 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-black/10">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-xl font-black text-slate-900">開通通知，黃金24小時全速搜救！</div>
-                <div className="mt-1 text-sm font-semibold leading-relaxed text-slate-600">
-                  跟住以下 3 步做，之後你的關注分區一有突發案件，就能第一時間收到提醒。
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNotificationHelpModalOpen(false)}
-                className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-black text-slate-900"
-              >
-                關閉
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-100">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-lg">
-                    🔒
-                  </div>
-                  <div>
-                    <div className="text-sm font-black text-slate-900">步驟 1</div>
-                    <div className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">
-                      看向瀏覽器最上方網址列左側，點擊 [鎖頭 🔒] 或 [調整] 圖標。
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-100">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-400 text-lg">
-                    🔔
-                  </div>
-                  <div>
-                    <div className="text-sm font-black text-slate-900">步驟 2</div>
-                    <div className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">
-                      找到「通知」選項，將它切換為 [允許]。
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-100">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-400 text-lg">
-                    🔄
-                  </div>
-                  <div>
-                    <div className="text-sm font-black text-slate-900">步驟 3</div>
-                    <div className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">
-                      重新整理網頁，即可開始接收關注分區的突發案件！
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setNotificationHelpModalOpen(false)}
-              className="mt-5 w-full rounded-2xl bg-red-600 px-4 py-4 text-base font-black text-white shadow-lg"
-            >
-              知道了，我去開啟
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <NotificationHelpModal
+        open={notificationHelpModalOpen}
+        onClose={() => setNotificationHelpModalOpen(false)}
+      />
 
       {showDesktopPermissionHint ? (
         <div className="pointer-events-none fixed left-3 top-2 z-[1470] hidden lg:block">
@@ -5565,82 +4520,18 @@ export default function Home() {
       ) : null}
 
       {isTimelineLightboxOpen && timelineLightboxImageUrl ? (
-        <TimelineImageLightbox
+        <TimelineImageLightbox key={timelineLightboxImageUrl}
           src={timelineLightboxImageUrl}
           onClose={closeTimelineLightbox}
         />
       ) : null}
 
-      {showScamWarningModal ? (
-        <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 999999,
-            backgroundColor: "rgba(0, 0, 0, 0.85)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "20px",
-          }}
-        >
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-red-100 sm:p-7">
-            <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-3xl">
-                ⚠️
-              </div>
-              <div className="flex-1">
-                <div className="text-xl font-black text-slate-900">聯絡主人前，請先閱讀防騙提示</div>
-                <div className="mt-3 rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
-                  <p className="text-base leading-relaxed text-gray-700">
-                    <span className="mb-2 block text-lg font-bold text-red-600">⚠️ 警惕騙徒：</span>
-                    無論任何情況，在
-                    <span className="bg-yellow-50 px-1 font-bold text-red-600 underline">親眼見到寵物</span>
-                    前，
-                    <span className="bg-yellow-50 px-1 font-bold text-red-600">切勿轉賬</span>
-                    任何費用。
-                    <br className="my-2" />
-                    <span className="font-bold text-red-600">不要</span>
-                    因對方的藉口（如
-                    <span className="font-bold text-gray-900">車資</span>、
-                    <span className="font-bold text-gray-900">急需醫藥費</span>、
-                    <span className="font-bold text-gray-900">報酬</span>
-                    等）而
-                    <span className="font-bold text-red-600">先轉賬任何錢財</span>。
-                  </p>
-                </div>
-                <div className="mt-3 text-sm font-semibold leading-relaxed text-slate-600">
-                  請先冷靜閱讀以上提示，倒數結束後再決定是否正式聯絡。
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={closeScamWarningModal}
-                className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-base font-black text-slate-700 transition hover:bg-slate-50"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={confirmScamWarningContact}
-                disabled={warningCountdown > 0}
-                className={[
-                  "rounded-2xl px-5 py-3 text-base font-black text-white shadow-lg transition",
-                  warningCountdown > 0 ? "cursor-not-allowed bg-slate-400" : "bg-red-600 hover:bg-red-700",
-                ].join(" ")}
-              >
-                {warningCountdown > 0 ? `請閱讀提示 (${warningCountdown}s)` : "已了解風險，繼續聯絡"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <ScamWarningModal
+        open={showScamWarningModal}
+        countdown={warningCountdown}
+        onClose={closeScamWarningModal}
+        onConfirm={confirmScamWarningContact}
+      />
     </div>
   );
 }

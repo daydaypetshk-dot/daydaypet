@@ -1,0 +1,375 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import type { MerchantProductRow } from "@/app/api/merchant/products/route";
+import { uploadPetImage } from "@/lib/pets/image-upload";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+
+type Props = {
+  placeId: string;
+  placeName: string;
+  planTier: "free" | "pro" | "featured";
+  defaultPhone?: string;
+};
+
+export default function MerchantEshopManager({
+  placeId,
+  placeName,
+  planTier,
+  defaultPhone = "",
+}: Props) {
+  const isUnlocked = planTier === "pro" || planTier === "featured";
+  const maxAllowed = planTier === "featured" ? null : planTier === "pro" ? 6 : 0;
+
+  const [items, setItems] = useState<MerchantProductRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [migrationPending, setMigrationPending] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [busyId, setBusyId] = useState("");
+
+  // New product form
+  const [title, setTitle] = useState("");
+  const [priceHkd, setPriceHkd] = useState("");
+  const [originalPriceHkd, setOriginalPriceHkd] = useState("");
+  const [badgeText, setBadgeText] = useState("日日寵會員價");
+  const [whatsappNumber, setWhatsappNumber] = useState(defaultPhone);
+  const [purchaseUrl, setPurchaseUrl] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [description, setDescription] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!placeId) return;
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const res = await fetch(
+          `/api/merchant/products?placeId=${encodeURIComponent(placeId)}&manage=1`,
+          { cache: "no-store" },
+        );
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          items?: MerchantProductRow[];
+          migrationPending?: boolean;
+          error?: string;
+        } | null;
+        if (cancelled) return;
+        if (res.ok && json?.ok) {
+          setMigrationPending(Boolean(json.migrationPending));
+          setItems(Array.isArray(json.items) ? json.items : []);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [placeId, reloadNonce]);
+
+  const handleImageFile = async (file: File | null) => {
+    if (!file) return;
+    setUploading(true);
+    setFeedback(null);
+    try {
+      const url = await uploadPetImage(supabaseBrowser(), file, { folder: "merchant-products" });
+      if (url) setImageUrl(url);
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "相片上載失敗",
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/merchant/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          place_id: placeId,
+          title,
+          price_hkd: Number(priceHkd),
+          original_price_hkd: originalPriceHkd ? Number(originalPriceHkd) : null,
+          badge_text: badgeText,
+          whatsapp_number: whatsappNumber,
+          purchase_url: purchaseUrl,
+          image_url: imageUrl,
+          description,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "新增商品失敗");
+      setTitle("");
+      setPriceHkd("");
+      setOriginalPriceHkd("");
+      setPurchaseUrl("");
+      setImageUrl("");
+      setDescription("");
+      setFeedback({ tone: "success", text: "✅ 商品已上架至店舖 E-Shop 櫥窗！" });
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "新增失敗",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleActive = async (item: MerchantProductRow) => {
+    if (busyId) return;
+    setBusyId(item.id);
+    try {
+      const res = await fetch("/api/merchant/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, is_active: !item.is_active }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "更新狀態失敗");
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "更新失敗" });
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleDelete = async (item: MerchantProductRow) => {
+    if (!window.confirm(`確定刪除「${item.title}」嗎？`)) return;
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/merchant/products?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除失敗");
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "刪除失敗" });
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  return (
+    <div className="rounded-3xl border border-orange-200/80 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-black text-slate-900">
+            🛍️ 商戶 E-Shop 商品／服務櫥窗 — {placeName}
+          </h3>
+          <p className="mt-0.5 text-xs font-semibold text-slate-500">
+            上架熱門商品、體檢／美容套餐或日日寵會員價，用戶可一鍵 WhatsApp 落單或跳轉自家網店購買。
+          </p>
+        </div>
+        <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-black text-orange-800">
+          {planTier === "featured"
+            ? `已上架 ${items.length} 件（無限額度）`
+            : planTier === "pro"
+              ? `已上架 ${items.length} / ${maxAllowed} 件（Pro 方案）`
+              : "🔒 Pro / Featured 方案專屬"}
+        </span>
+      </div>
+
+      {migrationPending ? (
+        <div className="mt-4 rounded-2xl bg-amber-50 p-3.5 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
+          資料表 `merchant_products` 尚未建立，請先執行 `supabase/migrations/048_merchant_eshop_products.sql`。
+        </div>
+      ) : null}
+
+      {!isUnlocked ? (
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs font-semibold text-amber-900">
+          你目前為 **免費認領（Free）** 方案。升級至 **專業商戶（Pro · HK$388/月）** 即可上架最多 6 件商品／套餐並開啟一鍵 WhatsApp 落單；升級 **精選置頂（Featured · HK$988/月）** 更享無限上架及地圖置頂曝光！
+        </div>
+      ) : (
+        <>
+          {feedback ? (
+            <div
+              className={[
+                "mt-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold ring-1",
+                feedback.tone === "success"
+                  ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                  : "bg-red-50 text-red-700 ring-red-200",
+              ].join(" ")}
+            >
+              {feedback.text}
+            </div>
+          ) : null}
+
+          <form
+            onSubmit={(e) => void handleCreate(e)}
+            className="mt-4 space-y-3 rounded-2xl border border-orange-100 bg-orange-50/40 p-4"
+          >
+            <div className="text-xs font-black text-orange-900">＋ 新增上架商品 / 服務套餐</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="商品／套餐名稱 *（如：年度貓狗體檢套餐）"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+              <input
+                required
+                type="number"
+                min="0"
+                step="1"
+                value={priceHkd}
+                onChange={(e) => setPriceHkd(e.target.value)}
+                placeholder="售價 HK$ *（如：680）"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={originalPriceHkd}
+                onChange={(e) => setOriginalPriceHkd(e.target.value)}
+                placeholder="原價 HK$（選填，作劃線對比）"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+              <input
+                value={badgeText}
+                onChange={(e) => setBadgeText(e.target.value)}
+                placeholder="標籤（如：日日寵會員價）"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+              <input
+                value={whatsappNumber}
+                onChange={(e) => setWhatsappNumber(e.target.value)}
+                placeholder="接單 WhatsApp 電話（如：9123 4567）"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+              <input
+                type="url"
+                value={purchaseUrl}
+                onChange={(e) => setPurchaseUrl(e.target.value)}
+                placeholder="自家網店購買連結 https://...（選填）"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
+                {uploading ? "上載中…" : "📷 上載商品相片"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleImageFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="或直接貼上商品圖片網址 https://..."
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+              />
+            </div>
+
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="商品／服務內容簡介、適用對象或條款…"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={submitting || uploading}
+                className="rounded-xl bg-orange-500 px-5 py-2 text-xs font-black text-white shadow-sm hover:bg-orange-600 disabled:opacity-60"
+              >
+                {submitting ? "上架中…" : "立即上架到 E-Shop"}
+              </button>
+            </div>
+          </form>
+
+          {/* Product list */}
+          <div className="mt-4 space-y-2.5">
+            {loading ? (
+              <div className="py-4 text-center text-xs font-semibold text-slate-500">載入商品中…</div>
+            ) : items.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 py-5 text-center text-xs font-semibold text-slate-500">
+                暫未有上架商品，立即喺上方新增第一件商品或服務套餐！
+              </div>
+            ) : (
+              items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-3"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.title}
+                        className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-xl">
+                        🛍️
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-black text-slate-900">{item.title}</span>
+                        <span className="text-xs font-black text-orange-600">
+                          HK${Number(item.price_hkd).toLocaleString("en-HK")}
+                        </span>
+                        {!item.is_active ? (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-600">
+                            已下架
+                          </span>
+                        ) : null}
+                      </div>
+                      {item.description ? (
+                        <div className="mt-0.5 truncate text-xs font-medium text-slate-500">
+                          {item.description}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleToggleActive(item)}
+                      className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200"
+                    >
+                      {item.is_active ? "暫停顯示" : "重新上架"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleDelete(item)}
+                      className="rounded-xl bg-red-50 px-3 py-1.5 text-xs font-black text-red-700 hover:bg-red-100"
+                    >
+                      刪除
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
