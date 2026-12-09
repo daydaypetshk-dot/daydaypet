@@ -8,7 +8,7 @@ import {
   persistRemoteImageToSupabase,
 } from "@/lib/pets/ai-post-parser";
 import type { PetInsert } from "@/lib/pets/db";
-import { normalizeApifyPayload } from "@/lib/pets/normalize";
+import { normalizeApifyPayload, selectBalancedWebhookBatch } from "@/lib/pets/normalize";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
 import { sendWhatsAppText } from "@/lib/whatsapp/client";
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     ? normalizeApifyPayload(fetchedItems)
     : firstPass;
 
-  const batch = normalized.slice(0, MAX_ITEMS_PER_WEBHOOK);
+  const batch = selectBalancedWebhookBatch(normalized, MAX_ITEMS_PER_WEBHOOK);
   if (batch.length === 0) {
     return Response.json({
       ok: true,

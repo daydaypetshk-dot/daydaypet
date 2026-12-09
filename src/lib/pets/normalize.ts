@@ -15,6 +15,26 @@ function extractPhone(text: string) {
   return `${m[1]} ${m[2]}`;
 }
 
+function extractAttachmentText(item: any): string {
+  const parts: string[] = [];
+  const attachments = Array.isArray(item?.attachments) ? item.attachments : [];
+  for (const a of attachments) {
+    for (const candidate of [
+      a?.text,
+      a?.title,
+      a?.description,
+      a?.ocrText,
+      a?.media?.ocrText,
+      a?.caption,
+    ]) {
+      if (typeof candidate === "string" && candidate.trim()) {
+        parts.push(candidate.trim());
+      }
+    }
+  }
+  return parts.join("\n").trim();
+}
+
 function firstImageUrl(item: any) {
   if (typeof item?.imageUrl === "string") return item.imageUrl;
   if (typeof item?.image === "string") return item.image;
@@ -69,12 +89,22 @@ export function normalizeApifyPayload(payload: unknown): ApifyNormalizedBatch {
   for (const raw of rawItems) {
     try {
       const r: any = raw;
-      const text =
+      const primaryText =
         pickString(r.text) ||
         pickString(r.caption?.text) ||
         pickString(r.postText) ||
         pickString(r.description) ||
+        pickString(r.sharedPost?.text) ||
+        pickString(r.attachedStory?.text) ||
         "";
+      const attachmentText = extractAttachmentText(r);
+      const text = [primaryText.trim(), attachmentText].filter(Boolean).join("\n").trim();
+
+      // Skip blank or ultra-short posts so they don't waste AI webhook slots
+      if (text.length < 6) {
+        rejected += 1;
+        continue;
+      }
       const petName =
         pickString(r.petName) ||
         pickString(r.name) ||
@@ -143,6 +173,37 @@ export function normalizeApifyPayload(payload: unknown): ApifyNormalizedBatch {
   }
 
   return { items, rejected };
+}
+
+/**
+ * Picks up to `limit` items using round-robin across source groups (sourceLabel / facebookUrl)
+ * so all monitored groups (cats, dogs, birds) get fair representation instead of only the first 1-2 groups.
+ */
+export function selectBalancedWebhookBatch(items: PetCaseInput[], limit: number): PetCaseInput[] {
+  if (items.length <= limit) return items;
+  const buckets = new Map<string, PetCaseInput[]>();
+  for (const item of items) {
+    const key = (item.sourceLabel || item.sourceUrl || "default").trim();
+    const list = buckets.get(key) ?? [];
+    list.push(item);
+    buckets.set(key, list);
+  }
+  const queues = Array.from(buckets.values());
+  const selected: PetCaseInput[] = [];
+  let idx = 0;
+  while (selected.length < limit) {
+    let addedInRound = false;
+    for (const q of queues) {
+      if (idx < q.length) {
+        selected.push(q[idx]);
+        addedInRound = true;
+        if (selected.length >= limit) break;
+      }
+    }
+    if (!addedInRound) break;
+    idx += 1;
+  }
+  return selected;
 }
 
 export async function geocodeIfNeeded(items: PetCaseInput[]) {
