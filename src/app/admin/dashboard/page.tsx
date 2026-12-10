@@ -392,6 +392,8 @@ export default function AdminDashboardPage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showManualEntryForm, setShowManualEntryForm] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
+  const [selectedPetIds, setSelectedPetIds] = useState<string[]>([]);
+  const [bulkDeletingPets, setBulkDeletingPets] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItems>({
     approved: [],
     pending: [],
@@ -2553,6 +2555,37 @@ export default function AdminDashboardPage() {
       showToast(msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    setSelectedPetIds([]);
+  }, [tab]);
+
+  const toggleSelectPetId = (id: string) => {
+    setSelectedPetIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const onBulkDeletePets = async () => {
+    if (bulkDeletingPets || selectedPetIds.length === 0) return;
+    if (!window.confirm(`確定要批量刪除已選取的 ${selectedPetIds.length} 筆案件？刪除後無法復原。`)) return;
+    setBulkDeletingPets(true);
+    try {
+      const res = await fetch("/api/admin/delete-pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedPetIds }),
+      });
+      const json = (await res.json().catch(() => null)) as { success?: boolean; deleted?: number; error?: string } | null;
+      if (!res.ok || !json?.success) throw new Error(json?.error || "批量刪除失敗");
+      const count = json.deleted ?? selectedPetIds.length;
+      setSelectedPetIds([]);
+      await refreshAllBoards(tab);
+      showToast(`🗑️ 已批量刪除 ${count} 筆案件`, "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "批量刪除失敗");
+    } finally {
+      setBulkDeletingPets(false);
     }
   };
 
@@ -6323,7 +6356,51 @@ export default function AdminDashboardPage() {
               </button>
             </div>
 
-            <div className="mt-5 space-y-3">
+            {items.length > 0 && !loadingList ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-2.5">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-black text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && items.every((it) => selectedPetIds.includes(it.id))}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedPetIds(items.map((it) => it.id));
+                      } else {
+                        setSelectedPetIds([]);
+                      }
+                    }}
+                    className="h-4 w-4 rounded border-slate-300 accent-red-600"
+                  />
+                  <span>全選本頁（共 {items.length} 筆）</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  {selectedPetIds.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPetIds([])}
+                        disabled={bulkDeletingPets}
+                        className="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 disabled:opacity-50"
+                      >
+                        取消選取
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onBulkDeletePets()}
+                        disabled={bulkDeletingPets}
+                        className="rounded-xl bg-red-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+                      >
+                        {bulkDeletingPets ? "刪除中…" : `🗑️ 批量刪除已選 (${selectedPetIds.length})`}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="text-xs font-semibold text-slate-400">勾選左側方格即可批量刪除</span>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="mt-4 space-y-3">
               {loadingList ? (
                 <div className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-600">
                   讀取中…
@@ -6335,12 +6412,24 @@ export default function AdminDashboardPage() {
                       暫時沒有資料
                     </div>
                   ) : (
-                    items.map((p) => (
+                    items.map((p) => {
+                      const checked = selectedPetIds.includes(p.id);
+                      return (
                       <div
                         key={p.id}
-                        className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
+                        className={[
+                          "flex items-start justify-between gap-3 rounded-2xl border p-4 transition",
+                          checked ? "border-red-300 bg-red-50/40" : "border-slate-200 bg-white",
+                        ].join(" ")}
                       >
                         <div className="flex min-w-0 items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelectPetId(p.id)}
+                            aria-label={`選取 ${p.pet_name}`}
+                            className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-red-600"
+                          />
                           <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-black/5">
                             {p.image_url ? (
                               <Image
@@ -6500,7 +6589,8 @@ export default function AdminDashboardPage() {
                           </button>
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </>
               )}
