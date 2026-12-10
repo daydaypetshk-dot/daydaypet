@@ -2926,7 +2926,7 @@ export default function Home() {
         <div className="space-y-2">
           {mode === "life" ? (
             <>
-              <div className="pointer-events-auto flex flex-wrap gap-2">
+              <div className="pointer-events-auto scrollbar-none flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:gap-2 md:overflow-visible">
                 {guideCategories.map((category) => (
                   <button
                     key={category.id}
@@ -2954,7 +2954,7 @@ export default function Home() {
                   正在載入指南分類…
                 </div>
               ) : filteredGuideSubcategories.length > 0 ? (
-                <div className="pointer-events-auto mt-2 flex w-full flex-wrap gap-2">
+                <div className="pointer-events-auto scrollbar-none mt-1.5 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:mt-2 md:flex-wrap md:gap-2 md:overflow-visible">
                   <button
                     type="button"
                     onClick={() => setLifeGuideSubcategory("all")}
@@ -3332,7 +3332,7 @@ export default function Home() {
 
       {notificationPanelOpen ? (
         <div
-          className="fixed inset-x-3 z-[1240] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 md:absolute md:left-auto md:right-4 md:w-[min(92vw,360px)]"
+          className="fixed inset-x-3 z-[1340] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 md:absolute md:left-auto md:right-4 md:w-[min(92vw,360px)]"
           style={{ top: mobileOverlayTop }}
         >
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
@@ -3396,7 +3396,7 @@ export default function Home() {
                   })}
                 </div>
                 <div className="mt-2 text-xs font-semibold leading-relaxed text-slate-500">
-                  你目前關注的是「{followDistrictSummary}」，這裡的選擇會與 Navbar 同步更新。
+                  你目前關注的是「{followDistrictSummary}」，更改地區後會即時同步更新通知設定。
                 </div>
               </div>
 
@@ -3798,7 +3798,7 @@ export default function Home() {
       ) : null}
 
       {mode === "sos" || mode === "life" ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[1000] pb-[env(safe-area-inset-bottom)] md:hidden">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[1320] pb-[env(safe-area-inset-bottom)] md:hidden">
           <div
             className={[
               "pointer-events-auto mx-auto h-[75svh] w-full overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-black/10",
@@ -4266,21 +4266,6 @@ export default function Home() {
                     </label>
                   ) : null}
 
-                  {!isLoggedIn ? (
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">傳送安全登入連結到電郵</div>
-                      <input
-                        value={reportForm.email}
-                        onChange={(e) => updateReportForm("email", e.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        placeholder="傳送安全登入連結到電郵"
-                      />
-                      <span className="mt-1.5 block text-xs leading-relaxed text-gray-500">
-                        * 為了保障您的帳戶安全，系統會向該電郵發送一條一次性的特殊確認連結。必須由您本人打開電郵收件箱並點擊連結才能成功登入，其他人絕對無法冒名登入。
-                      </span>
-                    </label>
-                  ) : null}
-
                   <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
                     <div className="text-sm font-black text-slate-900">座標與定位</div>
                     <div className="mt-2 text-sm font-semibold text-slate-600">
@@ -4404,33 +4389,56 @@ export default function Home() {
                         {isSubmittingReport ? "提交中…" : "確認提交報料"}
                       </button>
                     ) : (
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                        <div>
+                          <div className="text-sm font-black text-slate-900">🔐 最後一步：登入會員並發佈</div>
+                          <div className="mt-0.5 text-xs font-semibold text-slate-500">
+                            登入後你可隨時更新尋寵狀態，或尋回毛孩後一鍵結案。
+                          </div>
+                        </div>
                         <button
                           type="button"
                           onClick={() => void persistPendingReportAndStartAuth("google")}
                           disabled={isSubmittingReport}
                           className={[
-                            "rounded-2xl bg-emerald-500 px-4 py-4 text-sm font-black text-white shadow-lg",
+                            "w-full rounded-2xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-md transition hover:bg-emerald-700",
                             isSubmittingReport ? "opacity-70" : "",
                           ].join(" ")}
                         >
                           🟢 使用 Google 一鍵登入並發佈
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void persistPendingReportAndStartAuth("magic")}
-                          disabled={isSubmittingReport}
-                          className={[
-                            "rounded-2xl bg-slate-900 px-4 py-4 text-sm font-black text-white shadow-lg",
-                            isSubmittingReport ? "opacity-70" : "",
-                          ].join(" ")}
-                        >
-                          ✉️ 傳送安全登入連結到電郵並發佈
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <div className="h-px flex-1 bg-slate-200" />
+                          <span className="text-[11px] font-bold text-slate-400">或使用電郵驗證登入</span>
+                          <div className="h-px flex-1 bg-slate-200" />
+                        </div>
+                        <div className="space-y-2.5">
+                          <input
+                            type="email"
+                            value={reportForm.email}
+                            onChange={(e) => updateReportForm("email", e.target.value)}
+                            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-slate-900"
+                            placeholder="輸入你的電郵地址（例如：name@gmail.com）"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void persistPendingReportAndStartAuth("magic")}
+                            disabled={isSubmittingReport}
+                            className={[
+                              "w-full rounded-2xl bg-slate-900 px-4 py-3.5 text-sm font-black text-white shadow-md transition hover:bg-slate-800",
+                              isSubmittingReport ? "opacity-70" : "",
+                            ].join(" ")}
+                          >
+                            ✉️ 傳送安全登入連結到電郵並發佈
+                          </button>
+                          <p className="text-[11px] leading-relaxed text-slate-500">
+                            * 系統會寄出一次性安全確認連結到你的收件箱，點擊後即自動登入並送出報料，保障帳號安全。
+                          </p>
+                        </div>
                       </div>
                     )}
                     <div className="mt-3 text-xs font-semibold leading-relaxed text-slate-500">
-                      所有市民報料都會先以 pending 進後台審批，核實後才會於 🚨 SOS尋寵地圖 公開上線。
+                      所有市民報料都會先交由管理員審核，核實後即會於 🚨 SOS尋寵地圖 公開顯示。
                     </div>
                   </div>
                 </div>
