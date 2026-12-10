@@ -6444,6 +6444,28 @@ export default function AdminDashboardPage() {
                               </button>
                             </>
                           ) : null}
+                          {(() => {
+                            const digits = String(p.phone || "").replace(/\D/g, "");
+                            if (digits.length < 8) return null;
+                            const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
+                            const origin = typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                            const caseUrl = `${origin}/sos/${p.id}`;
+                            const rawTpl = (systemSettings.template_citizen_approved || "").trim() || "【日日寵】感謝你的愛心報料！「${pet_name}」的尋寵案件已通過審核並上線地圖！你可隨時點擊此連結分享或追蹤進度：${case_url}";
+                            const msg = rawTpl
+                              .replaceAll("${pet_name}", p.pet_name || "毛孩")
+                              .replaceAll("${case_url}", caseUrl);
+                            const waHref = `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
+                            return (
+                              <a
+                                href={waHref}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="rounded-xl bg-[#25D366] px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-[#1fb858]"
+                              >
+                                💬 WhatsApp 通知報料人
+                              </a>
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => onDelete(p.id)}

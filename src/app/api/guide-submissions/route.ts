@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer } from "@/lib/auth/role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sendAdminWhatsAppAlert } from "@/lib/whatsapp/client";
 
 const ALLOWED_TYPES = new Set(["correction", "new_place", "merchant_new_place"]);
 const ALLOWED_ISSUES = new Set([
@@ -100,6 +101,20 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+
+  // Non-blocking CallMeBot WhatsApp alert to admin
+  const typeLabel =
+    submission_type === "correction"
+      ? "🛠️ 資料更正回報"
+      : submission_type === "merchant_new_place"
+        ? "🏪 商戶申請上架新店"
+        : "📍 會員推薦新地點";
+  const siteBase = String(
+    process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://traedaydaypet2026059um9.vercel.app",
+  ).replace(/\/+$/, "");
+  void sendAdminWhatsAppAlert(
+    `【日日寵新通知】${typeLabel}\n名稱：${place_name}\n內容：${details.slice(0, 80)}\n後台審批：${siteBase}/admin/dashboard`,
+  ).catch(() => {});
 
   return NextResponse.json({ ok: true, item: data });
 }

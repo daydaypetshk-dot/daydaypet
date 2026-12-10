@@ -91,7 +91,49 @@ async function getJson<T>(url: string, timeoutMs = 8_000): Promise<T> {
   );
 }
 
+function getCallMeBotConfig() {
+  const apiKey = String(process.env.CALLMEBOT_API_KEY || "").trim();
+  const phone = normalizeHongKongNumber(
+    String(process.env.CALLMEBOT_PHONE || process.env.ADMIN_WHATSAPP_NUMBER || "").trim(),
+  );
+  return { apiKey, phone };
+}
+
+async function sendViaCallMeBot(phone: string, text: string, apiKey: string): Promise<WhatsAppSendResult> {
+  const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(apiKey)}`;
+  try {
+    const res = await withTimeout(
+      fetch(url, { method: "GET", cache: "no-store" }),
+      15_000,
+      "[callmebot] request timeout",
+    );
+    const bodyText = await res.text().catch(() => "");
+    if (!res.ok) {
+      return { ok: false, reason: `CALLMEBOT_HTTP_${res.status}: ${bodyText.slice(0, 120)}` };
+    }
+    if (/invalid|error|not allowed|apikey/i.test(bodyText) && !/message queued/i.test(bodyText)) {
+      return { ok: false, reason: `CALLMEBOT_REJECTED: ${bodyText.slice(0, 120)}` };
+    }
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : String(error || "callmebot_failed"),
+    };
+  }
+}
+
 export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
+  const cmb = getCallMeBotConfig();
+  if (cmb.apiKey && cmb.phone) {
+    return createStatus({
+      enabled: true,
+      state: "ready",
+      accountLabel: `CallMeBot 雲端通知（+${cmb.phone}）`,
+      notice: "已啟用 CallMeBot 24 小時雲端 WhatsApp 通知（免開電腦，有新案件／報料即時通知管理員）。",
+      updatedAt: new Date().toISOString(),
+    });
+  }
   if (!enabled) return createStatus({ state: "disabled" });
   try {
     const remote = await getJson<Partial<WhatsAppStatus>>(`${SERVICE_URL}/api/status`);
@@ -107,7 +149,7 @@ export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
     const rawMessage = error instanceof Error ? error.message : String(error || "SERVICE_UNAVAILABLE");
     const connectionHint =
       rawMessage.includes("fetch failed") || rawMessage.includes("ECONNREFUSED") || rawMessage.includes("timeout")
-        ? `WhatsApp bridge 未啟動或無法連線（${SERVICE_URL}）。請另開終端機執行：npm run whatsapp`
+        ? `WhatsApp bridge 未啟動或無法連線（${SERVICE_URL}）。建議改用 CallMeBot 雲端通知（於 Vercel 設定 CALLMEBOT_API_KEY 與 ADMIN_WHATSAPP_NUMBER）。`
         : rawMessage;
     return createStatus({
       state: "error",
@@ -123,15 +165,40 @@ export async function resetWhatsAppSession(reason = "manual_reset") {
 }
 
 export async function sendWhatsAppText(phone: string, message: string): Promise<WhatsAppSendResult> {
-  if (!enabled) return { ok: false, reason: "disabled" };
   const number = normalizeHongKongNumber(phone);
   if (!number) return { ok: false, reason: "invalid_phone" };
   const text = String(message || "");
   if (!text.trim()) return { ok: false, reason: "empty_message" };
+
+  // Prefer CallMeBot cloud API for admin phone (works 24/7 on Vercel Serverless)
+  const cmb = getCallMeBotConfig();
+  if (cmb.apiKey && cmb.phone && number === cmb.phone) {
+    return sendViaCallMeBot(cmb.phone, text, cmb.apiKey);
+  }
+
+  if (!enabled) return { ok: false, reason: "disabled" };
   try {
     await postJson(`${SERVICE_URL}/api/send`, { number, message: text }, 20_000);
     return { ok: true };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error || "send_failed") };
   }
+}
+
+/**
+ * Sends a 24/7 cloud WhatsApp alert directly to the configured Admin phone via CallMeBot
+ * (falls back to local bridge if CallMeBot is not configured).
+ */
+export async function sendAdminWhatsAppAlert(message: string): Promise<WhatsAppSendResult> {
+  const text = String(message || "").trim();
+  if (!text) return { ok: false, reason: "empty_message" };
+  const cmb = getCallMeBotConfig();
+  if (cmb.apiKey && cmb.phone) {
+    return sendViaCallMeBot(cmb.phone, text, cmb.apiKey);
+  }
+  const fallbackPhone = normalizeHongKongNumber(String(process.env.ADMIN_WHATSAPP_NUMBER || "").trim());
+  if (fallbackPhone && enabled) {
+    return sendWhatsAppText(fallbackPhone, text);
+  }
+  return { ok: false, reason: "callmebot_not_configured" };
 }

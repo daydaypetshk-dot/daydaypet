@@ -11,7 +11,7 @@ import type { PetInsert } from "@/lib/pets/db";
 import { normalizeApifyPayload, selectBalancedWebhookBatch } from "@/lib/pets/normalize";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
-import { sendWhatsAppText } from "@/lib/whatsapp/client";
+import { sendAdminWhatsAppAlert, sendWhatsAppText } from "@/lib/whatsapp/client";
 
 const MAX_ITEMS_PER_WEBHOOK = 25;
 
@@ -229,7 +229,10 @@ export async function POST(req: Request) {
           admin_url: adminUrl,
         });
 
-        const whatsappResult = await sendWhatsAppText(adminWhatsappNumber, message);
+        const whatsappResult =
+          adminWhatsappNumber && /\d{8}/.test(adminWhatsappNumber)
+            ? await sendWhatsAppText(adminWhatsappNumber, message)
+            : await sendAdminWhatsAppAlert(message);
         if (whatsappResult.ok) adminWhatsappSent = 1;
 
         await createNotificationDispatchLog({
