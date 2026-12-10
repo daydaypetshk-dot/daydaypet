@@ -69,12 +69,9 @@ function resolveAdminDashboardUrl(req: Request): string {
 }
 
 export async function POST(req: Request) {
-  const allowedSecrets = [
-    process.env.APIFY_WEBHOOK_SECRET,
-    process.env.MUSE_WEBHOOK_SECRET,
-  ]
-    .map((s) => String(s || "").trim())
-    .filter(Boolean);
+  const apifySecret = String(process.env.APIFY_WEBHOOK_SECRET || "").trim();
+  const museSecret = String(process.env.MUSE_WEBHOOK_SECRET || "").trim();
+  const allowedSecrets = [apifySecret, museSecret].filter(Boolean);
 
   if (allowedSecrets.length === 0) {
     return Response.json({ error: "Missing webhook secret configuration" }, { status: 500 });
@@ -83,6 +80,8 @@ export async function POST(req: Request) {
   if (!got || !allowedSecrets.includes(got)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const ingestionSource: "muse_cc" | "apify" =
+    Boolean(museSecret) && got === museSecret ? "muse_cc" : "apify";
 
   let payload: unknown;
   try {
@@ -195,6 +194,15 @@ export async function POST(req: Request) {
       source_url: item.sourceUrl,
       source_type: webhookSourceType,
       source_link: item.sourceUrl || null,
+      timeline: [
+        {
+          time: new Date().toISOString(),
+          text:
+            ingestionSource === "muse_cc"
+              ? `🐱 來源：Muse CC 助理自動收料${item.sourceLabel ? `（${item.sourceLabel}）` : ""}`
+              : `🌐 來源：Apify 自動收料${item.sourceLabel ? `（${item.sourceLabel}）` : ""}`,
+        },
+      ],
       case_type: parsed.case_type,
       status: "pending",
       latitude: lat,

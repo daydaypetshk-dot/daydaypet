@@ -6387,7 +6387,7 @@ export default function AdminDashboardPage() {
                             <div className="mt-0.5 truncate text-xs font-semibold text-slate-600">
                               ⏰ {formatHongKongDateTime(p.lost_time)}
                             </div>
-                            <div className="mt-1">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <span
                                 className={[
                                   "inline-flex rounded-full px-2 py-1 text-[11px] font-black",
@@ -6399,11 +6399,36 @@ export default function AdminDashboardPage() {
                                 ].join(" ")}
                               >
                                 {p.status === "approved"
-                                  ? "approved"
+                                  ? "已發佈"
                                   : p.status === "resolved"
-                                    ? "resolved"
-                                    : "pending"}
+                                    ? "已尋回"
+                                    : "待審批"}
                               </span>
+                              {(() => {
+                                const firstLog = Array.isArray(p.timeline) ? String(p.timeline[0]?.text || "") : "";
+                                if (firstLog.includes("Muse CC")) {
+                                  return (
+                                    <span className="inline-flex rounded-full bg-purple-100 px-2 py-1 text-[11px] font-black text-purple-800">
+                                      🐱 Muse CC 收料
+                                    </span>
+                                  );
+                                }
+                                if (firstLog.includes("Apify") || (!p.user_id && p.source_url)) {
+                                  return (
+                                    <span className="inline-flex rounded-full bg-sky-100 px-2 py-1 text-[11px] font-black text-sky-800">
+                                      🌐 Apify 收料
+                                    </span>
+                                  );
+                                }
+                                if (p.user_id) {
+                                  return (
+                                    <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-[11px] font-black text-slate-700">
+                                      🙋 市民報料
+                                    </span>
+                                  );
+                                }
+                                return null;
+                              })()}
                             </div>
                             <div className="mt-1 line-clamp-2 text-xs font-medium text-slate-700">
                               ✨ {p.features}
