@@ -30,10 +30,12 @@ export async function GET() {
     ...item,
     image_url: toImageProxyUrl((item as { image_url?: string | null }).image_url),
     timeline: Array.isArray((item as { timeline?: unknown }).timeline)
-      ? (item as { timeline: Array<{ imageUrl?: string | null }> }).timeline.map((entry) => ({
-          ...entry,
-          imageUrl: toImageProxyUrl(entry.imageUrl),
-        }))
+      ? (item as { timeline: Array<{ text?: string; imageUrl?: string | null }> }).timeline
+          .filter((entry) => !/^(?:🐱|🌐)\s*來源：/.test(String(entry?.text || "").trim()))
+          .map((entry) => ({
+            ...entry,
+            imageUrl: toImageProxyUrl(entry.imageUrl),
+          }))
       : (item as { timeline?: unknown }).timeline ?? null,
   }));
   return Response.json({ items });

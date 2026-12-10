@@ -529,10 +529,14 @@ export default function SosCaseDetailModal({
                     ) : null}
 
                     <div className="mt-3 space-y-3">
-                      {pet.timeline.length === 0 ? (
-                        <div className="text-sm font-semibold text-slate-600">暫無目擊紀錄更新</div>
-                      ) : (
-                        pet.timeline.map((t, idx) => (
+                      {(() => {
+                        const publicTimeline = pet.timeline.filter(
+                          (entry) => !/^(?:🐱|🌐)\s*來源：/.test(String(entry?.text || "").trim()),
+                        );
+                        if (publicTimeline.length === 0) {
+                          return <div className="text-sm font-semibold text-slate-600">暫無目擊紀錄更新</div>;
+                        }
+                        return publicTimeline.map((t, idx) => (
                           <div key={`${t.time}-${idx}`} className="relative pl-6">
                             <div className="absolute left-2 top-0 h-full border-l-2 border-slate-200" />
                             <div className="absolute left-[7px] top-1 h-3 w-3 rounded-full bg-slate-900" />
@@ -557,8 +561,8 @@ export default function SosCaseDetailModal({
                               </button>
                             ) : null}
                           </div>
-                        ))
-                      )}
+                        ));
+                      })()}
                     </div>
                   </div>
                 </div>
