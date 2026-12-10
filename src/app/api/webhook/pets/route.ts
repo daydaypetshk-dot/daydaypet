@@ -69,12 +69,18 @@ function resolveAdminDashboardUrl(req: Request): string {
 }
 
 export async function POST(req: Request) {
-  const expected = process.env.APIFY_WEBHOOK_SECRET;
-  if (!expected) {
-    return Response.json({ error: "Missing APIFY_WEBHOOK_SECRET" }, { status: 500 });
+  const allowedSecrets = [
+    process.env.APIFY_WEBHOOK_SECRET,
+    process.env.MUSE_WEBHOOK_SECRET,
+  ]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+
+  if (allowedSecrets.length === 0) {
+    return Response.json({ error: "Missing webhook secret configuration" }, { status: 500 });
   }
   const got = getSecret(req);
-  if (!got || got !== expected) {
+  if (!got || !allowedSecrets.includes(got)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
