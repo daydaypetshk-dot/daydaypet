@@ -172,6 +172,13 @@ export async function POST(req: Request) {
 
     const storedImageUrl = await persistRemoteImageToSupabase(item.imageUrl, "fb-webhook");
 
+    const webhookSourceType =
+      parsed.case_type === "found_rescued"
+        ? "repost_rescued"
+        : parsed.case_type === "spotted_unrescued"
+          ? "repost_sighting"
+          : "repost_owner";
+
     rowsToInsert.push({
       user_id: null,
       pet_name: parsed.pet_name || item.petName || "（未命名）",
@@ -186,7 +193,7 @@ export async function POST(req: Request) {
       enable_privacy: true,
       image_url: storedImageUrl,
       source_url: item.sourceUrl,
-      source_type: parsed.source_type,
+      source_type: webhookSourceType,
       source_link: item.sourceUrl || null,
       case_type: parsed.case_type,
       status: "pending",
