@@ -161,8 +161,8 @@ const DEFAULT_MAP_LEGEND_FILTERS: MapLegendFilterState = {
 };
 
 const HK_MOBILE_FULL_BOUNDS: [[number, number], [number, number]] = [
-  [22.15, 113.84],
-  [22.54, 114.42],
+  [22.16, 113.80],
+  [22.54, 114.37],
 ];
 
 const HONG_KONG_DISTRICTS: Record<string, { center: [number, number]; zoom: number }> = {

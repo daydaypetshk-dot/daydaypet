@@ -25,8 +25,8 @@ export default function MapViewportController({
   useEffect(() => {
     if (!bounds) return;
     map.fitBounds(bounds, {
-      paddingTopLeft: boundsPaddingTopLeft ?? [10, 150],
-      paddingBottomRight: boundsPaddingBottomRight ?? [10, 165],
+      paddingTopLeft: boundsPaddingTopLeft ?? [16, 85],
+      paddingBottomRight: boundsPaddingBottomRight ?? [16, 250],
       animate: true,
       duration: 0.5,
     });
