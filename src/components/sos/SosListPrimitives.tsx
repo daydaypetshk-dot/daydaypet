@@ -257,7 +257,7 @@ export function SosPetListCard({
 
           <div className="mt-2 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
             <div className="truncate">⏰ {formatHongKongDateTime(c.lostTime)}</div>
-            <div className="shrink-0 text-slate-400">點擊定位 ➔</div>
+            <div className="shrink-0 text-slate-400">查看詳情 ➔</div>
           </div>
         </div>
       </div>

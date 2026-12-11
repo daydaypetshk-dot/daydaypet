@@ -101,8 +101,9 @@ export default function SosMapCanvas({
     <MapContainer
       center={[centerLat, centerLng]}
       zoom={safeZoom}
-      minZoom={11}
-      maxBounds={[[22.12, 113.8], [22.58, 114.48]]}
+      minZoom={10}
+      maxBounds={[[22.12, 113.78], [22.58, 114.48]]}
+      maxBoundsViscosity={0.85}
       zoomControl={false}
       attributionControl={false}
       className={className ?? "h-full w-full"}

@@ -161,7 +161,7 @@ const DEFAULT_MAP_LEGEND_FILTERS: MapLegendFilterState = {
 };
 
 const HONG_KONG_DISTRICTS: Record<string, { center: [number, number]; zoom: number }> = {
-  全部: { center: [22.3193, 114.1694], zoom: 12 },
+  全部: { center: [22.34, 114.07], zoom: 12 },
   中西區: { center: [22.2867, 114.1557], zoom: 14 },
   灣仔區: { center: [22.2797, 114.1717], zoom: 14 },
   東區: { center: [22.2841, 114.2241], zoom: 14 },
@@ -1157,13 +1157,17 @@ export default function Home() {
     const target = String(selectedDistrict || "").trim() || "全部";
     const found = HONG_KONG_DISTRICTS[target] ?? null;
     if (!found) return;
+    const fullHkCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.34, 114.13];
+    const fullHkZoom = isMdUp ? 12 : 10;
+    const nextCenter = target === "全部" ? fullHkCenter : found.center;
+    const nextZoom = target === "全部" ? fullHkZoom : found.zoom;
     setReportMapFocus(null);
     if (mode === "sos") {
-      setSosMapFocus({ center: found.center, zoom: found.zoom });
+      setSosMapFocus({ center: nextCenter, zoom: nextZoom });
       setFocusedPetId("");
       setSelectedPetId("");
     } else {
-      setGuideMapFocus({ center: found.center, zoom: found.zoom });
+      setGuideMapFocus({ center: nextCenter, zoom: nextZoom });
       setFocusedGuidePlaceId("");
     }
     if (!isMdUp) {
@@ -1824,17 +1828,23 @@ export default function Home() {
       selectedDistrict === "全部" &&
       (guideSearchQuery.trim().length > 0 || lifeGuideSubcategory !== "all")
     ) {
-      setGuideMapFocus({ center: HONG_KONG_DISTRICTS["全部"].center, zoom: HONG_KONG_DISTRICTS["全部"].zoom });
+      setGuideMapFocus({
+        center: isMdUp ? [22.34, 114.07] : [22.34, 114.13],
+        zoom: isMdUp ? 12 : 10,
+      });
     }
-  }, [mode, filteredGuideItems, guideSearchQuery, lifeGuideSubcategory, selectedDistrict]);
+  }, [isMdUp, mode, filteredGuideItems, guideSearchQuery, lifeGuideSubcategory, selectedDistrict]);
 
   useEffect(() => {
     if (mode !== "sos") return;
     if (!remoteCases || remoteCases.length === 0) return;
     if (didAutoFocusRemoteCasesRef.current) return;
     didAutoFocusRemoteCasesRef.current = true;
-    setSosMapFocus({ center: HONG_KONG_DISTRICTS["全部"].center, zoom: HONG_KONG_DISTRICTS["全部"].zoom });
-  }, [mode, remoteCases]);
+    setSosMapFocus({
+      center: isMdUp ? [22.34, 114.07] : [22.34, 114.13],
+      zoom: isMdUp ? 12 : 10,
+    });
+  }, [isMdUp, mode, remoteCases]);
 
   useEffect(() => {
     let active = true;
@@ -3576,8 +3586,8 @@ export default function Home() {
         {isMounted ? (
           <SosMapCanvas
             key={mode}
-            center={[22.3193, 114.1694]}
-            zoom={15}
+            center={isMdUp ? [22.34, 114.07] : [22.34, 114.13]}
+            zoom={isMdUp ? 12 : 10}
             className="h-full w-full"
             focusCenter={mainMapFocusCenter}
             focusZoom={mainMapFocusZoom}
@@ -3604,6 +3614,29 @@ export default function Home() {
           className="pointer-events-none absolute right-4 z-[975] flex flex-col items-end gap-2 md:right-6"
           style={{ bottom: myLocationFabBottom }}
         >
+          <button
+            type="button"
+            onClick={() => {
+              const fullCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.34, 114.13];
+              const fullZoom = isMdUp ? 12 : 10;
+              setSelectedDistrict("全部");
+              setReportMapFocus(null);
+              if (mode === "sos") {
+                setFocusedPetId("");
+                setSelectedPetId("");
+                setSosMapFocus({ center: fullCenter, zoom: fullZoom });
+              } else {
+                setFocusedGuidePlaceId("");
+                setGuideMapFocus({ center: fullCenter, zoom: fullZoom });
+              }
+            }}
+            aria-label="重置至全港總覽"
+            title="全港總覽"
+            className="pointer-events-auto inline-flex h-11 items-center gap-1 rounded-2xl bg-white/92 px-3 text-xs font-black text-slate-800 shadow-xl ring-1 ring-black/10 backdrop-blur-md transition hover:bg-white"
+          >
+            <span>🗺️</span>
+            <span>全港</span>
+          </button>
           <button
             type="button"
             onClick={handleLocateMyLocation}
@@ -3657,28 +3690,38 @@ export default function Home() {
           >
             <div className="flex gap-2 bg-transparent">
               <div className="flex-1 bg-transparent">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (mode !== "sos") {
-                      setMode("sos");
-                      setIsLegendExpanded(true);
-                      return;
-                    }
-                    setIsLegendExpanded((prev) => !prev);
-                  }}
-                  className="pointer-events-auto inline-flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl bg-white/80 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
-                >
-                  <span className="inline-flex items-center gap-2">
+                {mode === "sos" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsLegendExpanded((prev) => !prev);
+                    }}
+                    className="pointer-events-auto inline-flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl bg-white/80 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span>🗺️</span>
+                      <span>{isLegendExpanded ? "收合圖例" : "查看圖例"}</span>
+                    </span>
+                    {isLegendExpanded ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronUp className="h-4 w-4" />
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDistrict("全部");
+                      setFocusedGuidePlaceId("");
+                      setGuideMapFocus({ center: [22.34, 114.13], zoom: 10 });
+                    }}
+                    className="pointer-events-auto inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/90 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
+                  >
                     <span>🗺️</span>
-                    <span>{mode === "sos" && isLegendExpanded ? "收合圖例" : "查看圖例"}</span>
-                  </span>
-                  {mode === "sos" && isLegendExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronUp className="h-4 w-4" />
-                  )}
-                </button>
+                    <span>全港總覽</span>
+                  </button>
+                )}
               </div>
 
               {SOS_ENABLED ? (

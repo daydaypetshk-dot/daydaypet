@@ -275,7 +275,7 @@ export default function ServicesPageClient() {
                 {loading ? "—" : (categoryCounts.all ?? 0)}
               </span>
             </button>
-            {PET_SERVICE_CATEGORIES.filter((cat) => loading || (categoryCounts[cat.key] ?? 0) > 0 || selectedCategory === cat.key).map((cat) => {
+            {PET_SERVICE_CATEGORIES.filter((cat) => (loading && cat.key !== "other") || (categoryCounts[cat.key] ?? 0) > 0 || selectedCategory === cat.key).map((cat) => {
               const active = selectedCategory === cat.key;
               const count = categoryCounts[cat.key] ?? 0;
               return (
