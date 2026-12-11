@@ -183,6 +183,7 @@ export function normalizeApifyPayload(payload: unknown): ApifyNormalizedBatch {
         lat: lat ?? NaN,
         lng: lng ?? NaN,
         sourceLabel: sourceLabel || undefined,
+        district: pickString(r.district).trim() || undefined,
         kind,
       });
     } catch {

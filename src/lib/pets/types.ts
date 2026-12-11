@@ -11,6 +11,7 @@ export type PetCase = {
   lng: number;
   createdAt: string;
   sourceLabel?: string;
+  district?: string;
   kind?: "lost" | "sighting";
 };
 

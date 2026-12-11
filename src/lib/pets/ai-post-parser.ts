@@ -341,20 +341,131 @@ function isInsideHongKong(lat: number, lng: number): boolean {
   return Number.isFinite(lat) && Number.isFinite(lng) && lat >= 22.13 && lat <= 22.58 && lng >= 113.8 && lng <= 114.45;
 }
 
+const HK_AREA_FALLBACK_COORDS: Array<{ re: RegExp; lat: number; lng: number; label: string }> = [
+  // Specific HK sub-areas & landmarks first
+  { re: /流浮山/, lat: 22.4685, lng: 113.9845, label: "流浮山" },
+  { re: /天水圍/, lat: 22.4596, lng: 114.0022, label: "天水圍" },
+  { re: /錦田|錦上路|八鄉|石崗/, lat: 22.4352, lng: 114.0631, label: "錦田" },
+  { re: /洪水橋|屏山/, lat: 22.4355, lng: 113.9982, label: "洪水橋" },
+  { re: /新田|落馬洲|米埔/, lat: 22.4951, lng: 114.0725, label: "新田" },
+  { re: /汀九|深井/, lat: 22.3688, lng: 114.0755, label: "汀九／深井" },
+  { re: /青衣/, lat: 22.3526, lng: 114.1055, label: "青衣" },
+  { re: /葵芳|葵興|葵涌/, lat: 22.3602, lng: 114.1292, label: "葵涌" },
+  { re: /馬鞍山|烏溪沙/, lat: 22.4244, lng: 114.2314, label: "馬鞍山" },
+  { re: /大圍/, lat: 22.3731, lng: 114.1784, label: "大圍" },
+  { re: /火炭|駿洋/, lat: 22.3955, lng: 114.1981, label: "火炭" },
+  { re: /白石角|科學園/, lat: 22.4272, lng: 114.2116, label: "白石角" },
+  { re: /將軍澳|坑口|寶琳|調景嶺|康城|日出康城/, lat: 22.3133, lng: 114.2636, label: "將軍澳" },
+  { re: /西貢|清水灣|白沙灣/, lat: 22.3814, lng: 114.2705, label: "西貢" },
+  { re: /上水|古洞/, lat: 22.5011, lng: 114.1277, label: "上水" },
+  { re: /粉嶺|聯和墟/, lat: 22.4922, lng: 114.1422, label: "粉嶺" },
+  { re: /藍地|掃管笏|黃金海岸|三聖/, lat: 22.3832, lng: 113.9882, label: "屯門" },
+  { re: /尖沙咀|佐敦|天文臺道|柯士甸|西九/, lat: 22.3019, lng: 114.1722, label: "尖沙咀／佐敦" },
+  { re: /旺角|太子|大角咀|油麻地/, lat: 22.3193, lng: 114.1694, label: "旺角／油麻地" },
+  { re: /深水埗|長沙灣|荔枝角|石硤尾|美孚|南昌/, lat: 22.3324, lng: 114.1566, label: "深水埗／長沙灣" },
+  { re: /何文田|紅磡|土瓜灣|九龍城|九龍塘|啟德|黃埔/, lat: 22.3215, lng: 114.1885, label: "九龍城／何文田" },
+  { re: /新蒲崗|鑽石山|慈雲山|樂富|牛池灣|彩虹|黃大仙/, lat: 22.3419, lng: 114.1938, label: "黃大仙" },
+  { re: /觀塘|牛頭角|九龍灣|藍田|油塘|鯉魚門|秀茂坪/, lat: 22.3133, lng: 114.2258, label: "觀塘" },
+  { re: /堅尼地城|西營盤|西環|上環|中環|金鐘|半山|山頂/, lat: 22.2835, lng: 114.1465, label: "中西區" },
+  { re: /灣仔|銅鑼灣|跑馬地|大坑|天后/, lat: 22.2775, lng: 114.1782, label: "灣仔／銅鑼灣" },
+  { re: /北角|炮台山|鰂魚涌|太古|西灣河|筲箕灣|柴灣|小西灣/, lat: 22.2841, lng: 114.2241, label: "東區" },
+  { re: /香港仔|鴨脷洲|黃竹坑|薄扶林|數碼港|赤柱|淺水灣|石澳/, lat: 22.2473, lng: 114.1588, label: "南區" },
+  { re: /東涌|大嶼山|愉景灣|梅窩|長洲|南丫島|坪洲/, lat: 22.2892, lng: 113.9412, label: "離島區" },
+  // 18 official district names
+  { re: /中西區/, lat: 22.2819, lng: 114.158, label: "中西區" },
+  { re: /灣仔區/, lat: 22.277, lng: 114.172, label: "灣仔區" },
+  { re: /東區/, lat: 22.2841, lng: 114.2241, label: "東區" },
+  { re: /南區/, lat: 22.2473, lng: 114.1588, label: "南區" },
+  { re: /油尖旺區/, lat: 22.3117, lng: 114.1711, label: "油尖旺區" },
+  { re: /深水埗區/, lat: 22.3302, lng: 114.1595, label: "深水埗區" },
+  { re: /九龍城區/, lat: 22.3282, lng: 114.1915, label: "九龍城區" },
+  { re: /黃大仙區/, lat: 22.3419, lng: 114.1938, label: "黃大仙區" },
+  { re: /觀塘區/, lat: 22.3133, lng: 114.2258, label: "觀塘區" },
+  { re: /葵青區/, lat: 22.3549, lng: 114.1261, label: "葵青區" },
+  { re: /荃灣區|荃灣/, lat: 22.3713, lng: 114.1141, label: "荃灣區" },
+  { re: /屯門區|屯門/, lat: 22.3908, lng: 113.9725, label: "屯門區" },
+  { re: /元朗區|元朗/, lat: 22.4445, lng: 114.0222, label: "元朗區" },
+  { re: /北區/, lat: 22.4947, lng: 114.1381, label: "北區" },
+  { re: /大埔區|大埔/, lat: 22.4508, lng: 114.1642, label: "大埔區" },
+  { re: /沙田區|沙田/, lat: 22.3871, lng: 114.1953, label: "沙田區" },
+  { re: /西貢區/, lat: 22.3814, lng: 114.2705, label: "西貢區" },
+  { re: /離島區/, lat: 22.2628, lng: 113.9461, label: "離島區" },
+];
+
+function stripVagueLocationWords(raw: string): string {
+  return raw
+    .replace(/[（(][^）)]*[）)]/g, " ")
+    .replace(/(一帶附近|附近一帶|一帶|附近|周邊|周圍|對開|對面|外圍|頭段|尾段|交界處?)/g, " ")
+    .replace(/[與及和、/／]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function tryHkGovAlsGeocode(query: string): Promise<{ lat: number; lng: number; label: string } | null> {
+  const q = query.trim();
+  if (!q) return null;
+  try {
+    const res = await fetch(`https://www.als.gov.hk/lookup?q=${encodeURIComponent(q)}&n=1`, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      SuggestedAddress?: Array<{
+        Address?: {
+          PremisesAddress?: {
+            GeospatialInformation?:
+              | { Latitude?: string | number; Longitude?: string | number }
+              | Array<{ Latitude?: string | number; Longitude?: string | number }>;
+          };
+        };
+      }>;
+    };
+    const geoRaw = data?.SuggestedAddress?.[0]?.Address?.PremisesAddress?.GeospatialInformation;
+    const geo = Array.isArray(geoRaw) ? geoRaw[0] : geoRaw;
+    const lat = Number(geo?.Latitude);
+    const lng = Number(geo?.Longitude);
+    if (isInsideHongKong(lat, lng)) {
+      return { lat, lng, label: q };
+    }
+  } catch {}
+  return null;
+}
+
 /**
- * Server-side Hong Kong geocoder: uses Google Maps Geocoding if key is configured, else OpenStreetMap Nominatim.
+ * Server-side Hong Kong geocoder:
+ * 1) HK Gov official ALS (exact + cleaned vague suffixes)
+ * 2) Google Maps Geocoding (if configured)
+ * 3) OpenStreetMap Nominatim
+ * 4) HK 18-district & sub-area approximate fallback so SOS cases reliably appear on map
  */
 export async function geocodeHongKongServer(
   location: string,
   district?: string | null,
-): Promise<{ lat: number; lng: number; label: string } | null> {
+): Promise<{ lat: number; lng: number; label: string; approximate?: boolean } | null> {
   const cleanLocation = location.trim();
   const cleanDistrict = String(district ?? "").trim();
-  const query = [cleanLocation, cleanDistrict && !cleanLocation.includes(cleanDistrict) ? cleanDistrict : "", "Hong Kong"]
-    .filter(Boolean)
-    .join(", ");
+  const simplifiedLocation = stripVagueLocationWords(cleanLocation);
 
   if (!cleanLocation && !cleanDistrict) return null;
+
+  // 1) Try HK Gov ALS (fast, free, official HK address database)
+  const alsCandidates = Array.from(
+    new Set([cleanLocation, simplifiedLocation, simplifiedLocation.split(" ")[0]].filter((s) => s && s.length >= 2)),
+  );
+  for (const candidate of alsCandidates) {
+    const als = await tryHkGovAlsGeocode(candidate);
+    if (als) return als;
+  }
+
+  // 2) Try Google Maps Geocoding if key is configured
+  const query = [
+    simplifiedLocation || cleanLocation,
+    cleanDistrict && !(simplifiedLocation || cleanLocation).includes(cleanDistrict) ? cleanDistrict : "",
+    "Hong Kong",
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const googleKey = String(process.env.GOOGLE_MAPS_API_KEY || "").trim();
   if (googleKey) {
@@ -382,9 +493,11 @@ export async function geocodeHongKongServer(
     } catch {}
   }
 
+  // 3) Try OpenStreetMap Nominatim
   try {
+    const nomQuery = simplifiedLocation || cleanLocation || cleanDistrict;
     const params = new URLSearchParams({
-      q: cleanLocation ? `${cleanLocation} 香港` : `${cleanDistrict} 香港`,
+      q: `${nomQuery} 香港`,
       format: "json",
       countrycodes: "hk",
       limit: "1",
@@ -397,15 +510,31 @@ export async function geocodeHongKongServer(
         "User-Agent": "DayDayPetHK/1.0 (https://daydaypet.hk)",
       },
     });
-    if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{ lat?: string; lon?: string; display_name?: string }>;
-    const first = Array.isArray(rows) ? rows[0] : null;
-    const lat = Number(first?.lat);
-    const lng = Number(first?.lon);
-    if (isInsideHongKong(lat, lng)) {
-      return { lat, lng, label: first?.display_name || cleanLocation || cleanDistrict };
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{ lat?: string; lon?: string; display_name?: string }>;
+      const first = Array.isArray(rows) ? rows[0] : null;
+      const lat = Number(first?.lat);
+      const lng = Number(first?.lon);
+      if (isInsideHongKong(lat, lng)) {
+        return { lat, lng, label: first?.display_name || cleanLocation || cleanDistrict };
+      }
     }
   } catch {}
+
+  // 4) Area / 18-district approximate fallback so vague HK locations still plot on the map
+  const combined = `${cleanLocation} ${cleanDistrict}`;
+  for (const area of HK_AREA_FALLBACK_COORDS) {
+    if (area.re.test(combined)) {
+      const jitterLat = (Math.random() - 0.5) * 0.0022;
+      const jitterLng = (Math.random() - 0.5) * 0.0022;
+      return {
+        lat: Number((area.lat + jitterLat).toFixed(6)),
+        lng: Number((area.lng + jitterLng).toFixed(6)),
+        label: area.label,
+        approximate: true,
+      };
+    }
+  }
 
   return null;
 }

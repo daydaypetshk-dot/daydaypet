@@ -2619,6 +2619,22 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const onConfirmReunited = async (pet: PetRow) => {
+    try {
+      const res = await fetch("/api/admin/approve-pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: pet.id, status: "resolved" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || `結案失敗 (${res.status})`);
+      await refreshAllBoards("resolved");
+      showToast(`🎉 已確認「${pet.pet_name}」平安尋回並結案下架！`, "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "結案失敗", "error");
+    }
+  };
+
   const onApprove = async (pet: PetRow) => {
     if (!Number.isFinite(pet.latitude) || !Number.isFinite(pet.longitude)) {
       showToast("此案件仍未補全座標，請先按「編輯/補全座標」。");
@@ -6518,6 +6534,13 @@ export default function AdminDashboardPage() {
                                 }
                                 return null;
                               })()}
+                              {Array.isArray(p.timeline) &&
+                              p.status !== "resolved" &&
+                              p.timeline.some((e) => String(e?.text || "").includes("回報疑似已尋回")) ? (
+                                <span className="inline-flex rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-black text-emerald-800 ring-1 ring-emerald-300">
+                                  🎉 CC 回報疑似已尋回
+                                </span>
+                              ) : null}
                             </div>
                             <div className="mt-1 line-clamp-2 text-xs font-medium text-slate-700">
                               ✨ {p.features}
@@ -6557,6 +6580,17 @@ export default function AdminDashboardPage() {
                                 ✅ 批准上線
                               </button>
                             </>
+                          ) : null}
+                          {Array.isArray(p.timeline) &&
+                          p.status !== "resolved" &&
+                          p.timeline.some((e) => String(e?.text || "").includes("回報疑似已尋回")) ? (
+                            <button
+                              type="button"
+                              onClick={() => void onConfirmReunited(p)}
+                              className="rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
+                            >
+                              🎉 確認已尋回結案
+                            </button>
                           ) : null}
                           {(() => {
                             const digits = String(p.phone || "").replace(/\D/g, "");

@@ -68,6 +68,63 @@ function resolveAdminDashboardUrl(req: Request): string {
   return `${base.replace(/\/+$/, "")}/admin/dashboard`;
 }
 
+function normalizeHkPhone8(raw: unknown): string {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  if (digits.length === 8) return digits;
+  if (digits.length === 11 && digits.startsWith("852")) return digits.slice(3);
+  return digits.length >= 8 ? digits.slice(-8) : "";
+}
+
+async function findExistingPetForAction(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  body: Record<string, unknown>,
+) {
+  const id = typeof body.id === "string" ? body.id.trim() : "";
+  const sourceUrl = typeof body.sourceUrl === "string" ? body.sourceUrl.trim() : "";
+  const phone8 = normalizeHkPhone8(body.phone);
+  const petName = typeof body.petName === "string" ? body.petName.trim() : "";
+
+  if (id) {
+    const { data } = await supabase
+      .from("pets")
+      .select("id,pet_name,status,timeline,location,district,latitude,longitude,image_url,phone,source_url")
+      .eq("id", id)
+      .maybeSingle();
+    if (data) return data;
+  }
+
+  if (sourceUrl) {
+    const { data } = await supabase
+      .from("pets")
+      .select("id,pet_name,status,timeline,location,district,latitude,longitude,image_url,phone,source_url")
+      .or(`source_url.eq.${sourceUrl},source_link.eq.${sourceUrl}`)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (data?.[0]) return data[0];
+  }
+
+  if (phone8 || petName) {
+    const { data } = await supabase
+      .from("pets")
+      .select("id,pet_name,status,timeline,location,district,latitude,longitude,image_url,phone,source_url")
+      .neq("status", "resolved")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    const rows = data ?? [];
+    if (phone8) {
+      const byPhone = rows.find((r) => normalizeHkPhone8(r.phone) === phone8);
+      if (byPhone) return byPhone;
+    }
+    if (petName) {
+      const needle = petName.toLowerCase();
+      const byName = rows.find((r) => String(r.pet_name || "").toLowerCase().includes(needle));
+      if (byName) return byName;
+    }
+  }
+
+  return null;
+}
+
 export async function POST(req: Request) {
   const apifySecret = String(process.env.APIFY_WEBHOOK_SECRET || "").trim();
   const museSecret = String(process.env.MUSE_WEBHOOK_SECRET || "").trim();
@@ -88,6 +145,121 @@ export async function POST(req: Request) {
     payload = await req.json();
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  // Handle single-object command actions: "update" or "mark_reunited"
+  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+    const body = payload as Record<string, unknown>;
+    const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+
+    if (action === "update" || action === "mark_reunited") {
+      const supabase = supabaseAdmin();
+      const target = await findExistingPetForAction(supabase, body);
+      if (!target) {
+        return Response.json(
+          { ok: false, action, error: "找不到對應的案件（請提供有效的 sourceUrl、id 或聯絡電話）" },
+          { status: 404 },
+        );
+      }
+
+      if (action === "mark_reunited") {
+        const note = typeof body.note === "string" ? body.note.trim() : typeof body.reason === "string" ? body.reason.trim() : "";
+        const curTimeline = Array.isArray(target.timeline) ? [...target.timeline] : [];
+        const alreadyFlagged = curTimeline.some((e: { text?: string }) =>
+          String(e?.text || "").includes("回報疑似已尋回"),
+        );
+        if (!alreadyFlagged) {
+          curTimeline.push({
+            time: new Date().toISOString(),
+            text: `🐱 來源：Muse CC 回報疑似已尋回${note ? `（${note}）` : ""} — 請管理員確認並一鍵結案`,
+          });
+          const { error: flagErr } = await supabase
+            .from("pets")
+            .update({ timeline: curTimeline })
+            .eq("id", target.id);
+          if (flagErr) {
+            return Response.json({ ok: false, action, error: flagErr.message }, { status: 500 });
+          }
+        }
+        return Response.json({
+          ok: true,
+          action: "mark_reunited",
+          id: target.id,
+          petName: target.pet_name,
+          status: target.status,
+          flaggedForAdminConfirm: true,
+          alreadyFlagged,
+        });
+      }
+
+      // action === "update": enrich image, location/coords, district, features, phone, petName
+      const patch: Record<string, unknown> = {};
+      const updatedFields: string[] = [];
+
+      if (typeof body.imageUrl === "string" && body.imageUrl.trim()) {
+        const stored = await persistRemoteImageToSupabase(body.imageUrl.trim(), "fb-webhook");
+        if (stored) {
+          patch.image_url = stored;
+          updatedFields.push("image_url");
+        }
+      }
+      const nextLocation = typeof body.location === "string" ? body.location.trim() : "";
+      const nextDistrict = typeof body.district === "string" ? body.district.trim() : "";
+      if (nextLocation) {
+        patch.location = nextLocation;
+        updatedFields.push("location");
+      }
+      if (nextDistrict) {
+        patch.district = nextDistrict;
+        updatedFields.push("district");
+      }
+      if (nextLocation || nextDistrict) {
+        const geo = await geocodeHongKongServer(
+          nextLocation || String(target.location || ""),
+          nextDistrict || (target.district ? String(target.district) : null),
+        );
+        if (geo) {
+          patch.latitude = geo.lat;
+          patch.longitude = geo.lng;
+          patch.manual_address = null;
+          updatedFields.push("latitude", "longitude");
+        }
+      }
+      if (typeof body.features === "string" && body.features.trim()) {
+        patch.features = body.features.trim();
+        updatedFields.push("features");
+      }
+      if (typeof body.phone === "string" && body.phone.trim()) {
+        patch.phone = body.phone.trim();
+        updatedFields.push("phone");
+      }
+      if (typeof body.petName === "string" && body.petName.trim()) {
+        patch.pet_name = body.petName.trim();
+        updatedFields.push("pet_name");
+      }
+
+      if (updatedFields.length === 0) {
+        return Response.json({
+          ok: true,
+          action: "update",
+          id: target.id,
+          updatedFields: [],
+          message: "沒有可更新的欄位（若傳入 imageUrl 請確認是直接圖片連結）",
+        });
+      }
+
+      const { error: updErr } = await supabase.from("pets").update(patch).eq("id", target.id);
+      if (updErr) {
+        return Response.json({ ok: false, action, error: updErr.message }, { status: 500 });
+      }
+      return Response.json({
+        ok: true,
+        action: "update",
+        id: target.id,
+        petName: (patch.pet_name as string) || target.pet_name,
+        updatedFields,
+      });
+    }
   }
 
   const firstPass = normalizeApifyPayload(payload);
@@ -128,15 +300,34 @@ export async function POST(req: Request) {
     }
   }
 
+  // Load recent 7 days cases for cross-group deduplication (same 8-digit HK phone + same pet_type)
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: recentRows } = await supabase
+    .from("pets")
+    .select("phone,pet_type")
+    .gte("created_at", sevenDaysAgo)
+    .limit(500);
+  const recentPhoneTypeSet = new Set<string>();
+  for (const r of recentRows ?? []) {
+    const p8 = normalizeHkPhone8(r.phone);
+    const pt = String(r.pet_type || "").trim().toLowerCase();
+    if (p8 && pt) recentPhoneTypeSet.add(`${p8}:${pt}`);
+  }
+
   const freshItems = batch.filter((i) => !existingSet.has(i.sourceUrl));
-  const duplicatesSkipped = batch.length - freshItems.length;
+  let duplicatesSkipped = batch.length - freshItems.length;
 
   const rowsToInsert: PetInsert[] = [];
   const filteredOutReasons: Array<{ sourceUrl: string; reason: string }> = [];
   let missingCoords = 0;
 
   for (const item of freshItems) {
-    const rawText = [item.petName !== "（未命名）" ? item.petName : "", item.features, item.location]
+    const rawText = [
+      item.petName !== "（未命名）" ? item.petName : "",
+      item.features,
+      item.location,
+      item.district || "",
+    ]
       .filter(Boolean)
       .join("\n");
 
@@ -156,11 +347,21 @@ export async function POST(req: Request) {
       continue;
     }
 
+    const finalPhone = parsed.phone || item.phone || "";
+    const phone8 = normalizeHkPhone8(finalPhone);
+    const dedupPhoneKey = phone8 && parsed.pet_type ? `${phone8}:${parsed.pet_type.toLowerCase()}` : "";
+    if (dedupPhoneKey && recentPhoneTypeSet.has(dedupPhoneKey)) {
+      duplicatesSkipped += 1;
+      continue;
+    }
+    if (dedupPhoneKey) recentPhoneTypeSet.add(dedupPhoneKey);
+
+    const effectiveDistrict = item.district || parsed.district || null;
     let lat: number | null = Number.isFinite(item.lat) ? item.lat : null;
     let lng: number | null = Number.isFinite(item.lng) ? item.lng : null;
 
     if (lat == null || lng == null) {
-      const geo = await geocodeHongKongServer(parsed.location || item.location || "", parsed.district);
+      const geo = await geocodeHongKongServer(parsed.location || item.location || "", effectiveDistrict);
       if (geo) {
         lat = geo.lat;
         lng = geo.lng;
@@ -183,12 +384,12 @@ export async function POST(req: Request) {
       pet_name: parsed.pet_name || item.petName || "（未命名）",
       pet_type: parsed.pet_type,
       breed: parsed.breed,
-      location: parsed.location || item.location || parsed.district || "",
+      location: parsed.location || item.location || effectiveDistrict || "",
       manual_address: lat == null || lng == null ? parsed.location || item.location || null : null,
-      district: parsed.district,
+      district: effectiveDistrict,
       lost_time: parsed.lost_time || item.lostTime || new Date().toISOString(),
       features: parsed.features || item.features || "",
-      phone: parsed.phone || item.phone || "",
+      phone: finalPhone,
       enable_privacy: true,
       image_url: storedImageUrl,
       source_url: item.sourceUrl,
