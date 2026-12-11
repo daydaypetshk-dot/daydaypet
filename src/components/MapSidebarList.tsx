@@ -43,7 +43,7 @@ export function SidebarFilterControls({
         <div className="text-[11px] font-black tracking-wide text-slate-500">關鍵字搜尋</div>
         <div className="relative mt-1.5">
           <input
-            type="search"
+            type="text"
             value={searchValue}
             onChange={(e) => setSearchValue(e.target.value)}
             placeholder={searchPlaceholder}

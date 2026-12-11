@@ -237,7 +237,23 @@ export default function GuidePlaceDetailModal({
                     </div>
                     <div className="text-base font-medium text-slate-800">
                       <span className="font-black">⏰ 開放時間：</span>
-                      {place.opening_hours?.trim() ? place.opening_hours : "營業時間待補"}
+                      {place.opening_hours?.trim() ? (
+                        place.opening_hours.includes("|") ? (
+                          <div className="mt-1.5 space-y-1 rounded-xl bg-white/80 p-2.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200/70">
+                            {place.opening_hours
+                              .split("|")
+                              .map((seg) => seg.trim())
+                              .filter(Boolean)
+                              .map((seg, i) => (
+                                <div key={`${place.id}-hr-${i}`}>{seg}</div>
+                              ))}
+                          </div>
+                        ) : (
+                          place.opening_hours
+                        )
+                      ) : (
+                        "營業時間待補"
+                      )}
                     </div>
                     {meta.phone ? (
                       <div className="text-base font-medium text-slate-800">

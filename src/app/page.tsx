@@ -2957,7 +2957,7 @@ export default function Home() {
                         setFacilityTagsExpanded(false);
                     }}
                     className={[
-                      "rounded-full px-3.5 py-2 text-sm font-black shadow-md transition",
+                      "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-black shadow-md transition",
                       lifeGuideCategory === category.name
                         ? "bg-orange-600 text-white ring-2 ring-white shadow-lg"
                         : "bg-white/95 text-slate-900 ring-1 ring-black/10 hover:bg-orange-50 hover:text-orange-700",
@@ -4000,7 +4000,7 @@ export default function Home() {
                   <div>
                     <h3 className="text-lg sm:text-xl font-bold text-gray-900">🚨 市民報料尋寵</h3>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      免登入可先填表，表單末尾一鍵綁定會員並送審
+                      先填毛孩資料，最後一步登入免費會員即可發佈（保障私隱防騙）
                     </p>
                   </div>
                   <button

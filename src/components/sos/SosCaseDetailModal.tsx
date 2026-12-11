@@ -214,14 +214,16 @@ export default function SosCaseDetailModal({
                         target={whatsappHref ? "_blank" : undefined}
                         rel={whatsappHref ? "noopener noreferrer" : undefined}
                         className={[
-                          "flex items-center justify-center gap-1.5 rounded-2xl px-3 py-3.5 text-center text-sm font-black text-white shadow-sm",
-                          whatsappHref ? "bg-[#25D366] hover:bg-[#20ba5a]" : "bg-slate-300",
+                          "flex items-center justify-center gap-1.5 rounded-2xl px-3 py-3.5 text-center text-sm font-black shadow-sm",
+                          whatsappHref
+                            ? "bg-[#25D366] text-white hover:bg-[#20ba5a]"
+                            : "cursor-not-allowed border border-slate-300 bg-slate-100 text-slate-600",
                         ].join(" ")}
                         aria-disabled={!whatsappHref}
                         onClick={(e) => {
                           e.preventDefault();
                           if (!whatsappHref) {
-                            showToast("此案件貼主未提供 WhatsApp 聯絡電話，請使用其他方式聯絡。", "error");
+                            showToast("此案件刊登者未提供聯絡電話，請留意原帖或使用目擊回報。", "error");
                             return;
                           }
                           if (isPrivacyProtectionEnabled) {
@@ -231,10 +233,16 @@ export default function SosCaseDetailModal({
                           window.open(whatsappHref, "_blank");
                         }}
                       >
-                        <svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor" aria-hidden="true">
-                          <path d="M16 3C9.383 3 4 8.383 4 15c0 2.27.634 4.468 1.84 6.385L4.5 29l7.805-1.297A11.93 11.93 0 0 0 16 27c6.617 0 12-5.383 12-12S22.617 3 16 3zm0 21.6c-1.97 0-3.9-.527-5.58-1.523l-.4-.236-4.63.77.78-4.515-.257-.416A9.552 9.552 0 0 1 6.4 15C6.4 9.706 10.706 5.4 16 5.4S25.6 9.706 25.6 15 21.294 24.6 16 24.6zm5.513-7.208c-.302-.152-1.785-.88-2.062-.98-.277-.1-.479-.152-.68.152-.202.303-.781.98-.959 1.183-.176.202-.353.227-.655.076-.302-.152-1.274-.469-2.426-1.495-.896-.798-1.5-1.784-1.676-2.087-.176-.303-.019-.466.133-.618.136-.135.303-.353.454-.53.152-.176.202-.303.303-.505.101-.202.05-.379-.025-.53-.076-.152-.68-1.637-.932-2.24-.245-.589-.494-.509-.68-.519l-.58-.01c-.202 0-.53.076-.807.379-.277.303-1.06 1.036-1.06 2.526 0 1.49 1.086 2.93 1.237 3.132.152.202 2.14 3.269 5.183 4.585.724.312 1.288.499 1.728.639.726.231 1.386.198 1.907.12.582-.087 1.785-.73 2.037-1.434.252-.705.252-1.309.176-1.434-.075-.126-.277-.202-.579-.354z" />
-                        </svg>
-                        {`WhatsApp ${contactTarget}`}
+                        {whatsappHref ? (
+                          <>
+                            <svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor" aria-hidden="true">
+                              <path d="M16 3C9.383 3 4 8.383 4 15c0 2.27.634 4.468 1.84 6.385L4.5 29l7.805-1.297A11.93 11.93 0 0 0 16 27c6.617 0 12-5.383 12-12S22.617 3 16 3zm0 21.6c-1.97 0-3.9-.527-5.58-1.523l-.4-.236-4.63.77.78-4.515-.257-.416A9.552 9.552 0 0 1 6.4 15C6.4 9.706 10.706 5.4 16 5.4S25.6 9.706 25.6 15 21.294 24.6 16 24.6zm5.513-7.208c-.302-.152-1.785-.88-2.062-.98-.277-.1-.479-.152-.68.152-.202.303-.781.98-.959 1.183-.176.202-.353.227-.655.076-.302-.152-1.274-.469-2.426-1.495-.896-.798-1.5-1.784-1.676-2.087-.176-.303-.019-.466.133-.618.136-.135.303-.353.454-.53.152-.176.202-.303.303-.505.101-.202.05-.379-.025-.53-.076-.152-.68-1.637-.932-2.24-.245-.589-.494-.509-.68-.519l-.58-.01c-.202 0-.53.076-.807.379-.277.303-1.06 1.036-1.06 2.526 0 1.49 1.086 2.93 1.237 3.132.152.202 2.14 3.269 5.183 4.585.724.312 1.288.499 1.728.639.726.231 1.386.198 1.907.12.582-.087 1.785-.73 2.037-1.434.252-.705.252-1.309.176-1.434-.075-.126-.277-.202-.579-.354z" />
+                            </svg>
+                            {`WhatsApp ${contactTarget}`}
+                          </>
+                        ) : (
+                          "WhatsApp（未提供電話）"
+                        )}
                       </a>
                       <a
                         href={telHref || "#"}
@@ -242,12 +250,15 @@ export default function SosCaseDetailModal({
                           "flex items-center justify-center rounded-2xl border px-3 py-3.5 text-center text-sm font-black shadow-sm",
                           telHref
                             ? "border-red-200 bg-white text-red-700 hover:bg-red-50"
-                            : "border-slate-200 bg-slate-50 text-slate-400",
+                            : "cursor-not-allowed border-slate-300 bg-slate-100 text-slate-600",
                         ].join(" ")}
                         aria-disabled={!telHref}
                         onClick={(e) => {
                           e.preventDefault();
-                          if (!telHref) return;
+                          if (!telHref) {
+                            showToast("此案件刊登者未提供聯絡電話。", "error");
+                            return;
+                          }
                           if (isPrivacyProtectionEnabled) {
                             onOpenScamWarning(telHref, "tel");
                             return;
@@ -255,7 +266,7 @@ export default function SosCaseDetailModal({
                           window.location.href = telHref;
                         }}
                       >
-                        {`📞 致電${contactTarget}`}
+                        {telHref ? `📞 致電${contactTarget}` : "📞 刊登者未提供電話"}
                       </a>
                     </div>
                   </div>
