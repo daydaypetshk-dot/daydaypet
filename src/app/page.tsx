@@ -160,6 +160,11 @@ const DEFAULT_MAP_LEGEND_FILTERS: MapLegendFilterState = {
   rescued: true,
 };
 
+const HK_MOBILE_FULL_BOUNDS: [[number, number], [number, number]] = [
+  [22.15, 113.84],
+  [22.54, 114.42],
+];
+
 const HONG_KONG_DISTRICTS: Record<string, { center: [number, number]; zoom: number }> = {
   全部: { center: [22.34, 114.07], zoom: 12 },
   中西區: { center: [22.2867, 114.1557], zoom: 14 },
@@ -406,6 +411,7 @@ export default function Home() {
   const [reportMapFocus, setReportMapFocus] = useState<MapFocusPoint | null>(null);
   const [sosMapFocus, setSosMapFocus] = useState<MapFocusPoint | null>(null);
   const [guideMapFocus, setGuideMapFocus] = useState<MapFocusPoint | null>(null);
+  const [mobileFullBoundsNonce, setMobileFullBoundsNonce] = useState<number>(1);
   const [isSearchingManualAddress, setIsSearchingManualAddress] = useState(false);
   const [manualAddressSuggestions, setManualAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [manualAddressDropdownOpen, setManualAddressDropdownOpen] = useState(false);
@@ -1157,8 +1163,11 @@ export default function Home() {
     const target = String(selectedDistrict || "").trim() || "全部";
     const found = HONG_KONG_DISTRICTS[target] ?? null;
     if (!found) return;
-    const fullHkCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.29, 114.09];
+    const fullHkCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.34, 114.13];
     const fullHkZoom = isMdUp ? 12 : 10;
+    if (!isMdUp && target === "全部") {
+      setMobileFullBoundsNonce((n) => n + 1);
+    }
     const nextCenter = target === "全部" ? fullHkCenter : found.center;
     const nextZoom = target === "全部" ? fullHkZoom : found.zoom;
     setReportMapFocus(null);
@@ -3591,6 +3600,16 @@ export default function Home() {
             className="h-full w-full"
             focusCenter={mainMapFocusCenter}
             focusZoom={mainMapFocusZoom}
+            focusBounds={
+              !isMdUp &&
+              selectedDistrict === "全部" &&
+              !reportMapFocus &&
+              (mode === "sos" ? !focusedPetId : !focusedGuidePlaceId) &&
+              (mainMapFocusZoom == null || mainMapFocusZoom <= 11)
+                ? HK_MOBILE_FULL_BOUNDS
+                : null
+            }
+            focusBoundsNonce={mobileFullBoundsNonce}
             isPickLocationMode={isPickLocationMode}
             onPick={handleMapPick}
             cases={mainMapCases}
@@ -3617,10 +3636,11 @@ export default function Home() {
           <button
             type="button"
             onClick={() => {
-              const fullCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.29, 114.09];
+              const fullCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.34, 114.13];
               const fullZoom = isMdUp ? 12 : 10;
               setSelectedDistrict("全部");
               setReportMapFocus(null);
+              if (!isMdUp) setMobileFullBoundsNonce((n) => n + 1);
               if (mode === "sos") {
                 setFocusedPetId("");
                 setSelectedPetId("");
@@ -3714,7 +3734,8 @@ export default function Home() {
                     onClick={() => {
                       setSelectedDistrict("全部");
                       setFocusedGuidePlaceId("");
-                      setGuideMapFocus({ center: [22.29, 114.09], zoom: 10 });
+                      setMobileFullBoundsNonce((n) => n + 1);
+                      setGuideMapFocus({ center: [22.34, 114.13], zoom: 10 });
                     }}
                     className="pointer-events-auto inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/90 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
                   >

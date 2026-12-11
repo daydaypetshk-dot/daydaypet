@@ -21,6 +21,8 @@ export type SosMapCanvasProps = {
   className?: string;
   focusCenter: [number, number] | null;
   focusZoom?: number;
+  focusBounds?: [[number, number], [number, number]] | null;
+  focusBoundsNonce?: number;
   isPickLocationMode: boolean;
   onPick: (point: { lat: number; lng: number }) => void;
   cases: Array<{
@@ -57,6 +59,8 @@ export default function SosMapCanvas({
   className,
   focusCenter,
   focusZoom,
+  focusBounds = null,
+  focusBoundsNonce = 0,
   isPickLocationMode,
   onPick,
   cases,
@@ -101,9 +105,10 @@ export default function SosMapCanvas({
     <MapContainer
       center={[centerLat, centerLng]}
       zoom={safeZoom}
-      minZoom={10}
-      maxBounds={[[22.10, 113.76], [22.54, 114.46]]}
-      maxBoundsViscosity={0.85}
+      minZoom={9}
+      zoomSnap={0.25}
+      maxBounds={[[21.85, 113.55], [22.80, 114.65]]}
+      maxBoundsViscosity={0.6}
       zoomControl={false}
       attributionControl={false}
       className={className ?? "h-full w-full"}
@@ -112,7 +117,12 @@ export default function SosMapCanvas({
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         maxZoom={19}
       />
-      <MapViewportController center={focusCenter} zoom={focusZoom} />
+      <MapViewportController
+        center={focusCenter}
+        zoom={focusZoom}
+        bounds={focusBounds}
+        boundsNonce={focusBoundsNonce}
+      />
       <MapClickCapture enabled={isPickLocationMode} onPick={onPick} />
 
       {safeCases.map((c) => {

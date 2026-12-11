@@ -6,15 +6,34 @@ import { useMap } from "react-leaflet";
 type MapViewportControllerProps = {
   center: [number, number] | null;
   zoom?: number;
+  bounds?: [[number, number], [number, number]] | null;
+  boundsNonce?: number;
+  boundsPaddingTopLeft?: [number, number];
+  boundsPaddingBottomRight?: [number, number];
 };
 
 export default function MapViewportController({
   center,
   zoom = 16,
+  bounds = null,
+  boundsNonce = 0,
+  boundsPaddingTopLeft,
+  boundsPaddingBottomRight,
 }: MapViewportControllerProps) {
   const map = useMap();
 
   useEffect(() => {
+    if (!bounds) return;
+    map.fitBounds(bounds, {
+      paddingTopLeft: boundsPaddingTopLeft ?? [10, 150],
+      paddingBottomRight: boundsPaddingBottomRight ?? [10, 165],
+      animate: true,
+      duration: 0.5,
+    });
+  }, [bounds, boundsNonce, boundsPaddingBottomRight, boundsPaddingTopLeft, map]);
+
+  useEffect(() => {
+    if (bounds) return;
     if (!center) return;
     if (!Array.isArray(center) || center.length < 2) return;
     const isValidLatLng = (lat: unknown, lng: unknown) =>
@@ -30,7 +49,7 @@ export default function MapViewportController({
       animate: true,
       duration: 0.8,
     });
-  }, [center, map, zoom]);
+  }, [bounds, center, map, zoom]);
 
   return null;
 }
