@@ -78,24 +78,33 @@ export async function generateMetadata({
   }
 
   const meta = place.parsedMetadata;
-  const title = `${place.name}｜${place.district}${place.category_name}・地址・電話・真實評價｜日日寵 DayDayPet`;
+  const title = `${place.name}｜${place.district}${place.category_name}｜日日寵 DayDayPet`;
   const descParts = [
-    `${place.name} 位於${place.district}（${place.address}）`,
+    meta.editorialSummary ? meta.editorialSummary : `${place.name} 位於${place.district}（${place.address}）`,
+    meta.is24hEmergency ? "🚑 提供 24 小時急診服務" : "",
+    meta.temporaryNotice ? `⚠️ ${meta.temporaryNotice}` : "",
     meta.phone ? `電話：${meta.phone}` : "",
-    meta.is24hEmergency ? "提供 24 小時急診服務" : "",
-    meta.rating ? `Google 評分 ${meta.rating.toFixed(1)} 星` : "",
-    "查看開放時間、精選套餐及香港毛孩家長真實評價。",
+    meta.rating ? `Google ${meta.rating.toFixed(1)}⭐` : "",
   ].filter(Boolean);
+  const description = descParts.join(" · ");
+  const ogImage = place.image_urls.length > 0 ? place.image_urls[0] : "/logo.png";
 
   return {
     title,
-    description: descParts.join("，"),
+    description,
     openGraph: {
       title,
-      description: descParts.join("，"),
-      images: place.image_urls.length > 0 ? [{ url: place.image_urls[0] }] : undefined,
+      description,
+      siteName: "日日寵 DayDayPet",
+      images: [{ url: ogImage, alt: `${place.name}｜日日寵 DayDayPet` }],
       locale: "zh_HK",
       type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
     },
   };
 }

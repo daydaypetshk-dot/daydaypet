@@ -16,6 +16,8 @@ type PetShareRow = {
   image_url: string | null;
   lost_time: string | null;
   features: string | null;
+  case_type: string | null;
+  status: string | null;
 };
 
 async function getRequestOrigin() {
@@ -31,7 +33,7 @@ async function fetchPetRow(id: string) {
   const admin = supabaseAdmin();
   const { data } = await admin
     .from("pets")
-    .select("id,pet_name,location,manual_address,image_url,lost_time,features")
+    .select("id,pet_name,location,manual_address,image_url,lost_time,features,case_type,status")
     .eq("id", id)
     .maybeSingle();
   return (data ?? null) as PetShareRow | null;
@@ -53,13 +55,32 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const shareUrl = `${origin}/sos/${encodeURIComponent(id)}`;
   const pet = await fetchPetRow(id);
 
-  const title = pet?.pet_name ? `[走失寵物] ${pet.pet_name}` : "【日日寵】尋寵地圖";
   const locationName = pet ? getDisplayAddress(pet.location || "", pet.manual_address) : "";
+  const locPrefix = locationName ? `${locationName}` : "香港";
   const featureText = String(pet?.features || "").trim();
-  const description = pet?.pet_name
-    ? `請幫忙分享！在${locationName || "香港"}走失的${pet.pet_name}${featureText ? `，特徵：${featureText}` : ""}，尋求各界協助。點擊連結查看詳情。`
-    : `請幫忙分享！點擊連結查看詳情：${shareUrl}`;
-  const imageUrl = toAbsoluteUrl(origin, pet?.image_url);
+  const isReunited = pet?.status === "reunited";
+  const caseType = String(pet?.case_type || "lost").toLowerCase();
+
+  let title = "🚨【日日寵】香港 SOS 尋寵地圖";
+  let description = `請幫手轉發！點擊連結查看毛孩最新尋寵位置及目擊時間軸：${shareUrl}`;
+
+  if (pet?.pet_name) {
+    if (isReunited) {
+      title = `🎉【已尋回】${pet.pet_name} 已經安全返屋企！｜日日寵`;
+      description = `好消息！喺${locPrefix}走失嘅「${pet.pet_name}」已經平安尋回，多謝各位街坊同義工幫手轉發！`;
+    } else if (caseType === "found" || caseType === "rescued") {
+      title = `🐾【拾獲毛孩】${locPrefix}發現 ${pet.pet_name}，急尋主人！｜日日寵`;
+      description = `請幫手轉發尋主人！喺${locPrefix}拾獲「${pet.pet_name}」${featureText ? `，特徵：${featureText}` : ""}。點擊查看相片及聯絡方法。`;
+    } else if (caseType === "sighting") {
+      title = `👀【目擊回報】${locPrefix}發現 ${pet.pet_name}｜日日寵`;
+      description = `街坊於${locPrefix}目擊「${pet.pet_name}」${featureText ? `，特徵：${featureText}` : ""}。點擊查看地圖座標及最新線索。`;
+    } else {
+      title = `🚨【緊急尋寵】${locPrefix}走失 ${pet.pet_name}，請幫手轉發！｜日日寵`;
+      description = `急尋！於${locPrefix}走失「${pet.pet_name}」${featureText ? `，特徵：${featureText}` : ""}。如有目擊請即點擊回報座標或聯絡主人！`;
+    }
+  }
+
+  const imageUrl = toAbsoluteUrl(origin, pet?.image_url) || `${origin}/logo.png`;
 
   return {
     metadataBase: new URL(origin),
@@ -73,22 +94,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       description,
       url: shareUrl,
       type: "article",
-      siteName: "日日寵 尋寵地圖",
+      siteName: "日日寵 DayDayPet 尋寵地圖",
       locale: "zh_HK",
-      images: imageUrl
-        ? [
-            {
-              url: imageUrl,
-              alt: pet?.pet_name ? `${pet.pet_name} 尋寵相片` : "日日寵 尋寵地圖",
-            },
-          ]
-        : [],
+      images: [
+        {
+          url: imageUrl,
+          alt: pet?.pet_name ? `${pet.pet_name} 尋寵相片` : "日日寵 DayDayPet 尋寵地圖",
+        },
+      ],
     },
     twitter: {
-      card: imageUrl ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title,
       description,
-      images: imageUrl ? [imageUrl] : [],
+      images: [imageUrl],
     },
   };
 }

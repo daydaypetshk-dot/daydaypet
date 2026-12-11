@@ -393,7 +393,16 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
               ) : null}
 
               {meta.editorialSummary ? (
-                <div className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold leading-relaxed text-slate-700">
+                <div className="rounded-2xl bg-amber-50/85 p-4 text-sm font-semibold leading-relaxed text-slate-800 ring-1 ring-amber-200 shadow-sm">
+                  <div className="mb-1.5 text-xs font-black text-amber-900">
+                    {place.category_name.includes("商場")
+                      ? "🛍️ 寵物入場守則與簡介"
+                      : place.category_name.includes("公園")
+                        ? "🌳 場地特色與使用須知"
+                        : place.category_name.includes("酒店") || place.category_name.includes("泳池")
+                          ? "✨ 設施特色與收費參考"
+                          : "📝 場地簡介"}
+                  </div>
                   {meta.editorialSummary}
                 </div>
               ) : null}

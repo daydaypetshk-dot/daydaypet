@@ -5,14 +5,21 @@ import "leaflet/dist/leaflet.css";
 import AppProviders from "./providers";
 
 export const metadata: Metadata = {
-  title: "日日寵 尋寵地圖 - 一站式毛孩走失協尋與香港寵物指南平台",
-  description: "日日寵 尋寵地圖 - 香港一站式毛孩走失協尋、街坊即時目擊回報及寵物生活指南平台",
+  title: "日日寵 DayDayPet｜香港 SOS 尋寵地圖・寵物指南・領養與市集",
+  description: "香港一站式免費毛孩平台：1 分鐘生成 SOS 尋寵海報、209 個康文署公園與暫閉通告、24 小時急症獸醫、寵物友善商場守則、持牌酒店、領養牆與寵物市集。",
   openGraph: {
-    title: "日日寵 尋寵地圖 - 一站式毛孩走失協尋與香港寵物指南平台",
-    description: "香港一站式毛孩走失協尋、街坊即時目擊回報及寵物生活指南平台",
+    title: "日日寵 DayDayPet｜香港 SOS 尋寵地圖・寵物指南・領養與市集",
+    description: "1 分鐘免費整尋寵海報，查全港 520+ 公園、24 小時獸醫、寵物友善商場入場守則、持牌酒店與上門服務。",
     locale: "zh_HK",
     type: "website",
-    siteName: "日日寵",
+    siteName: "日日寵 DayDayPet",
+    images: [{ url: "/logo.png", alt: "日日寵 DayDayPet" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "日日寵 DayDayPet｜香港 SOS 尋寵地圖・寵物指南",
+    description: "1 分鐘免費整尋寵海報，查全港 520+ 公園、24 小時獸醫、寵物友善商場入場守則、持牌酒店與上門服務。",
+    images: ["/logo.png"],
   },
 };
 
