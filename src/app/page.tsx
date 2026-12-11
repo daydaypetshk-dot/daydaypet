@@ -2953,13 +2953,17 @@ export default function Home() {
                 <div className="pointer-events-auto inline-flex rounded-2xl bg-white/90 px-3 py-2 text-xs font-black text-slate-700 shadow-lg ring-1 ring-black/10 backdrop-blur">
                   正在載入指南分類…
                 </div>
-              ) : filteredGuideSubcategories.length > 0 ? (
+              ) : filteredGuideSubcategories.length > 0 &&
+                !(
+                  filteredGuideSubcategories.length === 1 &&
+                  filteredGuideSubcategories[0].name === lifeGuideCategory
+                ) ? (
                 <div className="pointer-events-auto scrollbar-none mt-1.5 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:mt-2 md:flex-wrap md:gap-2 md:overflow-visible">
                   <button
                     type="button"
                     onClick={() => setLifeGuideSubcategory("all")}
                     className={[
-                      "rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
+                      "shrink-0 rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
                       lifeGuideSubcategory === "all"
                         ? "bg-white text-orange-700 ring-orange-200"
                         : "bg-white/90 text-slate-700 ring-black/10 hover:bg-white",
@@ -2973,13 +2977,15 @@ export default function Home() {
                       type="button"
                       onClick={() => setLifeGuideSubcategory(subcategory.name)}
                       className={[
-                        "rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
+                        "shrink-0 rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
                         lifeGuideSubcategory === subcategory.name
-                          ? "bg-white text-orange-700 ring-orange-200"
+                          ? subcategory.name.includes("24小時")
+                            ? "bg-red-600 text-white ring-red-700"
+                            : "bg-white text-orange-700 ring-orange-200"
                           : "bg-white/90 text-slate-700 ring-black/10 hover:bg-white",
                       ].join(" ")}
                     >
-                      {subcategory.name}
+                      {subcategory.name.includes("24小時") ? `🚑 ${subcategory.name}` : subcategory.name}
                     </button>
                   ))}
                 </div>
@@ -2989,7 +2995,7 @@ export default function Home() {
                 </div>
               ) : null}
 
-              {(show24hEmergencyFilter || visibleFacilityTags.length > 0 || selectedFacilityTagIds.length > 0 || only24hEmergency) ? (() => {
+              {(visibleFacilityTags.length > 0 || selectedFacilityTagIds.length > 0) ? (() => {
                 const MAX_COLLAPSED_TAGS = 6;
                 const hasMoreTags = visibleFacilityTags.length > MAX_COLLAPSED_TAGS;
                 const collapsedTags = hasMoreTags
@@ -3011,20 +3017,6 @@ export default function Home() {
                         : "scrollbar-none flex-nowrap overflow-x-auto pb-1",
                     ].join(" ")}
                   >
-                    {show24hEmergencyFilter ? (
-                      <button
-                        type="button"
-                        onClick={() => setOnly24hEmergency((prev) => !prev)}
-                        className={[
-                          "shrink-0 rounded-full px-3 py-1.5 text-xs font-black shadow-md ring-1 transition",
-                          only24hEmergency
-                            ? "bg-red-600 text-white ring-red-700"
-                            : "bg-white/95 text-slate-700 ring-black/10 hover:bg-white",
-                        ].join(" ")}
-                      >
-                        🚑 24小時急診
-                      </button>
-                    ) : null}
                     {tagsToRender.map((tag) => {
                       const active = selectedFacilityTagIds.includes(tag.id);
                       return (
