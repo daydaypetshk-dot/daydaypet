@@ -66,6 +66,8 @@ export async function POST(req: NextRequest) {
   const rawIssue = String(body.issue_type ?? "").trim();
   const issue_type =
     submission_type === "correction" && ALLOWED_ISSUES.has(rawIssue) ? rawIssue : null;
+  const photo_url = sanitizeHttpUrl(body.photo_url);
+  const fullDetails = photo_url ? `${details}\n\n[店面相片] ${photo_url}` : details;
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
@@ -84,7 +86,7 @@ export async function POST(req: NextRequest) {
       phone: String(body.phone ?? "").trim().slice(0, 60) || null,
       website_url: sanitizeHttpUrl(body.website_url),
       issue_type,
-      details: details.slice(0, 2000),
+      details: fullDetails.slice(0, 2000),
       contact_name: String(body.contact_name ?? "").trim().slice(0, 80) || null,
       contact_phone: String(body.contact_phone ?? "").trim().slice(0, 60) || null,
       contact_email: String(body.contact_email ?? "").trim().slice(0, 120) || null,

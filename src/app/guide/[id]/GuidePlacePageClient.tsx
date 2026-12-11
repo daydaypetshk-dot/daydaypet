@@ -322,6 +322,21 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
             >
               ✏️ 建議更正資料
             </button>
+            {!claimed && !isPublicPark ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setClaimOpen(true);
+                  window.setTimeout(() => {
+                    document.getElementById(`claim-page-section-${place.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }, 60);
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-3 py-1 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
+                title="你是呢間商戶嘅店主或負責人？免費認領即可自助更新資料及回覆評論"
+              >
+                🏪 店主？免費認領
+              </button>
+            ) : null}
           </div>
 
           {(meta.isTemporarilyClosed || meta.temporaryNotice) ? (
@@ -524,7 +539,10 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
           />
 
           {!claimed && !isPublicPark ? (
-            <section className="mt-6 rounded-3xl border border-amber-200/90 bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50/30 p-5 shadow-sm">
+            <section
+              id={`claim-page-section-${place.id}`}
+              className="mt-6 rounded-3xl border border-amber-200/90 bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50/30 p-5 shadow-sm"
+            >
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-black text-amber-900 ring-1 ring-amber-300/70">

@@ -147,7 +147,7 @@ export default function ShopPageClient() {
               href="/merchant"
               className="rounded-2xl bg-orange-500 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600"
             >
-              🏪 商戶上架 / 進駐
+              🏪 商戶入駐
             </Link>
           </div>
         </div>
@@ -174,7 +174,7 @@ export default function ShopPageClient() {
               href="/merchant"
               className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-black text-white shadow-sm sm:px-4 sm:py-2"
             >
-              🏪 商戶上架
+              🏪 商戶入駐
             </Link>
           </div>
 

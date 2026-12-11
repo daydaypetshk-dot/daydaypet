@@ -225,7 +225,7 @@ export default function MerchantPortalClient() {
               onClick={() => setNewStoreOpen(true)}
               className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
             >
-              ＋ 申請上架全新店舖
+              ＋ 免費申請商戶入駐
             </button>
             <Link
               href="/"
@@ -249,19 +249,43 @@ export default function MerchantPortalClient() {
             載入商戶中心資料中…
           </div>
         ) : !signedInEmail ? (
-          <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center shadow-lg ring-1 ring-slate-200">
-            <div className="text-3xl">🏪</div>
-            <h1 className="mt-3 text-xl font-black text-slate-900">登入日日寵商戶中心</h1>
-            <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-600">
-              管理你的診所／寵物商戶營業時間、電話與預約連結，以官方名義回覆家長評論，並隨時升級精選置頂曝光方案。
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleGoogleLogin()}
-              className="mt-6 w-full rounded-2xl bg-emerald-600 px-5 py-3.5 text-sm font-black text-white shadow-md hover:bg-emerald-700"
-            >
-              🔑 使用 Google 帳號登入商戶後台
-            </button>
+          <div className="mx-auto max-w-xl space-y-4">
+            <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50/70 p-7 text-center shadow-lg sm:p-8">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-xs font-black text-orange-800">
+                <span>🎉 免費入駐 · 無須預先開帳號</span>
+              </div>
+              <h1 className="mt-3 text-2xl font-black text-slate-900">免費申請商戶入駐日日寵</h1>
+              <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-600">
+                無論你係獸醫診所、寵物店、美容、餐廳、酒店、攝影、善終、訓練、Pet Taxi 定上門服務，只需 2 分鐘填寫基本資料即可免費申請上架，讓全港毛孩家長輕鬆搵到你。
+              </p>
+              <button
+                type="button"
+                onClick={() => setNewStoreOpen(true)}
+                className="mt-6 w-full rounded-2xl bg-orange-500 px-6 py-4 text-base font-black text-white shadow-md shadow-orange-200/80 transition hover:bg-orange-600"
+              >
+                ＋ 立即免費申請商戶入駐（免開帳號）
+              </button>
+              <div className="mt-4 text-xs font-semibold text-slate-500">
+                已經喺地圖見到你間舖？{" "}
+                <Link href="/?mode=life" className="font-black text-emerald-700 underline underline-offset-2 hover:text-emerald-800">
+                  前往寵物指南搜尋並免費認領 →
+                </Link>
+              </div>
+            </div>
+
+            <div className="rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
+              <div className="text-sm font-black text-slate-800">已經係已認證商戶？</div>
+              <p className="mt-1 text-xs font-semibold text-slate-500">
+                登入後可自助更新營業時間、相片、發布會員優惠及以官方名義回覆評論。
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleGoogleLogin()}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+              >
+                🔑 使用 Google 帳號登入商戶後台
+              </button>
+            </div>
           </div>
         ) : (
           <>

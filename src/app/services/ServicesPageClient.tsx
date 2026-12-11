@@ -144,7 +144,7 @@ export default function ServicesPageClient() {
               onClick={() => setSubmitModalOpen(true)}
               className="whitespace-nowrap rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800"
             >
-              🏪 服務商上架合作
+              🏪 商戶入駐
             </button>
           </div>
         </div>

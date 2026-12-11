@@ -49,7 +49,7 @@ export default function GuideSubmissionModal({
 
   const [placeName, setPlaceName] = useState(initialPlaceName);
   const [categoryId, setCategoryId] = useState("");
-  const [district, setDistrict] = useState<string>(DISTRICTS_HK[0] || "中西區");
+  const [district, setDistrict] = useState<string>("");
   const [address, setAddress] = useState("");
   const [openingHours, setOpeningHours] = useState("");
   const [phone, setPhone] = useState("");
@@ -58,24 +58,40 @@ export default function GuideSubmissionModal({
   const [details, setDetails] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [sameAsStorePhone, setSameAsStorePhone] = useState(false);
   const [contactEmail, setContactEmail] = useState("");
+  const [photoUrl, setPhotoUrl] = useState<string>("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [doneReceipt, setDoneReceipt] = useState<{
+    refCode: string;
+    title: string;
+    summary: string;
+    nextSteps: string[];
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setMode(initialMode);
     setPlaceName(initialPlaceName);
+    setCategoryId(defaultCategoryValue || "");
+    setDistrict(defaultCategoryValue?.startsWith("service:") ? "全港適用" : "");
+    setAddress("");
+    setOpeningHours("");
+    setPhone("");
+    setWebsiteUrl("");
+    setDetails("");
+    setContactName("");
+    setContactPhone("");
+    setSameAsStorePhone(false);
+    setContactEmail("");
+    setPhotoUrl("");
     setErrorMsg(null);
-    setDoneMsg(null);
-    if (defaultCategoryValue) {
-      setCategoryId(defaultCategoryValue);
-    }
+    setDoneReceipt(null);
     if (passedCategories && passedCategories.length > 0) {
       setCategories(passedCategories);
-      if (!defaultCategoryValue && !categoryId) setCategoryId(passedCategories[0].id);
     } else if (categories.length === 0) {
       fetch("/api/guide-categories", { cache: "no-store" })
         .then((r) => r.json())
@@ -86,7 +102,6 @@ export default function GuideSubmissionModal({
               ? json.categories
               : [];
           setCategories(list);
-          if (!defaultCategoryValue && list.length > 0) setCategoryId((prev) => prev || list[0].id);
         })
         .catch(() => {
           // ignore
@@ -103,11 +118,42 @@ export default function GuideSubmissionModal({
     ? PET_SERVICE_CATEGORIES.find((c) => `service:${c.key}` === categoryId)
     : null;
 
+  const handlePhotoUpload = async (file: File | null) => {
+    if (!file) return;
+    setUploadingPhoto(true);
+    setErrorMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/guide-submissions/upload-photo", {
+        method: "POST",
+        body: fd,
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null;
+      if (!res.ok || !json?.ok || !json.url) {
+        throw new Error(json?.error || "相片上載失敗，請稍後再試");
+      }
+      setPhotoUrl(json.url);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "相片上載失敗，請稍後再試");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || uploadingPhoto) return;
     setErrorMsg(null);
 
+    if (!isCorrection && !categoryId) {
+      setErrorMsg("請先選擇分類（例如獸醫、寵物店、美容或上門服務）。");
+      return;
+    }
+    if (!isCorrection && !isNonLocationService && !district) {
+      setErrorMsg("請先選擇店舖／地點所屬地區。");
+      return;
+    }
     if (!placeName.trim()) {
       setErrorMsg("請填寫地點或店舖名稱。");
       return;
@@ -124,8 +170,9 @@ export default function GuideSubmissionModal({
       );
       return;
     }
-    if (isMerchantNew && !contactPhone.trim() && !contactEmail.trim()) {
-      setErrorMsg("商戶申請上架請至少留低聯絡電話／WhatsApp 或電郵方便核實。");
+    const effectiveContactPhone = sameAsStorePhone ? phone.trim() : contactPhone.trim();
+    if (isMerchantNew && !effectiveContactPhone && !contactEmail.trim()) {
+      setErrorMsg("商戶申請入駐請至少留低聯絡電話／WhatsApp 或電郵方便核實通知。");
       return;
     }
 
@@ -145,36 +192,74 @@ export default function GuideSubmissionModal({
             : selectedServiceCat
               ? `服務｜${selectedServiceCat.label}`
               : selectedCat?.name || null,
-          district: isCorrection ? null : isNonLocationService ? "全港適用" : district,
+          district: isCorrection ? null : isNonLocationService ? district || "全港適用" : district,
           address: isCorrection ? null : address.trim() || (isNonLocationService ? "全港適用" : null),
           opening_hours: isCorrection ? null : openingHours.trim() || null,
           phone: isCorrection ? null : phone.trim() || null,
           website_url: isCorrection ? null : websiteUrl.trim() || null,
+          photo_url: isCorrection ? null : photoUrl || null,
           issue_type: isCorrection ? issueType : null,
           details: details.trim(),
           contact_name: contactName.trim() || null,
-          contact_phone: contactPhone.trim() || null,
+          contact_phone: effectiveContactPhone || null,
           contact_email: contactEmail.trim() || null,
         }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        item?: { id?: string };
+      } | null;
       if (!res.ok || !json?.ok) {
         throw new Error(json?.error || "提交失敗，請稍後再試");
       }
 
-      const successText = isCorrection
-        ? "✅ 已收到你嘅資料更正回報！管理員核實後會盡快更新，多謝你幫手令日日寵更準確！"
-        : isMerchantNew
-          ? "✅ 已收到你嘅新店上架申請！管理員核實批核後會正式上架並綁定至你嘅商戶帳號。"
-          : "✅ 多謝報料！管理員核實位置同資料後會盡快加入香港寵物指南！";
+      const rawId = String(json.item?.id || "").replace(/-/g, "").slice(0, 8).toUpperCase();
+      const refCode = rawId ? `DDP-${rawId}` : `DDP-${Date.now().toString(36).toUpperCase()}`;
 
-      setDoneMsg(successText);
+      const receipt = isCorrection
+        ? {
+            refCode,
+            title: "✅ 已收到你嘅資料更正回報！",
+            summary: "多謝你幫手令日日寵地圖資訊更準確。",
+            nextSteps: [
+              "⏱️ 預計審核時間：1–2 個工作天內完成核實並更新。",
+              "🔔 如需進一步確認，管理員會透過你留低嘅聯絡方式跟進。",
+            ],
+          }
+        : isMerchantNew
+          ? {
+              refCode,
+              title: "✅ 已收到你嘅商戶入駐申請！",
+              summary: "請保留以下申請編號方便查詢進度。",
+              nextSteps: [
+                "⏱️ 預計審核時間：一般 1–2 個工作天內完成核實並免費上架。",
+                "📩 通知方式：審批完成後，我們會透過你填寫嘅 WhatsApp 或電郵通知你。",
+                "🔑 之後如何管理店舖：上架後，你隨時可以用填寫嘅同一個電郵登入「商戶中心」，即可自助更新相片、優惠及回覆評論。",
+              ],
+            }
+          : {
+              refCode,
+              title: "✅ 多謝你推薦新地點！",
+              summary: "管理員核實位置及資料後會盡快加入香港寵物指南。",
+              nextSteps: ["⏱️ 預計審核時間：一般 1–2 個工作天內完成核實並上架。"],
+            };
+
+      setDoneReceipt(receipt);
+      setPlaceName("");
+      setCategoryId("");
+      setDistrict("");
       setDetails("");
       setAddress("");
       setOpeningHours("");
       setPhone("");
       setWebsiteUrl("");
-      onSubmitted?.(successText);
+      setContactName("");
+      setContactPhone("");
+      setSameAsStorePhone(false);
+      setContactEmail("");
+      setPhotoUrl("");
+      onSubmitted?.(`${receipt.title}（申請編號：${refCode}）`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "提交失敗，請稍後再試");
     } finally {
@@ -244,10 +329,20 @@ export default function GuideSubmissionModal({
           </div>
         )}
 
-        {doneMsg ? (
+        {doneReceipt ? (
           <div className="mt-5 space-y-4">
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold leading-relaxed text-emerald-900">
-              {doneMsg}
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
+              <div className="text-base font-black">{doneReceipt.title}</div>
+              <div className="mt-2 inline-flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-xs font-black text-slate-800 ring-1 ring-emerald-200">
+                <span>申請編號：</span>
+                <span className="font-mono text-emerald-700">{doneReceipt.refCode}</span>
+              </div>
+              <p className="mt-2.5 text-xs font-semibold text-emerald-900">{doneReceipt.summary}</p>
+              <ul className="mt-3 space-y-1.5 text-xs font-semibold leading-relaxed text-slate-700">
+                {doneReceipt.nextSteps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ul>
             </div>
             <div className="flex justify-end">
               <button
@@ -308,9 +403,20 @@ export default function GuideSubmissionModal({
                     <label className="mb-1 block text-xs font-black text-slate-700">分類 *</label>
                     <select
                       value={categoryId}
-                      onChange={(e) => setCategoryId(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCategoryId(val);
+                        if (val.startsWith("service:")) {
+                          setDistrict("全港適用");
+                        } else if (district === "全港適用") {
+                          setDistrict("");
+                        }
+                      }}
                       className="w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold"
                     >
+                      <option value="" disabled>
+                        — 請選擇分類 —
+                      </option>
                       <optgroup label="📍 實體門市／地圖地點">
                         {categories.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -337,6 +443,11 @@ export default function GuideSubmissionModal({
                       onChange={(e) => setDistrict(e.target.value)}
                       className="w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold"
                     >
+                      {!isNonLocationService && (
+                        <option value="" disabled>
+                          — 請選擇地區 —
+                        </option>
+                      )}
                       {isNonLocationService && <option value="全港適用">全港適用</option>}
                       {DISTRICTS_HK.map((d) => (
                         <option key={d} value={d}>
@@ -395,13 +506,17 @@ export default function GuideSubmissionModal({
                       value={openingHours}
                       onChange={(e) => setOpeningHours(e.target.value)}
                       placeholder={
-                        isNonLocationService ? "例如：單程 HK$180 起 / 24 小時預約" : "例如：11:00 - 21:00"
+                        isNonLocationService
+                          ? "例如：單程 HK$180 起 / 24 小時預約"
+                          : "例如：星期一至日 10:00 - 20:00（逢二休）"
                       }
                       className="w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-black text-slate-700">店舖電話 / WhatsApp（選填）</label>
+                    <label className="mb-1 block text-xs font-black text-slate-700">
+                      店舖公開電話 / WhatsApp（選填・顯示於地圖）
+                    </label>
                     <input
                       type="text"
                       value={phone}
@@ -410,6 +525,42 @@ export default function GuideSubmissionModal({
                       className="w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-black text-slate-700">
+                    店面／服務封面相片（選填・支援手機相簿，上限 5MB）
+                  </label>
+                  {photoUrl ? (
+                    <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-2.5">
+                      <img
+                        src={photoUrl}
+                        alt="已上載相片預覽"
+                        className="h-16 w-20 rounded-xl object-cover ring-1 ring-black/10"
+                      />
+                      <div className="min-w-0 flex-1 text-xs font-bold text-emerald-800">
+                        ✅ 已上載店面相片
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPhotoUrl("")}
+                        className="rounded-xl bg-white px-3 py-1.5 text-xs font-black text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50"
+                      >
+                        移除
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs font-bold text-slate-600 transition hover:border-emerald-400 hover:bg-emerald-50/40">
+                      <span>{uploadingPhoto ? "⏳ 上載中…" : "📷 點擊選擇店面／招牌相片（JPG / PNG / WEBP）"}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingPhoto}
+                        onChange={(e) => void handlePhotoUpload(e.target.files?.[0] ?? null)}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
                 </div>
 
                 <div>
@@ -444,37 +595,56 @@ export default function GuideSubmissionModal({
 
             {/* Contact info (required for merchant new place, optional for member) */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-xs font-black text-slate-700">
-                {isMerchantNew
-                  ? "商戶聯絡資料（核實及批核後綁定管理權用，不會公開顯示）*"
-                  : "你的聯絡方式（選填・方便管理員跟進核實，不會公開）"}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-black text-slate-700">
+                  {isMerchantNew
+                    ? "申請人／負責人聯絡資料（只供管理員核實及通知用，不會公開）*"
+                    : "你的聯絡方式（選填・方便管理員跟進核實，不會公開）"}
+                </div>
+                {!isCorrection && phone.trim() ? (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+                    <input
+                      type="checkbox"
+                      checked={sameAsStorePhone}
+                      onChange={(e) => {
+                        setSameAsStorePhone(e.target.checked);
+                        if (e.target.checked) setContactPhone(phone.trim());
+                      }}
+                      className="h-3.5 w-3.5 accent-emerald-600"
+                    />
+                    <span>聯絡電話同上（店舖電話）</span>
+                  </label>
+                ) : null}
               </div>
               <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <input
                   type="text"
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
-                  placeholder="稱呼"
+                  placeholder="負責人稱呼"
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
                 />
                 <input
                   type="text"
-                  value={contactPhone}
+                  value={sameAsStorePhone ? phone : contactPhone}
+                  disabled={sameAsStorePhone}
                   onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder="電話 / WhatsApp"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                  placeholder="私人電話 / WhatsApp"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <input
                   type="email"
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  placeholder="電郵"
+                  placeholder="電郵（日後綁定後台用）"
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
                 />
               </div>
               {isMerchantNew && (
                 <p className="mt-2 text-[11px] font-semibold text-amber-800">
-                  💡 提示：如你已登入日日寵帳號，管理員批核後系統會**自動將新店綁定到你嘅商戶中心**，即刻可自行管理相片、優惠及網店！
+                  💡 申請上架／認領完全免費。批核上架後，你隨時可用上面同一個電郵登入
+                  <strong className="font-black">「商戶中心」</strong>
+                  免費自助管理相片、優惠及回覆評論！
                 </p>
               )}
             </div>

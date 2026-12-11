@@ -2691,6 +2691,13 @@ export default function Home() {
                 ) : null}
               </button>
 
+              <Link
+                href="/merchant"
+                className="whitespace-nowrap rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+              >
+                🏪 商戶入駐
+              </Link>
+
               {!isLoggedIn ? (
                 <button
                   type="button"
@@ -2806,6 +2813,14 @@ export default function Home() {
                     </span>
                   ) : null}
                 </button>
+
+                <Link
+                  href="/merchant"
+                  className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-amber-50 px-2.5 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                >
+                  <span>🏪</span>
+                  <span>商戶入駐</span>
+                </Link>
 
                 {!isLoggedIn ? (
                   <button
@@ -3219,7 +3234,7 @@ export default function Home() {
                     onClick={() => setGuideSubmissionOpen(true)}
                     className="w-full rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-black text-emerald-800 shadow-sm transition hover:bg-emerald-100"
                   >
-                    ＋ 報料新地點 / 商戶免費上架
+                    ＋ 報料新地點 / 商戶入駐
                   </button>
                   {SOS_ENABLED ? (
                     <button
