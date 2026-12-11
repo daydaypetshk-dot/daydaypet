@@ -391,6 +391,17 @@ export default function AdminDashboardPage() {
   const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardViewTab>("board");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showManualEntryForm, setShowManualEntryForm] = useState(false);
+  const [uploadingCardImageId, setUploadingCardImageId] = useState<string | null>(null);
+  const [showQuickSosForm, setShowQuickSosForm] = useState(false);
+  const [quickSosSourceUrl, setQuickSosSourceUrl] = useState("");
+  const [quickSosPetType, setQuickSosPetType] = useState("狗");
+  const [quickSosCaseType, setQuickSosCaseType] = useState<"lost" | "found_rescued" | "spotted_unrescued">("lost");
+  const [quickSosPetName, setQuickSosPetName] = useState("");
+  const [quickSosLocation, setQuickSosLocation] = useState("");
+  const [quickSosPhone, setQuickSosPhone] = useState("");
+  const [quickSosImageUrl, setQuickSosImageUrl] = useState("");
+  const [uploadingQuickSosImage, setUploadingQuickSosImage] = useState(false);
+  const [savingQuickSos, setSavingQuickSos] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [selectedPetIds, setSelectedPetIds] = useState<string[]>([]);
   const [bulkDeletingPets, setBulkDeletingPets] = useState(false);
@@ -2632,6 +2643,100 @@ export default function AdminDashboardPage() {
       showToast(`🎉 已確認「${pet.pet_name}」平安尋回並結案下架！`, "success");
     } catch (e) {
       showToast(e instanceof Error ? e.message : "結案失敗", "error");
+    }
+  };
+
+  const handleQuickCardPhotoUpload = async (pet: PetRow, file: File | undefined) => {
+    if (!file || uploadingCardImageId) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("圖片大小不可超過 5MB。", "error");
+      return;
+    }
+    setUploadingCardImageId(pet.id);
+    try {
+      const publicUrl = await uploadPetImage(supabase, file, {
+        folder: "pets",
+        bucket: "pet-images",
+      });
+      const res = await fetch("/api/admin/update-pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: pet.id, image_url: publicUrl }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "更新相片失敗");
+      await refreshAllBoards(tab);
+      showToast(`📷 已為「${pet.pet_name}」成功上載並更新相片！`, "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "上載相片失敗", "error");
+    } finally {
+      setUploadingCardImageId(null);
+    }
+  };
+
+  const handleQuickSosImageUpload = async (file: File | undefined) => {
+    if (!file || uploadingQuickSosImage) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("圖片大小不可超過 5MB。", "error");
+      return;
+    }
+    setUploadingQuickSosImage(true);
+    try {
+      const publicUrl = await uploadPetImage(supabase, file, {
+        folder: "pets",
+        bucket: "pet-images",
+      });
+      setQuickSosImageUrl(publicUrl);
+      showToast("✅ 相片已上傳", "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "相片上傳失敗", "error");
+    } finally {
+      setUploadingQuickSosImage(false);
+    }
+  };
+
+  const handleQuickCreateSos = async (targetStatus: "approved" | "pending") => {
+    if (savingQuickSos || uploadingQuickSosImage) return;
+    if (!quickSosLocation.trim()) {
+      showToast("請輸入地點（例如：元朗天水圍）", "error");
+      return;
+    }
+    setSavingQuickSos(true);
+    try {
+      const res = await fetch("/api/admin/quick-create-pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceUrl: quickSosSourceUrl.trim(),
+          petType: quickSosPetType,
+          caseType: quickSosCaseType,
+          petName: quickSosPetName.trim(),
+          location: quickSosLocation.trim(),
+          phone: quickSosPhone.trim(),
+          imageUrl: quickSosImageUrl.trim(),
+          status: targetStatus,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        pet?: { pet_name?: string; status?: string };
+      };
+      if (!res.ok || !data.ok) throw new Error(data.error || "快速入庫失敗");
+      setQuickSosSourceUrl("");
+      setQuickSosPetName("");
+      setQuickSosLocation("");
+      setQuickSosPhone("");
+      setQuickSosImageUrl("");
+      await refreshAllBoards(data.pet?.status === "approved" ? "approved" : "pending");
+      showToast(
+        `⚡ 「${data.pet?.pet_name || "個案"}」已 3 秒快速入庫（${data.pet?.status === "approved" ? "已上線" : "待審批"}）！`,
+        "success",
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "快速入庫失敗", "error");
+    } finally {
+      setSavingQuickSos(false);
     }
   };
 
@@ -6312,17 +6417,127 @@ export default function AdminDashboardPage() {
                   集中處理待審批、已發佈與已結案案件
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowManualEntryForm((prev) => !prev)}
-                className={[
-                  "rounded-2xl px-5 py-3 text-sm font-black text-white shadow-sm transition",
-                  showManualEntryForm ? "bg-slate-900 hover:bg-slate-800" : "bg-sky-600 hover:bg-sky-700",
-                ].join(" ")}
-              >
-                {showManualEntryForm ? "✖ 收起手動入料表單" : "➕ 展開手動入料表單"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickSosForm((prev) => !prev)}
+                  className={[
+                    "rounded-2xl px-4 py-3 text-sm font-black shadow-sm transition",
+                    showQuickSosForm
+                      ? "bg-amber-500 text-slate-950 hover:bg-amber-400"
+                      : "bg-emerald-600 text-white hover:bg-emerald-700",
+                  ].join(" ")}
+                >
+                  {showQuickSosForm ? "✖ 收起 3 秒快速入庫" : "⚡ 3 秒純圖帖快速入庫"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowManualEntryForm((prev) => !prev)}
+                  className={[
+                    "rounded-2xl px-4 py-3 text-sm font-black text-white shadow-sm transition",
+                    showManualEntryForm ? "bg-slate-900 hover:bg-slate-800" : "bg-sky-600 hover:bg-sky-700",
+                  ].join(" ")}
+                >
+                  {showManualEntryForm ? "✖ 收起完整表單" : "➕ 完整入料表單"}
+                </button>
+              </div>
             </div>
+
+            {showQuickSosForm ? (
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+                <div className="text-xs font-black text-emerald-900">
+                  ⚡ 純圖無字帖 3 秒快速入庫（自動香港政府定位）
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  <input
+                    type="url"
+                    value={quickSosSourceUrl}
+                    onChange={(e) => setQuickSosSourceUrl(e.target.value)}
+                    placeholder="貼上 FB 原帖連結（選填）"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                  />
+                  <div className="flex gap-2">
+                    <select
+                      value={quickSosCaseType}
+                      onChange={(e) => setQuickSosCaseType(e.target.value as "lost" | "found_rescued" | "spotted_unrescued")}
+                      className="w-1/2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900"
+                    >
+                      <option value="lost">🚨 走失</option>
+                      <option value="found_rescued">🐾 拾獲</option>
+                      <option value="spotted_unrescued">👀 目擊</option>
+                    </select>
+                    <select
+                      value={quickSosPetType}
+                      onChange={(e) => setQuickSosPetType(e.target.value)}
+                      className="w-1/2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900"
+                    >
+                      <option value="狗">🐶 狗</option>
+                      <option value="貓">🐱 貓</option>
+                      <option value="鸚鵡/雀鳥">🦜 鸚鵡/雀鳥</option>
+                      <option value="兔仔">🐰 兔仔</option>
+                      <option value="其他異寵">🐾 其他異寵</option>
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    value={quickSosLocation}
+                    onChange={(e) => setQuickSosLocation(e.target.value)}
+                    placeholder="地點 *（如：元朗天水圍 / 旺角）"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={quickSosPetName}
+                    onChange={(e) => setQuickSosPetName(e.target.value)}
+                    placeholder="毛孩名／品種（選填，如：黃唐狗）"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={quickSosPhone}
+                    onChange={(e) => setQuickSosPhone(e.target.value)}
+                    placeholder="聯絡電話（選填）"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                  />
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-400 bg-white px-3 py-2 text-xs font-black text-emerald-800 hover:bg-emerald-50">
+                    <span>
+                      {uploadingQuickSosImage
+                        ? "⏳ 上傳中…"
+                        : quickSosImageUrl
+                          ? "✅ 已選相片（按此更換）"
+                          : "📷 上載相片（選填）"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleQuickSosImageUpload(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingQuickSos || uploadingQuickSosImage}
+                    onClick={() => void handleQuickCreateSos("approved")}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {savingQuickSos ? "入庫中…" : "⚡ 3 秒入庫並直接上線"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingQuickSos || uploadingQuickSosImage}
+                    onClick={() => void handleQuickCreateSos("pending")}
+                    className="rounded-xl bg-white px-4 py-2 text-xs font-black text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    存入待審批
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div className="rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5">
@@ -6563,6 +6778,23 @@ export default function AdminDashboardPage() {
                         </div>
 
                         <div className="flex shrink-0 flex-col gap-2">
+                          <label className="cursor-pointer rounded-xl bg-sky-600 px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-sky-700">
+                            {uploadingCardImageId === p.id
+                              ? "⏳ 上載中…"
+                              : p.image_url
+                                ? "📷 更換相片"
+                                : "📷 一鍵補圖"}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={uploadingCardImageId === p.id}
+                              onChange={(e) => {
+                                void handleQuickCardPhotoUpload(p, e.target.files?.[0]);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
                           <button
                             type="button"
                             onClick={() => openEditModal(p)}
