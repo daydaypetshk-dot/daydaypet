@@ -24,12 +24,18 @@ export default function MapViewportController({
 
   useEffect(() => {
     if (!bounds) return;
-    map.fitBounds(bounds, {
-      paddingTopLeft: boundsPaddingTopLeft ?? [16, 85],
-      paddingBottomRight: boundsPaddingBottomRight ?? [16, 250],
-      animate: true,
-      duration: 0.5,
-    });
+    const applyBounds = (animate: boolean) => {
+      map.invalidateSize();
+      map.fitBounds(bounds, {
+        paddingTopLeft: boundsPaddingTopLeft ?? [16, 105],
+        paddingBottomRight: boundsPaddingBottomRight ?? [16, 260],
+        animate,
+        duration: animate ? 0.45 : 0,
+      });
+    };
+    applyBounds(true);
+    const timer = window.setTimeout(() => applyBounds(false), 180);
+    return () => window.clearTimeout(timer);
   }, [bounds, boundsNonce, boundsPaddingBottomRight, boundsPaddingTopLeft, map]);
 
   useEffect(() => {
