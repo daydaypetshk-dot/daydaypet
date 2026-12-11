@@ -1157,7 +1157,7 @@ export default function Home() {
     const target = String(selectedDistrict || "").trim() || "全部";
     const found = HONG_KONG_DISTRICTS[target] ?? null;
     if (!found) return;
-    const fullHkCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.34, 114.13];
+    const fullHkCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.29, 114.09];
     const fullHkZoom = isMdUp ? 12 : 10;
     const nextCenter = target === "全部" ? fullHkCenter : found.center;
     const nextZoom = target === "全部" ? fullHkZoom : found.zoom;
@@ -1829,7 +1829,7 @@ export default function Home() {
       (guideSearchQuery.trim().length > 0 || lifeGuideSubcategory !== "all")
     ) {
       setGuideMapFocus({
-        center: isMdUp ? [22.34, 114.07] : [22.34, 114.13],
+        center: isMdUp ? [22.34, 114.07] : [22.29, 114.09],
         zoom: isMdUp ? 12 : 10,
       });
     }
@@ -1841,7 +1841,7 @@ export default function Home() {
     if (didAutoFocusRemoteCasesRef.current) return;
     didAutoFocusRemoteCasesRef.current = true;
     setSosMapFocus({
-      center: isMdUp ? [22.34, 114.07] : [22.34, 114.13],
+      center: isMdUp ? [22.34, 114.07] : [22.29, 114.09],
       zoom: isMdUp ? 12 : 10,
     });
   }, [isMdUp, mode, remoteCases]);
@@ -3586,7 +3586,7 @@ export default function Home() {
         {isMounted ? (
           <SosMapCanvas
             key={mode}
-            center={isMdUp ? [22.34, 114.07] : [22.34, 114.13]}
+            center={isMdUp ? [22.34, 114.07] : [22.29, 114.09]}
             zoom={isMdUp ? 12 : 10}
             className="h-full w-full"
             focusCenter={mainMapFocusCenter}
@@ -3617,7 +3617,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => {
-              const fullCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.34, 114.13];
+              const fullCenter: [number, number] = isMdUp ? [22.34, 114.07] : [22.29, 114.09];
               const fullZoom = isMdUp ? 12 : 10;
               setSelectedDistrict("全部");
               setReportMapFocus(null);
@@ -3714,7 +3714,7 @@ export default function Home() {
                     onClick={() => {
                       setSelectedDistrict("全部");
                       setFocusedGuidePlaceId("");
-                      setGuideMapFocus({ center: [22.34, 114.13], zoom: 10 });
+                      setGuideMapFocus({ center: [22.29, 114.09], zoom: 10 });
                     }}
                     className="pointer-events-auto inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/90 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
                   >
@@ -3744,7 +3744,7 @@ export default function Home() {
       {mode === "sos" && (isMdUp || !isMobileExpanded) ? (
         <div
           className={[
-            "pointer-events-none absolute inset-x-4 z-[980] md:inset-x-auto md:bottom-[180px]",
+            "pointer-events-none absolute inset-x-4 z-[980] md:inset-x-auto md:bottom-[204px]",
             isListCollapsed ? "md:left-16 md:right-auto" : "md:right-6 md:left-auto",
           ].join(" ")}
           style={isMdUp ? undefined : { bottom: mobileLegendBottom }}

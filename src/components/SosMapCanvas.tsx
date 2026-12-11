@@ -102,7 +102,7 @@ export default function SosMapCanvas({
       center={[centerLat, centerLng]}
       zoom={safeZoom}
       minZoom={10}
-      maxBounds={[[22.12, 113.78], [22.58, 114.48]]}
+      maxBounds={[[22.10, 113.76], [22.54, 114.46]]}
       maxBoundsViscosity={0.85}
       zoomControl={false}
       attributionControl={false}
