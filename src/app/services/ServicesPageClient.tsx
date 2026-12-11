@@ -272,10 +272,10 @@ export default function ServicesPageClient() {
             >
               <span>全部服務</span>
               <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px]">
-                {categoryCounts.all ?? 0}
+                {loading ? "—" : (categoryCounts.all ?? 0)}
               </span>
             </button>
-            {PET_SERVICE_CATEGORIES.map((cat) => {
+            {PET_SERVICE_CATEGORIES.filter((cat) => loading || (categoryCounts[cat.key] ?? 0) > 0 || selectedCategory === cat.key).map((cat) => {
               const active = selectedCategory === cat.key;
               const count = categoryCounts[cat.key] ?? 0;
               return (
@@ -298,7 +298,7 @@ export default function ServicesPageClient() {
                       active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500",
                     ].join(" ")}
                   >
-                    {count}
+                    {loading ? "—" : count}
                   </span>
                 </button>
               );

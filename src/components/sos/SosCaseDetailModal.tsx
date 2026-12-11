@@ -258,111 +258,10 @@ export default function SosCaseDetailModal({
                         {`📞 致電${contactTarget}`}
                       </a>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={onQuickDownloadPoster}
-                        disabled={isQuickDownloading}
-                        className={[
-                          "rounded-2xl bg-orange-500 px-3 py-3.5 text-center text-xs font-black text-white shadow-sm",
-                          isQuickDownloading ? "opacity-60" : "hover:bg-orange-600",
-                        ].join(" ")}
-                      >
-                        {isQuickDownloading ? "⏳ 生成中…" : "📄 下載街招 PDF"}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isDownloadingStory}
-                        onClick={async () => {
-                          if (isDownloadingStory) return;
-                          setIsDownloadingStory(true);
-                          try {
-                            const origin =
-                              typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
-                            await downloadStoryPng({
-                              petName: pet.title,
-                              location: pet.locationName,
-                              lostTime: pet.lostTime,
-                              features: featureText,
-                              phone: isPrivacyProtectionEnabled ? "" : pet.phone || "",
-                              petImage: pet.photoUrl || "",
-                              mapSnapshotUrl: "",
-                              qrUrl: `${origin}/sos/${encodeURIComponent(pet.id)}`,
-                            });
-                            showToast("📱 已下載 IG Story / WhatsApp 轉發圖（1080×1920）", "success");
-                          } catch {
-                            showToast("生成轉發圖失敗，請稍後再試", "error");
-                          } finally {
-                            setIsDownloadingStory(false);
-                          }
-                        }}
-                        className="rounded-2xl border border-orange-200 bg-orange-50 px-3 py-3.5 text-center text-xs font-black text-orange-800 shadow-sm transition hover:bg-orange-100 disabled:opacity-60"
-                      >
-                        {isDownloadingStory ? "⏳ 生成中…" : "📱 下載 Story 轉發圖"}
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const origin =
-                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
-                          const copy = buildSosSocialPostCopy({
-                            id: pet.id,
-                            title: pet.title,
-                            caseType: pet.caseType,
-                            district: pet.district,
-                            locationName: pet.locationName,
-                            lostTime: pet.lostTime,
-                            breed: pet.breed,
-                            features: featureText,
-                            phone: pet.phone,
-                            hidePhone: isPrivacyProtectionEnabled,
-                            origin,
-                          });
-                          try {
-                            await navigator.clipboard.writeText(copy);
-                            showToast("📣 已複製 FB / IG / Threads / WhatsApp 轉發文案！", "success");
-                          } catch {
-                            showToast("複製失敗，請手動複製連結", "error");
-                          }
-                        }}
-                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-center text-xs font-black text-slate-800 shadow-sm transition hover:bg-slate-100"
-                      >
-                        📣 複製 FB / IG / Threads 文案
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const origin =
-                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
-                          const copy = buildSosSocialPostCopy({
-                            id: pet.id,
-                            title: pet.title,
-                            caseType: pet.caseType,
-                            district: pet.district,
-                            locationName: pet.locationName,
-                            lostTime: pet.lostTime,
-                            breed: pet.breed,
-                            features: featureText,
-                            phone: pet.phone,
-                            hidePhone: isPrivacyProtectionEnabled,
-                            origin,
-                          });
-                          window.open(`https://wa.me/?text=${encodeURIComponent(copy)}`, "_blank", "noopener,noreferrer");
-                        }}
-                        className="flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-center text-xs font-black text-emerald-800 shadow-sm transition hover:bg-emerald-100"
-                      >
-                        💬 一鍵轉發到 WhatsApp
-                      </button>
-                    </div>
                   </div>
                 </div>
 
-                <div>
+                <div className="space-y-4">
                   {pet.photoUrl ? (
                     <div
                       className="relative rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5"
@@ -416,6 +315,111 @@ export default function SosCaseDetailModal({
                       暫無相片
                     </div>
                   )}
+
+                  <div className="rounded-2xl border border-orange-200 bg-orange-50/60 p-3.5 shadow-sm">
+                    <div className="mb-2.5 text-xs font-black text-orange-900">
+                      🚀 免費一鍵擴散尋寵工具
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={onQuickDownloadPoster}
+                        disabled={isQuickDownloading}
+                        className={[
+                          "rounded-xl bg-orange-500 px-3 py-3 text-center text-xs font-black text-white shadow-sm transition",
+                          isQuickDownloading ? "opacity-60" : "hover:bg-orange-600",
+                        ].join(" ")}
+                      >
+                        {isQuickDownloading ? "⏳ 生成 PDF 中…" : "📄 下載 A4 街招 PDF"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isDownloadingStory}
+                        onClick={async () => {
+                          if (isDownloadingStory) return;
+                          setIsDownloadingStory(true);
+                          try {
+                            const origin =
+                              typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                            await downloadStoryPng({
+                              petName: pet.title,
+                              location: pet.locationName,
+                              lostTime: pet.lostTime,
+                              features: featureText,
+                              phone: isPrivacyProtectionEnabled ? "" : pet.phone || "",
+                              petImage: pet.photoUrl || "",
+                              mapSnapshotUrl: "",
+                              qrUrl: `${origin}/sos/${encodeURIComponent(pet.id)}`,
+                            });
+                            showToast("📱 已下載 IG Story / WhatsApp 轉發圖（1080×1920）", "success");
+                          } catch {
+                            showToast("生成轉發圖失敗，請稍後再試", "error");
+                          } finally {
+                            setIsDownloadingStory(false);
+                          }
+                        }}
+                        className="rounded-xl border border-orange-300 bg-white px-3 py-3 text-center text-xs font-black text-orange-800 shadow-sm transition hover:bg-orange-100 disabled:opacity-60"
+                      >
+                        {isDownloadingStory ? "⏳ 生成圖中…" : "📱 下載 IG Story 圖"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const origin =
+                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                          const copy = buildSosSocialPostCopy({
+                            id: pet.id,
+                            title: pet.title,
+                            caseType: pet.caseType,
+                            district: pet.district,
+                            locationName: pet.locationName,
+                            lostTime: pet.lostTime,
+                            breed: pet.breed,
+                            features: featureText,
+                            phone: pet.phone,
+                            hidePhone: isPrivacyProtectionEnabled,
+                            origin,
+                          });
+                          try {
+                            await navigator.clipboard.writeText(copy);
+                            showToast("📣 已複製 FB / IG / Threads / WhatsApp 轉發文案！", "success");
+                          } catch {
+                            showToast("複製失敗，請手動複製連結", "error");
+                          }
+                        }}
+                        className="flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
+                      >
+                        📣 複製社交文案
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const origin =
+                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                          const copy = buildSosSocialPostCopy({
+                            id: pet.id,
+                            title: pet.title,
+                            caseType: pet.caseType,
+                            district: pet.district,
+                            locationName: pet.locationName,
+                            lostTime: pet.lostTime,
+                            breed: pet.breed,
+                            features: featureText,
+                            phone: pet.phone,
+                            hidePhone: isPrivacyProtectionEnabled,
+                            origin,
+                          });
+                          window.open(`https://wa.me/?text=${encodeURIComponent(copy)}`, "_blank", "noopener,noreferrer");
+                        }}
+                        className="flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-600 px-3 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                      >
+                        💬 轉發 WhatsApp
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="md:col-span-2">

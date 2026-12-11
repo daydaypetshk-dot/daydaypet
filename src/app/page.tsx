@@ -161,7 +161,7 @@ const DEFAULT_MAP_LEGEND_FILTERS: MapLegendFilterState = {
 };
 
 const HONG_KONG_DISTRICTS: Record<string, { center: [number, number]; zoom: number }> = {
-  全部: { center: [22.3193, 114.1694], zoom: 11 },
+  全部: { center: [22.3193, 114.1694], zoom: 12 },
   中西區: { center: [22.2867, 114.1557], zoom: 14 },
   灣仔區: { center: [22.2797, 114.1717], zoom: 14 },
   東區: { center: [22.2841, 114.2241], zoom: 14 },
@@ -1810,12 +1810,30 @@ export default function Home() {
   }, [supabase]);
 
   useEffect(() => {
+    setSelectedDistrict("全部");
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "life") return;
+    if (filteredGuideItems.length === 1 && filteredGuideItems[0].position) {
+      setGuideMapFocus({ center: filteredGuideItems[0].position, zoom: 15 });
+      return;
+    }
+    if (
+      filteredGuideItems.length > 1 &&
+      selectedDistrict === "全部" &&
+      (guideSearchQuery.trim().length > 0 || lifeGuideSubcategory !== "all")
+    ) {
+      setGuideMapFocus({ center: HONG_KONG_DISTRICTS["全部"].center, zoom: HONG_KONG_DISTRICTS["全部"].zoom });
+    }
+  }, [mode, filteredGuideItems, guideSearchQuery, lifeGuideSubcategory, selectedDistrict]);
+
+  useEffect(() => {
     if (mode !== "sos") return;
     if (!remoteCases || remoteCases.length === 0) return;
     if (didAutoFocusRemoteCasesRef.current) return;
     didAutoFocusRemoteCasesRef.current = true;
-    setSosMapFocus({ center: remoteCases[0].position, zoom: 15 });
-    showToast("📍 已載入最新案件，地圖已自動跳到該位置。", "success");
+    setSosMapFocus({ center: HONG_KONG_DISTRICTS["全部"].center, zoom: HONG_KONG_DISTRICTS["全部"].zoom });
   }, [mode, remoteCases]);
 
   useEffect(() => {
@@ -2078,8 +2096,8 @@ export default function Home() {
     setReportMapFocus(null);
     setSosMapFocus({ center: c.position, zoom: 16 });
     setFocusedPetId(c.id);
+    setSelectedPetId(c.id);
     setIsMobileExpanded(false);
-    setSelectedPetId("");
   }, []);
 
   const handleGuidePlaceClick = useCallback((item: LifeGuideItem) => {
@@ -2187,6 +2205,7 @@ export default function Home() {
     setIsQuickDownloading(true);
     try {
       await downloadPosterPdf(toPosterValuesFromCase(selectedPet));
+      showToast("📄 已成功生成並下載 A4 街招 PDF！", "success");
     } catch (e) {
       const msg = e instanceof Error && e.message ? e.message : "生成失敗，請稍後再試。";
       alert(msg);
@@ -3135,8 +3154,25 @@ export default function Home() {
         >
           <div className="flex h-full flex-col border-r border-slate-200">
             <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur">
-              <div className="text-lg font-black text-slate-900">
-                {mode === "sos" ? "🐾 附近毛孩列表" : "📖 香港寵物指南列表"}
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-lg font-black text-slate-900">
+                  {mode === "sos" ? "🐾 附近毛孩列表" : "📖 香港寵物指南列表"}
+                </div>
+                {mode === "sos" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDistrict("全部");
+                      setSosMapFocus({
+                        center: HONG_KONG_DISTRICTS["全部"].center,
+                        zoom: HONG_KONG_DISTRICTS["全部"].zoom,
+                      });
+                    }}
+                    className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-200"
+                  >
+                    🗺️ 全港總覽
+                  </button>
+                ) : null}
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 text-sm font-semibold text-slate-600">
                 <span>

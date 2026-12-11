@@ -12,7 +12,7 @@ export default function AppToast({
   if (!message) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-4 z-[1600] flex justify-center px-4">
+    <div className="pointer-events-none fixed bottom-5 right-4 z-[1600] flex max-w-[calc(100vw-2rem)] justify-end sm:bottom-6 sm:right-6">
       <div
         className={[
           "pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 shadow-2xl",
