@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import GuidePlaceReviewsSection from "@/components/guide/GuidePlaceReviewsSection";
 import GuidePlaceShopSection from "@/components/guide/GuidePlaceShopSection";
 import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
+import MerchantClaimSection from "@/components/guide/MerchantClaimSection";
 import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
 import {
   buildGoogleMapsPlaceUrl,
@@ -169,7 +170,7 @@ export default function GuidePlaceDetailModal({
                   >
                     ✏️ 建議更正資料
                   </button>
-                  {!claimed && !isPublicPark ? (
+                  {!isPublicPark ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -178,10 +179,18 @@ export default function GuidePlaceDetailModal({
                           document.getElementById(`claim-section-${place.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
                         }, 60);
                       }}
-                      className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-3 py-1 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
-                      title="你是呢間商戶嘅店主或負責人？免費認領即可自助更新資料及回覆評論"
+                      className={
+                        claimed
+                          ? "inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1 text-xs font-black text-rose-700 ring-1 ring-rose-200 transition hover:bg-rose-100"
+                          : "inline-flex items-center gap-1 rounded-full bg-orange-500 px-3 py-1 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
+                      }
+                      title={
+                        claimed
+                          ? "如懷疑貴店已被他人冒認認領，按此提交證明申請奪回管理權"
+                          : "你是呢間商戶嘅店主或負責人？免費認領即可自助更新資料及回覆評論"
+                      }
                     >
-                      🏪 店主？免費認領
+                      {claimed ? "🚨 申訴／奪回認領" : "🏪 店主？免費認領"}
                     </button>
                   ) : null}
                 </div>
@@ -474,89 +483,15 @@ export default function GuidePlaceDetailModal({
                 onSummaryChange={setPlatformSummary}
               />
 
-              {!claimed && !isPublicPark ? (
-                <section
-                  id={`claim-section-${place.id}`}
-                  className="mt-6 rounded-3xl border border-amber-200/90 bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50/30 p-5 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-black text-amber-900 ring-1 ring-amber-300/70">
-                        🏪 商戶合作專區
-                      </span>
-                      <div className="mt-1.5 text-sm font-black text-slate-900">
-                        你是「{place.title}」負責人？
-                      </div>
-                      <div className="mt-1 text-xs font-semibold leading-relaxed text-slate-600">
-                        免開帳號、30 秒免費申請認領！批核後用同一電郵登入商戶中心即可自助更新資料、發布優惠及回覆評論。
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setClaimOpen((prev) => !prev)}
-                      className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-slate-800"
-                    >
-                      {claimOpen ? "收起申請表" : "申請免費認領 →"}
-                    </button>
-                  </div>
-
-                  {claimOpen ? (
-                    <form onSubmit={(e) => void handleSubmitClaim(e)} className="mt-4 space-y-3 border-t border-slate-200 pt-4">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <input
-                          required
-                          value={claimName}
-                          onChange={(e) => setClaimName(e.target.value)}
-                          placeholder="聯絡人姓名 *"
-                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                        />
-                        <input
-                          required
-                          value={claimPhone}
-                          onChange={(e) => setClaimPhone(e.target.value)}
-                          placeholder="商戶聯絡電話 *"
-                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                        />
-                        <input
-                          required
-                          type="email"
-                          value={claimEmail}
-                          onChange={(e) => setClaimEmail(e.target.value)}
-                          placeholder="商戶電郵 *"
-                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                        />
-                      </div>
-                      <textarea
-                        value={claimNote}
-                        onChange={(e) => setClaimNote(e.target.value)}
-                        rows={2}
-                        placeholder="補充證明（例如：商戶商業登記名、官方 Facebook / IG 或聯絡方式，方便管理員快速核實）"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
-                      />
-                      {claimFeedback ? (
-                        <div
-                          className={[
-                            "rounded-xl px-3 py-2 text-xs font-bold ring-1",
-                            claimFeedback.tone === "success"
-                              ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                              : "bg-red-50 text-red-700 ring-red-200",
-                          ].join(" ")}
-                        >
-                          {claimFeedback.text}
-                        </div>
-                      ) : null}
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="submit"
-                          disabled={submittingClaim}
-                          className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
-                        >
-                          {submittingClaim ? "提交中…" : "提交免費認領申請"}
-                        </button>
-                      </div>
-                    </form>
-                  ) : null}
-                </section>
+              {!isPublicPark ? (
+                <MerchantClaimSection
+                  sectionId={`claim-section-${place.id}`}
+                  placeId={place.id}
+                  placeName={place.title}
+                  claimed={claimed}
+                  open={claimOpen}
+                  onToggleOpen={() => setClaimOpen((prev) => !prev)}
+                />
               ) : null}
             </div>
           </div>

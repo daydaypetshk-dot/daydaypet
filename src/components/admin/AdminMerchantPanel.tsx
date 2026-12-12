@@ -17,11 +17,15 @@ type AdminClaimRow = {
   status: "pending" | "approved" | "rejected";
   admin_note: string | null;
   created_at: string;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
   guide_places?: {
     id: string;
     name: string;
     district: string;
     address: string;
+    business_status?: string;
+    metadata?: Record<string, unknown> | null;
   } | null;
 };
 
@@ -43,8 +47,39 @@ type AdminMerchantPanelProps = {
   showToast: (msg: string, tone?: "error" | "success") => void;
 };
 
+type VerifyChecks = {
+  docMatch: boolean;
+  publicPhoneConfirmed: boolean;
+  emailLinked: boolean;
+};
+
+function parseProofNote(raw: string) {
+  const text = String(raw || "");
+  const isDispute = text.includes("[申訴奪回認領]");
+  const proofTypeMatch = text.match(/\[證明類型\]\s*([^\n]+)/);
+  const proofImgMatch = text.match(/\[證明圖片\]\s*(https?:\/\/[^\s\n]+)/);
+  const extraMatch = text.match(/\[補充說明\]\s*([\s\S]+)/);
+  const plainNote =
+    !proofTypeMatch && !proofImgMatch && !isDispute
+      ? text.trim()
+      : (extraMatch?.[1] || "").trim();
+  return {
+    isDispute,
+    proofType: proofTypeMatch?.[1]?.trim() || null,
+    proofImageUrl: proofImgMatch?.[1]?.trim() || null,
+    plainNote,
+  };
+}
+
+function buildPublicPhoneWhatsApp(phone: string, message: string): string | null {
+  const digits = String(phone || "").replace(/[^\d]/g, "");
+  if (!digits) return null;
+  const full = digits.length === 8 ? `852${digits}` : digits;
+  return `https://wa.me/${full}?text=${encodeURIComponent(message)}`;
+}
+
 /**
- * Admin tab for approving merchant claim applications and managing paid Pro / Featured monetization tiers.
+ * Admin tab for verifying & approving merchant claim / dispute applications and managing paid tiers.
  */
 export default function AdminMerchantPanel({ visible, showToast }: AdminMerchantPanelProps) {
   const [claims, setClaims] = useState<AdminClaimRow[]>([]);
@@ -53,13 +88,14 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string>("");
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [checksByClaimId, setChecksByClaimId] = useState<Record<string, VerifyChecks>>({});
+  const [postApproveNotify, setPostApproveNotify] = useState<{
+    placeName: string;
+    publicPhone: string | null;
+    waUrl: string | null;
+  } | null>(null);
   const [editingClaimId, setEditingClaimId] = useState<string>("");
-  const [editDraft, setEditDraft] = useState<{
-    applicant_name: string;
-    applicant_phone: string;
-    applicant_email: string;
-    business_proof_note: string;
-  }>({
+  const [editDraft, setEditDraft] = useState({
     applicant_name: "",
     applicant_phone: "",
     applicant_email: "",
@@ -98,6 +134,18 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
       cancelled = true;
     };
   }, [reloadNonce, showToast, visible]);
+
+  const toggleCheck = (claimId: string, field: keyof VerifyChecks) => {
+    setChecksByClaimId((prev) => {
+      const cur = prev[claimId] ?? { docMatch: false, publicPhoneConfirmed: false, emailLinked: false };
+      return { ...prev, [claimId]: { ...cur, [field]: !cur[field] } };
+    });
+  };
+
+  const isAllChecked = (claimId: string) => {
+    const cur = checksByClaimId[claimId];
+    return Boolean(cur?.docMatch && cur?.publicPhoneConfirmed && cur?.emailLinked);
+  };
 
   const startEditClaim = (c: AdminClaimRow) => {
     setEditingClaimId(c.id);
@@ -158,8 +206,20 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
 
   const handleClaimAction = async (claim: AdminClaimRow, action: "approve_claim" | "reject_claim") => {
     if (busyId) return;
-    const label = action === "approve_claim" ? "批准認領" : "拒絕申請";
-    const ok = window.confirm(`確定要${label}「${claim.guide_places?.name || claim.place_id}」（申請人：${claim.applicant_name}）嗎？`);
+    const parsed = parseProofNote(claim.business_proof_note);
+    if (action === "approve_claim" && !isAllChecked(claim.id)) {
+      showToast("請先逐項勾選 3 項核實清單，確認無冒認後再批准認領。");
+      return;
+    }
+    const label =
+      action === "approve_claim"
+        ? parsed.isDispute
+          ? "核實並轉移商戶認領"
+          : "批准認領"
+        : "拒絕申請";
+    const ok = window.confirm(
+      `確定要${label}「${claim.guide_places?.name || claim.place_id}」（申請人：${claim.applicant_name}）嗎？`,
+    );
     if (!ok) return;
     setBusyId(claim.id);
     try {
@@ -168,9 +228,21 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, claimId: claim.id }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        publicPhone?: string | null;
+        notifyWhatsAppUrl?: string | null;
+      } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || `${label}失敗`);
-      showToast(`✅ 已${label}`, "success");
+      showToast(`✅ 已${label}並留底審批紀錄`, "success");
+      if (action === "approve_claim") {
+        setPostApproveNotify({
+          placeName: claim.guide_places?.name || "該商戶",
+          publicPhone: json.publicPhone ?? null,
+          waUrl: json.notifyWhatsAppUrl ?? null,
+        });
+      }
       reload();
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : `${label}失敗`);
@@ -217,7 +289,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
         <div>
           <div className="text-base font-black text-slate-900">🏪 商戶認領審批與變現方案管理</div>
           <div className="mt-1 text-xs font-semibold text-slate-500">
-            審批診所／寵物商戶認領申請，並一鍵開通 Pro 優惠橫幅或 Featured 精選置頂方案
+            核實證明文件與店舖公開電話後批准認領（自動留底管理員審批紀錄），並管理 Pro / Featured 推廣方案
           </div>
         </div>
         <button
@@ -230,6 +302,38 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
         </button>
       </div>
 
+      {postApproveNotify ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-sm">
+          <div className="min-w-0 flex-1 text-xs font-bold leading-relaxed text-emerald-950">
+            <div>
+              🔔 <strong>安全防冒認提示</strong>：「{postApproveNotify.placeName}」已完成認領！建議即刻通知店舖原本嘅公開電話
+              {postApproveNotify.publicPhone ? `（${postApproveNotify.publicPhone}）` : ""}，確保真負責人知情。
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {postApproveNotify.waUrl ? (
+              <a
+                href={postApproveNotify.waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
+              >
+                📲 一鍵 WhatsApp 通知店舖原電話
+              </a>
+            ) : (
+              <span className="text-xs font-bold text-slate-500">（指南條目未有公開電話）</span>
+            )}
+            <button
+              type="button"
+              onClick={() => setPostApproveNotify(null)}
+              className="rounded-xl bg-white px-2.5 py-2 text-xs font-bold text-slate-600 ring-1 ring-slate-200"
+            >
+              關閉
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {migrationPending ? (
         <div className="rounded-2xl bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
           尚未建立商戶認領與方案資料表，請先到 Supabase SQL Editor 執行 `supabase/migrations/046_pet_industries_and_merchant_portal.sql`。
@@ -237,143 +341,302 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
       ) : null}
 
       <div>
-        <div className="text-sm font-black text-slate-900">📋 商戶認領申請列表（{claims.length}）</div>
-        <div className="mt-3 space-y-2.5">
+        <div className="text-sm font-black text-slate-900">📋 商戶認領與申訴列表（{claims.length}）</div>
+        <div className="mt-3 space-y-3">
           {claims.length === 0 ? (
             <div className="rounded-2xl bg-slate-50 px-4 py-4 text-sm font-semibold text-slate-500">
               目前未有商戶認領申請。
             </div>
           ) : (
-            claims.map((c) => (
-              <div key={c.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-black text-slate-900">
-                        {c.guide_places?.name || c.place_id}
-                      </span>
-                      <span
-                        className={[
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-black",
-                          c.status === "approved"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : c.status === "rejected"
-                              ? "bg-red-50 text-red-700"
-                              : "bg-amber-50 text-amber-800",
-                        ].join(" ")}
-                      >
-                        {c.status === "approved" ? "已批准" : c.status === "rejected" ? "已拒絕" : "待審批"}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs font-semibold text-slate-600">
-                      申請人：{c.applicant_name} · 📞 {c.applicant_phone} · ✉️ {c.applicant_email}
-                    </div>
-                    {c.business_proof_note ? (
-                      <div className="mt-1 text-xs font-medium text-slate-500">
-                        證明備註：{c.business_proof_note}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => (editingClaimId === c.id ? setEditingClaimId("") : startEditClaim(c))}
-                      disabled={busyId === c.id}
-                      className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-60"
-                    >
-                      {editingClaimId === c.id ? "取消編輯" : "✏️ 編輯資料"}
-                    </button>
-                    {c.status === "pending" ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void handleClaimAction(c, "approve_claim")}
-                          disabled={busyId === c.id}
-                          className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+            claims.map((c) => {
+              const parsed = parseProofNote(c.business_proof_note);
+              const publicPhone = String(c.guide_places?.metadata?.phone ?? "").trim();
+              const verifyWaUrl = buildPublicPhoneWhatsApp(
+                publicPhone,
+                `你好，這裡是「日日寵 DayDayPet」管理團隊。我哋收到「${c.guide_places?.name || "貴店"}」嘅商戶認領申請（申請人：${c.applicant_name}），想同你確認係咪貴店本人申請？`,
+              );
+              const postWaUrl = buildPublicPhoneWhatsApp(
+                publicPhone,
+                `你好，這裡是「日日寵 DayDayPet」。你嘅店舖「${c.guide_places?.name || "貴店"}」已於日日寵完成商戶認領，如非你本人申請，請即聯絡我哋處理，多謝！`,
+              );
+              const checks = checksByClaimId[c.id] ?? {
+                docMatch: false,
+                publicPhoneConfirmed: false,
+                emailLinked: false,
+              };
+              const allChecked = checks.docMatch && checks.publicPhoneConfirmed && checks.emailLinked;
+
+              return (
+                <div
+                  key={c.id}
+                  className={[
+                    "rounded-2xl border p-4",
+                    parsed.isDispute
+                      ? "border-rose-300 bg-rose-50/40"
+                      : "border-slate-200 bg-slate-50/50",
+                  ].join(" ")}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-black text-slate-900">
+                          {c.guide_places?.name || c.place_id}
+                        </span>
+                        {parsed.isDispute ? (
+                          <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                            🚨 申訴奪回認領
+                          </span>
+                        ) : null}
+                        <span
+                          className={[
+                            "rounded-full px-2.5 py-0.5 text-[11px] font-black",
+                            c.status === "approved"
+                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                              : c.status === "rejected"
+                                ? "bg-red-50 text-red-700 ring-1 ring-red-200"
+                                : "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+                          ].join(" ")}
                         >
-                          ✅ 批准認領
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleClaimAction(c, "reject_claim")}
-                          disabled={busyId === c.id}
-                          className="rounded-xl bg-amber-600 px-3 py-2 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-60"
-                        >
-                          ✕ 拒絕
-                        </button>
-                      </>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteClaim(c)}
-                      disabled={busyId === c.id}
-                      className="rounded-xl bg-red-600 px-3 py-2 text-xs font-black text-white hover:bg-red-700 disabled:opacity-60"
-                    >
-                      🗑️ 刪除
-                    </button>
-                  </div>
-                </div>
-                {editingClaimId === c.id ? (
-                  <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3">
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black text-slate-600">申請人姓名 *</label>
-                        <input
-                          type="text"
-                          value={editDraft.applicant_name}
-                          onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_name: e.target.value }))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                        />
+                          {c.status === "approved" ? "已批准" : c.status === "rejected" ? "已拒絕" : "待審批"}
+                        </span>
+                        {parsed.proofType ? (
+                          <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-800 ring-1 ring-sky-200">
+                            📎 {parsed.proofType}
+                          </span>
+                        ) : null}
                       </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black text-slate-600">聯絡電話 *</label>
-                        <input
-                          type="text"
-                          value={editDraft.applicant_phone}
-                          onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_phone: e.target.value }))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                        />
+
+                      <div className="mt-1.5 text-xs font-semibold text-slate-700">
+                        申請人：{c.applicant_name} · 📞 {c.applicant_phone} · ✉️ {c.applicant_email}
                       </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-black text-slate-600">商戶電郵（同步綁定帳號）*</label>
-                        <input
-                          type="email"
-                          value={editDraft.applicant_email}
-                          onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_email: e.target.value }))}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                        />
+
+                      {c.guide_places?.address ? (
+                        <div className="mt-1 text-xs font-medium text-slate-500">
+                          📍 指南地址：{c.guide_places.district} · {c.guide_places.address}
+                        </div>
+                      ) : null}
+
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
+                        <span>🏪 指南原本公開電話：</span>
+                        {publicPhone ? (
+                          <>
+                            <a
+                              href={`tel:${publicPhone.replace(/[^\d+]/g, "")}`}
+                              className="font-black text-emerald-700 underline underline-offset-2"
+                            >
+                              {publicPhone}
+                            </a>
+                            {verifyWaUrl && c.status === "pending" ? (
+                              <a
+                                href={verifyWaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-black text-emerald-800 hover:bg-emerald-200"
+                              >
+                                💬 WhatsApp 公開電話核實
+                              </a>
+                            ) : null}
+                            {postWaUrl && c.status === "approved" ? (
+                              <a
+                                href={postWaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-black text-sky-800 hover:bg-sky-200"
+                              >
+                                📲 WhatsApp 通知原公開電話
+                              </a>
+                            ) : null}
+                          </>
+                        ) : (
+                          <span className="text-slate-400">未有公開電話（請以證明文件／官網核實）</span>
+                        )}
                       </div>
+
+                      {parsed.proofImageUrl ? (
+                        <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2">
+                          <a href={parsed.proofImageUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                            <img
+                              src={parsed.proofImageUrl}
+                              alt="商戶證明文件"
+                              className="h-16 w-24 rounded-lg object-cover ring-1 ring-black/10 transition hover:opacity-90"
+                            />
+                          </a>
+                          <div className="min-w-0 flex-1 text-xs">
+                            <div className="font-black text-slate-800">
+                              已上載證明圖片（{parsed.proofType || "證明文件"}）
+                            </div>
+                            <a
+                              href={parsed.proofImageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-0.5 inline-block font-bold text-sky-700 underline underline-offset-2"
+                            >
+                              🔍 按此開啟原圖核對公司名及地址 →
+                            </a>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-2 inline-block rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+                          ⚠️ 此舊申請未附證明圖片，請務必致電指南公開電話核實
+                        </div>
+                      )}
+
+                      {parsed.plainNote ? (
+                        <div className="mt-1.5 text-xs font-medium text-slate-600">
+                          備註：{parsed.plainNote}
+                        </div>
+                      ) : null}
+
+                      {c.admin_note ? (
+                        <div className="mt-2 rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-700 whitespace-pre-wrap">
+                          🗂️ {c.admin_note}
+                        </div>
+                      ) : null}
                     </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-black text-slate-600">證明備註</label>
-                      <input
-                        type="text"
-                        value={editDraft.business_proof_note}
-                        onChange={(e) => setEditDraft((prev) => ({ ...prev, business_proof_note: e.target.value }))}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                      />
-                    </div>
-                    <div className="flex justify-end gap-2">
+
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => setEditingClaimId("")}
-                        className="rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-300"
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveEditClaim(c.id)}
+                        onClick={() => (editingClaimId === c.id ? setEditingClaimId("") : startEditClaim(c))}
                         disabled={busyId === c.id}
-                        className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                        className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-60"
                       >
-                        {busyId === c.id ? "儲存中…" : "💾 儲存修改"}
+                        {editingClaimId === c.id ? "取消編輯" : "✏️ 編輯資料"}
+                      </button>
+                      {c.status === "pending" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleClaimAction(c, "approve_claim")}
+                            disabled={busyId === c.id || !allChecked}
+                            title={!allChecked ? "請先完成下方 3 項核實清單再批准" : ""}
+                            className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+                          >
+                            {parsed.isDispute ? "✅ 核實並轉移綁定" : "✅ 批准認領"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleClaimAction(c, "reject_claim")}
+                            disabled={busyId === c.id}
+                            className="rounded-xl bg-amber-600 px-3 py-2 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-60"
+                          >
+                            ✕ 拒絕
+                          </button>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteClaim(c)}
+                        disabled={busyId === c.id}
+                        className="rounded-xl bg-red-600 px-3 py-2 text-xs font-black text-white hover:bg-red-700 disabled:opacity-60"
+                      >
+                        🗑️ 刪除
                       </button>
                     </div>
                   </div>
-                ) : null}
-              </div>
-            ))
+
+                  {/* Mandatory 3-point anti-impersonation verification checklist for pending claims */}
+                  {c.status === "pending" ? (
+                    <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
+                      <div className="text-xs font-black text-amber-950">
+                        🛡️ 管理員防冒認核實清單（必須逐項確認後方可按「{parsed.isDispute ? "核實並轉移綁定" : "批准認領"}」）：
+                      </div>
+                      <div className="mt-2 space-y-1.5 text-xs font-semibold text-slate-800">
+                        <label className="flex cursor-pointer items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checks.docMatch}
+                            onChange={() => toggleCheck(c.id, "docMatch")}
+                            className="mt-0.5 h-4 w-4 accent-emerald-600"
+                          />
+                          <span>證明文件公司名／地址同指南條目吻合</span>
+                        </label>
+                        <label className="flex cursor-pointer items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checks.publicPhoneConfirmed}
+                            onChange={() => toggleCheck(c.id, "publicPhoneConfirmed")}
+                            className="mt-0.5 h-4 w-4 accent-emerald-600"
+                          />
+                          <span>
+                            已致電／WhatsApp 指南入面嘅公開電話（唔係申請人填寫嘅號碼），對方確認係佢哋申請
+                          </span>
+                        </label>
+                        <label className="flex cursor-pointer items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checks.emailLinked}
+                            onChange={() => toggleCheck(c.id, "emailLinked")}
+                            className="mt-0.5 h-4 w-4 accent-emerald-600"
+                          />
+                          <span>申請電郵同店舖有關連（公司電郵，或已用文件補足核實）</span>
+                        </label>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {editingClaimId === c.id ? (
+                    <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-black text-slate-600">申請人姓名 *</label>
+                          <input
+                            type="text"
+                            value={editDraft.applicant_name}
+                            onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_name: e.target.value }))}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-black text-slate-600">聯絡電話 *</label>
+                          <input
+                            type="text"
+                            value={editDraft.applicant_phone}
+                            onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_phone: e.target.value }))}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-black text-slate-600">商戶電郵（同步綁定帳號）*</label>
+                          <input
+                            type="email"
+                            value={editDraft.applicant_email}
+                            onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_email: e.target.value }))}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-black text-slate-600">證明備註</label>
+                        <textarea
+                          rows={2}
+                          value={editDraft.business_proof_note}
+                          onChange={(e) => setEditDraft((prev) => ({ ...prev, business_proof_note: e.target.value }))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingClaimId("")}
+                          className="rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-300"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveEditClaim(c.id)}
+                          disabled={busyId === c.id}
+                          className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {busyId === c.id ? "儲存中…" : "💾 儲存修改"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
           )}
         </div>
       </div>
@@ -389,34 +652,49 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
             claimedPlaces.map((p) => (
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4">
                 <div>
-                  <div className="text-sm font-black text-slate-900">{p.name}</div>
-                  <div className="mt-0.5 text-xs font-semibold text-slate-500">
-                    {p.district} · 目前方案：
-                    <span className="font-black text-slate-900">{(p.plan_tier || "free").toUpperCase()}</span>
-                    {p.featured_until ? `（置頂至 ${p.featured_until.slice(0, 10)}）` : ""}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-black text-slate-900">{p.name}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-black text-slate-700">
+                      {p.district}
+                    </span>
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-900">
+                      {p.plan_tier === "featured" || p.is_featured
+                        ? "👑 Featured 精選置頂"
+                        : p.plan_tier === "pro"
+                          ? "⭐ Pro 專業版"
+                          : "🆓 免費認證"}
+                    </span>
                   </div>
+                  <div className="mt-1 text-xs font-medium text-slate-500">{p.address}</div>
+                  {p.promo_title ? (
+                    <div className="mt-1 text-xs font-bold text-amber-800">🎁 會員優惠：{p.promo_title}</div>
+                  ) : null}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(["free", "pro", "featured"] as const).map((tier) => (
-                    <button
-                      key={tier}
-                      type="button"
-                      disabled={busyId === p.id}
-                      onClick={() => void handleUpdateTier(p, tier)}
-                      className={[
-                        "rounded-xl px-3 py-1.5 text-xs font-black transition",
-                        (p.plan_tier || "free") === tier
-                          ? tier === "featured"
-                            ? "bg-amber-500 text-slate-950"
-                            : tier === "pro"
-                              ? "bg-emerald-600 text-white"
-                              : "bg-slate-900 text-white"
-                          : "bg-slate-100 text-slate-700 hover:bg-slate-200",
-                      ].join(" ")}
-                    >
-                      {tier === "featured" ? "👑 精選置頂 (30日)" : tier === "pro" ? "⭐ Pro 版" : "🆓 免費版"}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busyId === p.id}
+                    onClick={() => void handleUpdateTier(p, "free")}
+                    className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
+                  >
+                    🆓 設為免費版
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === p.id}
+                    onClick={() => void handleUpdateTier(p, "pro")}
+                    className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-black text-white hover:bg-sky-700 disabled:opacity-60"
+                  >
+                    ⭐ 開通 Pro 版
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === p.id}
+                    onClick={() => void handleUpdateTier(p, "featured")}
+                    className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+                  >
+                    👑 開通 30 日精選置頂
+                  </button>
                 </div>
               </div>
             ))

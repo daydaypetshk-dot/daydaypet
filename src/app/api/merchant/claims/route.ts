@@ -82,13 +82,19 @@ export async function POST(req: NextRequest) {
     applicant_email?: string;
     businessProofNote?: string;
     business_proof_note?: string;
+    proofType?: string;
+    proofImageUrl?: string;
+    claimType?: "claim" | "dispute";
   } | null;
 
   const placeId = String(body?.placeId ?? body?.place_id ?? "").trim();
   const applicantName = String(body?.applicantName ?? body?.applicant_name ?? "").trim();
   const applicantPhone = String(body?.applicantPhone ?? body?.applicant_phone ?? "").trim();
   const applicantEmail = String(body?.applicantEmail ?? body?.applicant_email ?? signedInUser?.email ?? "").trim().toLowerCase();
-  const businessProofNote = String(body?.businessProofNote ?? body?.business_proof_note ?? "").trim();
+  const rawNote = String(body?.businessProofNote ?? body?.business_proof_note ?? "").trim();
+  const proofType = String(body?.proofType ?? "商業登記證／店面相").trim();
+  const proofImageUrl = String(body?.proofImageUrl ?? "").trim();
+  const isDispute = body?.claimType === "dispute";
 
   if (!UUID_RE.test(placeId)) {
     return NextResponse.json({ error: "無效的商戶／場地 ID。" }, { status: 400 });
@@ -98,6 +104,12 @@ export async function POST(req: NextRequest) {
   }
   if (!EMAIL_RE.test(applicantEmail)) {
     return NextResponse.json({ error: "請填寫有效嘅電郵地址（用於日後綁定商戶中心）。" }, { status: 400 });
+  }
+  if (!proofImageUrl || !/^https?:\/\//i.test(proofImageUrl)) {
+    return NextResponse.json(
+      { error: "請先上載至少一張證明圖片（商業登記證副本、店面連招牌相片或商戶名片）。" },
+      { status: 400 },
+    );
   }
 
   const admin = supabaseAdmin();
@@ -109,8 +121,11 @@ export async function POST(req: NextRequest) {
 
   if (placeErr) return NextResponse.json({ error: placeErr.message }, { status: 500 });
   if (!place) return NextResponse.json({ error: "找不到該商戶／場地。" }, { status: 404 });
-  if (place.business_status === "claimed" && place.merchant_id) {
-    return NextResponse.json({ error: "此商戶已被認證認領，如有疑問請聯絡平台管理員。" }, { status: 409 });
+  if (!isDispute && place.business_status === "claimed" && place.merchant_id) {
+    return NextResponse.json(
+      { error: "此商戶已被認證認領。如你是真正負責人，請使用「申訴／奪回認領」提交證明。" },
+      { status: 409 },
+    );
   }
 
   const resolvedUserId =
@@ -132,8 +147,17 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (existingPending?.id) {
-    return NextResponse.json({ error: "此電郵／帳號已提交過該商戶的認領申請，正在等候管理員審批。" }, { status: 409 });
+    return NextResponse.json({ error: "此電郵／帳號已提交過該商戶的申請，正在等候管理員審批。" }, { status: 409 });
   }
+
+  const structuredProofNote = [
+    isDispute ? "[申訴奪回認領]" : "[商戶認領]",
+    `[證明類型] ${proofType}`,
+    `[證明圖片] ${proofImageUrl}`,
+    rawNote ? `[補充說明] ${rawNote}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const { data: inserted, error: insertErr } = await admin
     .from("merchant_claim_requests")
@@ -143,7 +167,7 @@ export async function POST(req: NextRequest) {
       applicant_name: applicantName,
       applicant_phone: applicantPhone,
       applicant_email: applicantEmail,
-      business_proof_note: businessProofNote,
+      business_proof_note: structuredProofNote,
       status: "pending",
     })
     .select("id,status")
@@ -153,12 +177,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: insertErr.message }, { status: 400 });
   }
 
-  const refCode = `CLM-${String(inserted.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const refPrefix = isDispute ? "DSP" : "CLM";
+  const refCode = `${refPrefix}-${String(inserted.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`;
   const siteBase = String(
     process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://traedaydaypet2026059um9.vercel.app",
   ).replace(/\/+$/, "");
   void sendAdminWhatsAppAlert(
-    `【日日寵商戶認領】${place.name}\n申請編號：${refCode}\n聯絡人：${applicantName}（${applicantPhone}）\n電郵：${applicantEmail}\n後台審批：${siteBase}/admin/dashboard`,
+    `【日日寵${isDispute ? "🚨 申訴奪回認領" : "商戶認領"}】${place.name}\n申請編號：${refCode}\n證明類型：${proofType}\n聯絡人：${applicantName}（${applicantPhone}）\n電郵：${applicantEmail}\n後台審批：${siteBase}/admin/dashboard`,
   ).catch(() => {});
 
   return NextResponse.json({ ok: true, claim: inserted, refCode });

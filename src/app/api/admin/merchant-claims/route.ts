@@ -42,7 +42,7 @@ export async function GET() {
     admin
       .from("merchant_claim_requests")
       .select(
-        "id,place_id,user_id,applicant_name,applicant_phone,applicant_email,business_proof_note,status,admin_note,created_at,reviewed_at,guide_places(id,name,district,address,business_status)",
+        "id,place_id,user_id,applicant_name,applicant_phone,applicant_email,business_proof_note,status,admin_note,created_at,reviewed_at,reviewed_by,guide_places(id,name,district,address,business_status,metadata)",
       )
       .order("created_at", { ascending: false })
       .limit(100),
@@ -171,7 +171,7 @@ export async function PATCH(req: NextRequest) {
 
     const { data: claim, error: claimErr } = await admin
       .from("merchant_claim_requests")
-      .select("id,place_id,user_id,status")
+      .select("id,place_id,user_id,status,business_proof_note,applicant_email,guide_places(name,metadata)")
       .eq("id", claimId)
       .maybeSingle();
 
@@ -188,11 +188,27 @@ export async function PATCH(req: NextRequest) {
         .eq("id", claim.place_id);
       if (placeErr) return NextResponse.json({ error: placeErr.message }, { status: 400 });
 
+      const proofTypeMatch = String(claim.business_proof_note || "").match(/\[證明類型\]\s*([^\n]+)/);
+      const proofTypeUsed = proofTypeMatch?.[1]?.trim() || "文件／電話核實";
+      const isDispute = String(claim.business_proof_note || "").includes("[申訴奪回認領]");
+      const hkTime = new Intl.DateTimeFormat("zh-HK", {
+        timeZone: "Asia/Hong_Kong",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date());
+      const adminLabel = guard.user.email || guard.user.id.slice(0, 8);
+      const auditLine = `[審批留底] ${isDispute ? "申訴奪回轉移" : "認領批准"}｜管理員：${adminLabel}｜時間：${hkTime}｜證明：${proofTypeUsed}｜已通過 3 項核實清單`;
+      const finalAdminNote = [auditLine, String(body.adminNote ?? "").trim()].filter(Boolean).join("\n");
+
       const { error: approveErr } = await admin
         .from("merchant_claim_requests")
         .update({
           status: "approved",
-          admin_note: String(body.adminNote ?? "").trim() || null,
+          admin_note: finalAdminNote,
           reviewed_by: guard.user.id,
           reviewed_at: new Date().toISOString(),
         })
@@ -212,7 +228,25 @@ export async function PATCH(req: NextRequest) {
         .eq("status", "pending")
         .neq("id", claimId);
 
-      return NextResponse.json({ ok: true });
+      const relatedPlace = Array.isArray(claim.guide_places) ? claim.guide_places[0] : claim.guide_places;
+      const meta = (relatedPlace?.metadata && typeof relatedPlace.metadata === "object"
+        ? relatedPlace.metadata
+        : {}) as Record<string, unknown>;
+      const publicPhone = String(meta.phone ?? "").trim();
+      const digits = publicPhone.replace(/[^\d]/g, "");
+      const waNumber = digits.length === 8 ? `852${digits}` : digits;
+      const placeName = String(relatedPlace?.name ?? "貴店");
+      const notifyMsg = `你好，這裡是「日日寵 DayDayPet」。你嘅店舖「${placeName}」已於日日寵完成商戶認領，如非你本人申請，請即回覆本訊息或到平台提出申訴，多謝！`;
+      const notifyWhatsAppUrl = waNumber
+        ? `https://wa.me/${waNumber}?text=${encodeURIComponent(notifyMsg)}`
+        : null;
+
+      return NextResponse.json({
+        ok: true,
+        auditNote: finalAdminNote,
+        publicPhone: publicPhone || null,
+        notifyWhatsAppUrl,
+      });
     }
 
     const { error: rejectErr } = await admin
