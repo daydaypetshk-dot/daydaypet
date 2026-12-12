@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
     businessProofNote?: string;
     business_proof_note?: string;
     proofType?: string;
-    proofImageUrl?: string;
+    proofPath?: string;
     claimType?: "claim" | "dispute";
   } | null;
 
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
   const applicantEmail = String(body?.applicantEmail ?? body?.applicant_email ?? signedInUser?.email ?? "").trim().toLowerCase();
   const rawNote = String(body?.businessProofNote ?? body?.business_proof_note ?? "").trim();
   const proofType = String(body?.proofType ?? "商業登記證／店面相").trim();
-  const proofImageUrl = String(body?.proofImageUrl ?? "").trim();
+  const proofPath = String(body?.proofPath ?? "").trim();
   const isDispute = body?.claimType === "dispute";
 
   if (!UUID_RE.test(placeId)) {
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
   if (!EMAIL_RE.test(applicantEmail)) {
     return NextResponse.json({ error: "請填寫有效嘅電郵地址（用於日後綁定商戶中心）。" }, { status: 400 });
   }
-  if (!proofImageUrl || !/^https?:\/\//i.test(proofImageUrl)) {
+  if (!/^claims\/[0-9a-f-]+\.(jpg|jpeg|png|webp|heic|heif)$/i.test(proofPath)) {
     return NextResponse.json(
       { error: "請先上載至少一張證明圖片（商業登記證副本、店面連招牌相片或商戶名片）。" },
       { status: 400 },
@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
   const structuredProofNote = [
     isDispute ? "[申訴奪回認領]" : "[商戶認領]",
     `[證明類型] ${proofType}`,
-    `[證明圖片] ${proofImageUrl}`,
+    `[證明檔案] ${proofPath}`,
     rawNote ? `[補充說明] ${rawNote}` : "",
   ]
     .filter(Boolean)

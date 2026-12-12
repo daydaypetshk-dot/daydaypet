@@ -14,6 +14,8 @@ type AdminClaimRow = {
   applicant_phone: string;
   applicant_email: string;
   business_proof_note: string;
+  signed_proof_url?: string | null;
+  is_private_proof?: boolean;
   status: "pending" | "approved" | "rejected";
   admin_note: string | null;
   created_at: string;
@@ -57,16 +59,16 @@ function parseProofNote(raw: string) {
   const text = String(raw || "");
   const isDispute = text.includes("[申訴奪回認領]");
   const proofTypeMatch = text.match(/\[證明類型\]\s*([^\n]+)/);
+  const proofPathMatch = text.match(/\[證明檔案\]\s*(claims\/[^\s\n]+)/);
   const proofImgMatch = text.match(/\[證明圖片\]\s*(https?:\/\/[^\s\n]+)/);
   const extraMatch = text.match(/\[補充說明\]\s*([\s\S]+)/);
-  const plainNote =
-    !proofTypeMatch && !proofImgMatch && !isDispute
-      ? text.trim()
-      : (extraMatch?.[1] || "").trim();
+  const hasStructured = Boolean(proofTypeMatch || proofPathMatch || proofImgMatch || isDispute || text.includes("[商戶認領]"));
+  const plainNote = !hasStructured ? text.trim() : (extraMatch?.[1] || "").trim();
   return {
     isDispute,
     proofType: proofTypeMatch?.[1]?.trim() || null,
-    proofImageUrl: proofImgMatch?.[1]?.trim() || null,
+    proofPath: proofPathMatch?.[1]?.trim() || null,
+    legacyPublicUrl: proofImgMatch?.[1]?.trim() || null,
     plainNote,
   };
 }
@@ -287,7 +289,12 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-base font-black text-slate-900">🏪 商戶認領審批與變現方案管理</div>
+          <div className="flex flex-wrap items-center gap-2 text-base font-black text-slate-900">
+            <span>🏪 商戶認領審批與變現方案管理</span>
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+              🛡️ 防冒認核實版 · {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7)}
+            </span>
+          </div>
           <div className="mt-1 text-xs font-semibold text-slate-500">
             核實證明文件與店舖公開電話後批准認領（自動留底管理員審批紀錄），並管理 Pro / Featured 推廣方案
           </div>
@@ -452,34 +459,45 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         )}
                       </div>
 
-                      {parsed.proofImageUrl ? (
-                        <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2">
-                          <a href={parsed.proofImageUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                            <img
-                              src={parsed.proofImageUrl}
-                              alt="商戶證明文件"
-                              className="h-16 w-24 rounded-lg object-cover ring-1 ring-black/10 transition hover:opacity-90"
-                            />
-                          </a>
-                          <div className="min-w-0 flex-1 text-xs">
-                            <div className="font-black text-slate-800">
-                              已上載證明圖片（{parsed.proofType || "證明文件"}）
+                      {(() => {
+                        const previewUrl = c.signed_proof_url || parsed.legacyPublicUrl;
+                        if (previewUrl) {
+                          return (
+                            <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2">
+                              <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                                <img
+                                  src={previewUrl}
+                                  alt="商戶證明文件"
+                                  className="h-16 w-24 rounded-lg object-cover ring-1 ring-black/10 transition hover:opacity-90"
+                                />
+                              </a>
+                              <div className="min-w-0 flex-1 text-xs">
+                                <div className="flex flex-wrap items-center gap-1.5 font-black text-slate-800">
+                                  <span>已上載證明圖片（{parsed.proofType || "證明文件"}）</span>
+                                  {c.is_private_proof ? (
+                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700 ring-1 ring-emerald-200">
+                                      🔒 私人加密桶（10分鐘簽名預覽）
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <a
+                                  href={previewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 inline-block font-bold text-sky-700 underline underline-offset-2"
+                                >
+                                  🔍 按此開啟原圖核對公司名及地址 →
+                                </a>
+                              </div>
                             </div>
-                            <a
-                              href={parsed.proofImageUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-0.5 inline-block font-bold text-sky-700 underline underline-offset-2"
-                            >
-                              🔍 按此開啟原圖核對公司名及地址 →
-                            </a>
+                          );
+                        }
+                        return (
+                          <div className="mt-2 inline-block rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+                            ⚠️ 此舊申請未附證明圖片，請務必致電指南公開電話核實
                           </div>
-                        </div>
-                      ) : (
-                        <div className="mt-2 inline-block rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">
-                          ⚠️ 此舊申請未附證明圖片，請務必致電指南公開電話核實
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {parsed.plainNote ? (
                         <div className="mt-1.5 text-xs font-medium text-slate-600">

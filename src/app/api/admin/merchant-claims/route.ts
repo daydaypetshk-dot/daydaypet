@@ -67,8 +67,30 @@ export async function GET() {
     return NextResponse.json({ error: claimsRes.error.message }, { status: 500 });
   }
 
+  const rawClaims = claimsRes.data ?? [];
+  const enrichedClaims = await Promise.all(
+    rawClaims.map(async (row) => {
+      const note = String(row.business_proof_note ?? "");
+      const privateMatch = note.match(/\[證明檔案\]\s*(claims\/[0-9a-f-]+\.[a-z0-9]+)/i);
+      let signedProofUrl: string | null = null;
+      let isPrivateProof = false;
+      if (privateMatch?.[1]) {
+        isPrivateProof = true;
+        const { data: signedData } = await admin.storage
+          .from("merchant-proofs")
+          .createSignedUrl(privateMatch[1], 600);
+        signedProofUrl = signedData?.signedUrl ?? null;
+      }
+      return {
+        ...row,
+        signed_proof_url: signedProofUrl,
+        is_private_proof: isPrivateProof,
+      };
+    }),
+  );
+
   return NextResponse.json({
-    claims: claimsRes.data ?? [],
+    claims: enrichedClaims,
     claimedPlaces: claimedPlacesRes.error ? [] : (claimedPlacesRes.data ?? []),
   });
 }

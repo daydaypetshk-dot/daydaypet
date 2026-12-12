@@ -30,7 +30,8 @@ export default function MerchantClaimSection({
   const [applicantPhone, setApplicantPhone] = useState("");
   const [applicantEmail, setApplicantEmail] = useState("");
   const [proofType, setProofType] = useState(PROOF_TYPE_OPTIONS[0]);
-  const [proofImageUrl, setProofImageUrl] = useState("");
+  const [proofPath, setProofPath] = useState("");
+  const [proofPreviewUrl, setProofPreviewUrl] = useState("");
   const [uploadingProof, setUploadingProof] = useState(false);
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -45,15 +46,17 @@ export default function MerchantClaimSection({
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/guide-submissions/upload-photo", {
+      const res = await fetch("/api/merchant/claims/upload-proof", {
         method: "POST",
         body: fd,
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null;
-      if (!res.ok || !json?.ok || !json.url) {
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; proofPath?: string; error?: string } | null;
+      if (!res.ok || !json?.ok || !json.proofPath) {
         throw new Error(json?.error || "證明圖片上載失敗，請稍後再試");
       }
-      setProofImageUrl(json.url);
+      if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+      setProofPath(json.proofPath);
+      setProofPreviewUrl(URL.createObjectURL(file));
     } catch (err) {
       setFeedback({
         tone: "error",
@@ -67,7 +70,7 @@ export default function MerchantClaimSection({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || uploadingProof) return;
-    if (!proofImageUrl) {
+    if (!proofPath) {
       setFeedback({
         tone: "error",
         text: "請先上載至少一張證明圖片（商業登記證副本、店面連招牌相片或商戶名片）。",
@@ -88,7 +91,7 @@ export default function MerchantClaimSection({
           applicantEmail: applicantEmail.trim(),
           businessProofNote: note.trim(),
           proofType,
-          proofImageUrl,
+          proofPath,
           claimType: isDispute ? "dispute" : "claim",
         }),
       });
@@ -104,7 +107,9 @@ export default function MerchantClaimSection({
       setApplicantName("");
       setApplicantPhone("");
       setApplicantEmail("");
-      setProofImageUrl("");
+      if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+      setProofPath("");
+      setProofPreviewUrl("");
       setNote("");
     } catch (err) {
       setFeedback({
@@ -211,17 +216,23 @@ export default function MerchantClaimSection({
                 ))}
               </select>
 
-              {proofImageUrl ? (
+              {proofPath ? (
                 <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5">
-                  <img
-                    src={proofImageUrl}
-                    alt="已上載證明預覽"
-                    className="h-10 w-12 rounded-lg object-cover ring-1 ring-black/10"
-                  />
-                  <span className="flex-1 text-xs font-black text-emerald-800">✅ 已上載證明圖片</span>
+                  {proofPreviewUrl ? (
+                    <img
+                      src={proofPreviewUrl}
+                      alt="已上載證明預覽"
+                      className="h-10 w-12 rounded-lg object-cover ring-1 ring-black/10"
+                    />
+                  ) : null}
+                  <span className="flex-1 text-xs font-black text-emerald-800">🔒 已加密上載證明（只供管理員審核）</span>
                   <button
                     type="button"
-                    onClick={() => setProofImageUrl("")}
+                    onClick={() => {
+                      if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+                      setProofPath("");
+                      setProofPreviewUrl("");
+                    }}
                     className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-black text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50"
                   >
                     重選
