@@ -405,6 +405,7 @@ export default function AdminDashboardPage() {
   const [loadingList, setLoadingList] = useState(false);
   const [selectedPetIds, setSelectedPetIds] = useState<string[]>([]);
   const [bulkDeletingPets, setBulkDeletingPets] = useState(false);
+  const [bulkApprovingPets, setBulkApprovingPets] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItems>({
     approved: [],
     pending: [],
@@ -2575,6 +2576,68 @@ export default function AdminDashboardPage() {
 
   const toggleSelectPetId = (id: string) => {
     setSelectedPetIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const onBulkApprovePets = async () => {
+    if (bulkApprovingPets || bulkDeletingPets || selectedPetIds.length === 0) return;
+    const selectedRows = items.filter((p) => selectedPetIds.includes(p.id));
+    const approvable = selectedRows.filter(
+      (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
+    );
+    const skippedCount = selectedRows.length - approvable.length;
+
+    if (approvable.length === 0) {
+      showToast("已選取嘅案件都未補全座標，請先按「編輯/補全座標」再批准上線。");
+      return;
+    }
+
+    const confirmMsg =
+      skippedCount > 0
+        ? `確定要批量批准 ${approvable.length} 筆已定位案件上線？（另有 ${skippedCount} 筆未補全座標會自動略過）`
+        : `確定要批量批准已選取嘅 ${approvable.length} 筆案件上線？`;
+    if (!window.confirm(confirmMsg)) return;
+
+    setBulkApprovingPets(true);
+    let okCount = 0;
+    let failCount = 0;
+    try {
+      const batchSize = 5;
+      for (let i = 0; i < approvable.length; i += batchSize) {
+        const chunk = approvable.slice(i, i + batchSize);
+        const results = await Promise.all(
+          chunk.map(async (pet) => {
+            try {
+              const res = await fetch("/api/admin/approve-pet", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  id: pet.id,
+                  status: "approved",
+                  district: pet.district ?? null,
+                }),
+              });
+              return res.ok;
+            } catch {
+              return false;
+            }
+          }),
+        );
+        for (const ok of results) {
+          if (ok) okCount++;
+          else failCount++;
+        }
+      }
+      setSelectedPetIds([]);
+      await refreshAllBoards(tab);
+      const parts = [`✅ 已批量批准 ${okCount} 筆案件上線`];
+      if (skippedCount > 0) parts.push(`略過 ${skippedCount} 筆未補全座標`);
+      if (failCount > 0) parts.push(`${failCount} 筆失敗`);
+      showToast(parts.join("・"), okCount > 0 ? "success" : "error");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "批量批准失敗");
+    } finally {
+      setBulkApprovingPets(false);
+    }
   };
 
   const onBulkDeletePets = async () => {
@@ -6604,28 +6667,40 @@ export default function AdminDashboardPage() {
                   />
                   <span>全選本頁（共 {items.length} 筆）</span>
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {selectedPetIds.length > 0 ? (
                     <>
                       <button
                         type="button"
                         onClick={() => setSelectedPetIds([])}
-                        disabled={bulkDeletingPets}
+                        disabled={bulkDeletingPets || bulkApprovingPets}
                         className="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 disabled:opacity-50"
                       >
                         取消選取
                       </button>
+                      {tab === "pending" ? (
+                        <button
+                          type="button"
+                          onClick={() => void onBulkApprovePets()}
+                          disabled={bulkApprovingPets || bulkDeletingPets}
+                          className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {bulkApprovingPets ? "批准中…" : `✅ 批量批准上線 (${selectedPetIds.length})`}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => void onBulkDeletePets()}
-                        disabled={bulkDeletingPets}
+                        disabled={bulkDeletingPets || bulkApprovingPets}
                         className="rounded-xl bg-red-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
                       >
                         {bulkDeletingPets ? "刪除中…" : `🗑️ 批量刪除已選 (${selectedPetIds.length})`}
                       </button>
                     </>
                   ) : (
-                    <span className="text-xs font-semibold text-slate-400">勾選左側方格即可批量刪除</span>
+                    <span className="text-xs font-semibold text-slate-400">
+                      {tab === "pending" ? "勾選左側方格即可批量批准或刪除" : "勾選左側方格即可批量刪除"}
+                    </span>
                   )}
                 </div>
               </div>
