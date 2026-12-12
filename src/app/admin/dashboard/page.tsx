@@ -306,13 +306,14 @@ function pad2(n: number) {
   return String(n).padStart(2, "0");
 }
 
-function parseIsoToLocalParts(value: string): { date: string; hour: string; minute: string } | null {
+function parseIsoToLocalParts(value: string): { date: string; hour: string; minute: string; second: string } | null {
   const d = new Date(value);
   if (!Number.isFinite(d.getTime())) return null;
   const date = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const hour = pad2(d.getHours());
   const minute = pad2(d.getMinutes());
-  return { date, hour, minute };
+  const second = pad2(d.getSeconds());
+  return { date, hour, minute, second };
 }
 
 function buildIsoFromLocalParts(date: string, hour: string, minute: string, second = "00") {
@@ -612,7 +613,7 @@ export default function AdminDashboardPage() {
     return parseIsoToLocalParts(editingPet.lost_time) ?? parseIsoToLocalParts(new Date().toISOString())!;
   }, [editingPet?.lost_time]);
 
-  const safeEditingTimeParts = editingTimeParts ?? { date: "", hour: "00", minute: "00" };
+  const safeEditingTimeParts = editingTimeParts ?? { date: "", hour: "00", minute: "00", second: "00" };
   const showToast = (message: string, tone: "error" | "success" = "error") => {
     setToastMessage(message);
     setToastTone(tone);
@@ -7630,6 +7631,7 @@ export default function AdminDashboardPage() {
                               e.target.value,
                               safeEditingTimeParts.hour,
                               safeEditingTimeParts.minute,
+                              safeEditingTimeParts.second,
                             );
                             updateEditingPet("lost_time", next);
                           }}

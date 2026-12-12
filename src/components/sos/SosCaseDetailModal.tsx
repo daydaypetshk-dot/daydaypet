@@ -109,7 +109,7 @@ export default function SosCaseDetailModal({
   const canOpenSourceHref = /^https?:\/\//i.test(sourceHref);
   const isPrivacyProtectionEnabled = pet.enablePrivacy !== false;
   const featureText = (() => {
-    const t = String(pet.features || "").trim();
+    const t = String(pet.features || "").replace(/\uFFFC/g, "").trim();
     if (!t) return "暫無描述";
     if (/^(na|n\/a|null|nil|無|未知)$/i.test(t)) return "暫無描述";
     return t;
