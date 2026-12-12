@@ -55,6 +55,57 @@ function normalizePhotonFeatures(features: PhotonFeature[], q: string): Normaliz
   return out;
 }
 
+async function geocodeWithHkAls(query: string): Promise<NormalizedGeocodeItem[]> {
+  try {
+    const url = `https://www.als.gov.hk/lookup?q=${encodeURIComponent(query)}&n=5`;
+    const res = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const json = (await res.json().catch(() => null)) as {
+      SuggestedAddress?: Array<{
+        Address?: {
+          PremisesAddress?: {
+            GeospatialInformation?: { Latitude?: string; Longitude?: string };
+            ChiPremisesAddress?: {
+              Region?: string;
+              ChiDistrict?: { DcDistrict?: string };
+              ChiStreet?: { LocationName?: string; StreetName?: string; BuildingNoFrom?: string };
+              BuildingName?: string;
+            };
+          };
+        };
+      }>;
+    } | null;
+
+    const list = Array.isArray(json?.SuggestedAddress) ? json.SuggestedAddress : [];
+    const out: NormalizedGeocodeItem[] = [];
+    for (const item of list) {
+      const premises = item?.Address?.PremisesAddress;
+      const geo = premises?.GeospatialInformation;
+      const lat = asNumber(geo?.Latitude);
+      const lng = asNumber(geo?.Longitude);
+      if (lat == null || lng == null) continue;
+      if (lat < 22.1 || lat > 22.6 || lng < 113.8 || lng > 114.5) continue;
+      const chi = premises?.ChiPremisesAddress;
+      const street = chi?.ChiStreet;
+      const parts = [
+        chi?.Region,
+        street?.LocationName,
+        street?.StreetName ? `${street.StreetName}${street.BuildingNoFrom ? `${street.BuildingNoFrom}號` : ""}` : "",
+        chi?.BuildingName,
+      ].filter(Boolean);
+      const label = parts.join("") || query;
+      out.push({ label, lat, lng });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function geocodeWithGoogleMaps(query: string) {
   const apiKey = String(process.env.GOOGLE_MAPS_API_KEY ?? "").trim();
   if (!apiKey) return null;
@@ -124,6 +175,12 @@ export async function GET(request: Request) {
 
     const trimmed = q.trim();
     if (!trimmed) return NextResponse.json([] satisfies NormalizedGeocodeItem[]);
+
+    // 1. Official Hong Kong Government ALS Geocoder (100% free, pinpoint accurate for HK Chinese streets/estates)
+    const alsResults = await geocodeWithHkAls(trimmed);
+    if (alsResults.length > 0) {
+      return NextResponse.json(alsResults);
+    }
 
     const googleResults = await geocodeWithGoogleMaps(trimmed).catch((error) => {
       console.error("Google Geocoding backend crash:", error);

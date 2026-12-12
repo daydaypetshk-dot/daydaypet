@@ -7855,7 +7855,7 @@ export default function AdminDashboardPage() {
                         </button>
                       </div>
                       <div className="mt-2 text-xs font-semibold leading-relaxed text-slate-500">
-                        使用 OpenStreetMap Nominatim 取第一個結果，並自動填入下方經緯度。
+                        優先使用香港政府官方地址查詢服務（ALS）精準定位，並自動填入下方經緯度。
                       </div>
                     </div>
 

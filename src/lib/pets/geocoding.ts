@@ -69,8 +69,16 @@ export async function geocodeAddressWithNominatim(query: string): Promise<Geocod
   const normalized = query.trim();
   if (!normalized) return null;
 
+  // Prefer official HK Gov ALS via /api/geocoding first (much more accurate for HK Chinese streets than Nominatim)
+  try {
+    const hkFirst = await geocodeHongKongAddress(normalized);
+    if (hkFirst) return hkFirst;
+  } catch {
+    // fallback to Nominatim below
+  }
+
   const params = new URLSearchParams({
-    q: normalized,
+    q: `${normalized} Hong Kong`,
     format: "json",
     limit: "1",
   });
