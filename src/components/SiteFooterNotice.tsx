@@ -104,6 +104,24 @@ function AttributionModal({ open, onClose }: { open: boolean; onClose: () => voi
         </div>
 
         <div className="mt-4 space-y-4 text-xs leading-relaxed text-slate-600 sm:text-sm">
+          <section className="rounded-2xl bg-emerald-50/70 p-3.5">
+            <h3 className="font-black text-slate-800">🐾 關於日日寵 DayDayPet</h3>
+            <p className="mt-1.5 leading-relaxed text-slate-700">
+              日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
+            </p>
+            <p className="mt-1.5 font-bold text-slate-800">
+              hkmamishop｜屯門澤豐花園商場地庫 LG30 號舖 · 聯絡 WhatsApp：
+              <a
+                href="https://wa.me/85293597785"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-700 underline underline-offset-2"
+              >
+                93597785
+              </a>
+            </p>
+          </section>
+
           <section className="rounded-2xl bg-slate-50 p-3.5">
             <h3 className="font-black text-slate-800">1. 公開資料來源備註</h3>
             <ul className="mt-2 list-disc space-y-1.5 pl-4">
@@ -170,13 +188,27 @@ export function SiteFooter() {
   return (
     <>
       <footer className="mt-12 border-t border-slate-200/80 bg-white/80">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1">
-            <p className="font-semibold text-slate-600">
-              © {new Date().getFullYear()} 日日寵 DayDayPet · 香港寵物資訊及尋寵平台
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-xs text-slate-500 sm:px-6 md:flex-row md:items-start md:justify-between">
+          <div className="max-w-2xl space-y-1.5">
+            <p className="font-black text-slate-800">
+              🐾 關於日日寵 DayDayPet
             </p>
-            <p className="leading-relaxed">
-              資料來源參考自康樂及文化事務署（LCSD）／資料一線通（DATA.GOV.HK）、Google Maps、OpenStreetMap 及熱心社群提供，實際營業與收費以商戶及機構最新公佈為準。
+            <p className="font-medium leading-relaxed text-slate-600">
+              日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
+            </p>
+            <p className="font-bold text-slate-700">
+              hkmamishop｜屯門澤豐花園商場地庫 LG30 號舖 ·{" "}
+              <a
+                href="https://wa.me/85293597785"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+              >
+                聯絡 WhatsApp：93597785
+              </a>
+            </p>
+            <p className="pt-1 text-[11px] leading-relaxed text-slate-500">
+              © {new Date().getFullYear()} 日日寵 DayDayPet · 資料來源參考自康樂及文化事務署（LCSD）／資料一線通（DATA.GOV.HK）、Google Maps、OpenStreetMap 及熱心社群提供，實際營業與收費以商戶及機構最新公佈為準。
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">

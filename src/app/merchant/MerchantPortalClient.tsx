@@ -91,6 +91,17 @@ export default function MerchantPortalClient() {
   const [loginEmail, setLoginEmail] = useState("");
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkNotice, setMagicLinkNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [fpsCopied, setFpsCopied] = useState(false);
+
+  const handleCopyFpsId = async () => {
+    try {
+      await navigator.clipboard.writeText("135397883");
+      setFpsCopied(true);
+      window.setTimeout(() => setFpsCopied(false), 2500);
+    } catch {
+      setToast({ tone: "success", text: "轉數快 FPS 識別碼：135397883" });
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -769,9 +780,9 @@ export default function MerchantPortalClient() {
                   </div>
                 ) : null}
 
-                {/* 3-step upgrade guide */}
+                {/* 3-step upgrade guide + FPS details */}
                 <div className="rounded-3xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-amber-50/70 p-5 shadow-sm">
-                  <div className="text-sm font-black text-slate-900">🚀 簡單 3 步升級開通（免信用卡・零手續費）</div>
+                  <div className="text-sm font-black text-slate-900">🚀 簡單 3 步升級開通（轉數快 FPS・免信用卡・零手續費）</div>
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
                       <div className="text-xs font-black text-emerald-700">第 1 步 · WhatsApp 聯絡</div>
@@ -780,9 +791,9 @@ export default function MerchantPortalClient() {
                       </div>
                     </div>
                     <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
-                      <div className="text-xs font-black text-emerald-700">第 2 步 · 轉數快 / PayMe 付款</div>
+                      <div className="text-xs font-black text-emerald-700">第 2 步 · 轉數快 FPS 付款</div>
                       <div className="mt-1 text-xs font-semibold text-slate-600">
-                        支援轉數快（FPS）／PayMe 付款，付款後截圖 WhatsApp 傳返嚟確認即可。
+                        以轉數快識別碼 <strong className="font-mono text-slate-900">135397883</strong> 付款，備註填店名，付款後截圖 WhatsApp 傳去 93597785 確認。
                       </div>
                     </div>
                     <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
@@ -791,6 +802,42 @@ export default function MerchantPortalClient() {
                         管理員確認收款後，一般於 1 個工作天內正式開通並設定到期日。
                       </div>
                     </div>
+                  </div>
+
+                  {/* FPS Payment Card */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white p-4">
+                    <div className="space-y-1 text-xs font-semibold text-slate-700">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
+                          💳 轉數快 FPS
+                        </span>
+                        <span className="text-sm font-black text-slate-900">
+                          識別碼：<span className="font-mono text-emerald-700">135397883</span>
+                        </span>
+                      </div>
+                      <div>
+                        收款人顯示：<strong className="text-slate-900">hkmamishop（日日寵營運公司）</strong>
+                      </div>
+                      <div className="text-slate-600">
+                        付款時請喺備註填店名，付款後截圖 WhatsApp 傳去{" "}
+                        <a
+                          href="https://wa.me/85293597785"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-black text-emerald-700 underline underline-offset-2"
+                        >
+                          93597785
+                        </a>{" "}
+                        確認，管理員確認收款後 1 個工作天內開通。
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyFpsId()}
+                      className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-slate-800"
+                    >
+                      {fpsCopied ? "✅ 已複製 135397883" : "📋 複製識別碼"}
+                    </button>
                   </div>
                 </div>
 
@@ -833,7 +880,7 @@ export default function MerchantPortalClient() {
                         💬 WhatsApp 聯絡升級
                       </a>
                       <p className="text-[11px] font-semibold leading-relaxed text-slate-500">
-                        💳 轉數快／PayMe 付款，付款後截圖 WhatsApp 傳返嚟確認；管理員確認收款後 1 個工作天內開通。
+                        💳 轉數快 FPS 識別碼 <strong className="font-mono text-slate-700">135397883</strong>（hkmamishop），備註填店名，付款後截圖 WhatsApp 傳去 93597785 確認，管理員確認收款後 1 個工作天內開通。
                       </p>
                     </div>
                   </div>
@@ -860,7 +907,7 @@ export default function MerchantPortalClient() {
                         💬 WhatsApp 聯絡升級
                       </a>
                       <p className="text-[11px] font-semibold leading-relaxed text-slate-500">
-                        💳 轉數快／PayMe 付款，付款後截圖 WhatsApp 傳返嚟確認；管理員確認收款後 1 個工作天內開通。
+                        💳 轉數快 FPS 識別碼 <strong className="font-mono text-slate-700">135397883</strong>（hkmamishop），備註填店名，付款後截圖 WhatsApp 傳去 93597785 確認，管理員確認收款後 1 個工作天內開通。
                       </p>
                     </div>
                   </div>
@@ -869,6 +916,23 @@ export default function MerchantPortalClient() {
             )}
           </>
         )}
+        <section className="mt-10 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="text-sm font-black text-slate-900">🐾 關於日日寵 DayDayPet</div>
+          <p className="mt-2 text-xs font-semibold leading-relaxed text-slate-600 sm:text-sm">
+            日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-bold text-slate-700">
+            <span>🏢 hkmamishop｜屯門澤豐花園商場地庫 LG30 號舖</span>
+            <a
+              href="https://wa.me/85293597785"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+            >
+              💬 聯絡 WhatsApp：93597785
+            </a>
+          </div>
+        </section>
       </main>
     </div>
   );
