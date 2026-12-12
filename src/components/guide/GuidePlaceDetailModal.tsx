@@ -546,21 +546,12 @@ export default function GuidePlaceDetailModal({
                         </div>
                       ) : null}
                       <div className="flex justify-end gap-2">
-                        {onRequestLogin ? (
-                          <button
-                            type="button"
-                            onClick={onRequestLogin}
-                            className="rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
-                          >
-                            尚未登入？先登入
-                          </button>
-                        ) : null}
                         <button
                           type="submit"
                           disabled={submittingClaim}
                           className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
                         >
-                          {submittingClaim ? "提交中…" : "提交認領申請"}
+                          {submittingClaim ? "提交中…" : "提交免費認領申請"}
                         </button>
                       </div>
                     </form>

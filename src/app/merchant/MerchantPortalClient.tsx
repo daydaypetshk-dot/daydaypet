@@ -325,7 +325,7 @@ export default function MerchantPortalClient() {
                   disabled={sendingMagicLink}
                   className="shrink-0 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
                 >
-                  {sendingMagicLink ? "寄送中…" : "✉️ 電郵登入"}
+                  {sendingMagicLink ? "寄送中…" : "✉️ 寄送驗證連結"}
                 </button>
               </form>
 
