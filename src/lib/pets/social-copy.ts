@@ -24,10 +24,24 @@ function formatHkTime(raw?: string | null) {
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
       hour12: false,
     }).formatToParts(d);
     const pick = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? "";
-    return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}`;
+    const datePart = `${pick("year")}-${pick("month")}-${pick("day")}`;
+    const sec = Number(pick("second"));
+    const fuzzyMap: Record<number, string> = {
+      1: "朝早",
+      2: "中午",
+      3: "下午",
+      4: "晚上",
+      5: "凌晨",
+      6: "時間不詳",
+    };
+    if (fuzzyMap[sec]) {
+      return `${datePart} ${fuzzyMap[sec]}`;
+    }
+    return `${datePart} ${pick("hour")}:${pick("minute")}`;
   } catch {
     return String(raw);
   }
@@ -55,7 +69,7 @@ export function buildSosSocialPostCopy(input: SocialCopyInput) {
     `📍 地點：${location}`,
     `⏰ 時間：${formatHkTime(input.lostTime)}`,
     ...(input.breed ? [`🏷️ 品種：${input.breed}`] : []),
-    `✨ 特徵／詳情：${String(input.features || "見詳情頁").trim()}`,
+    `✨ 特徵／詳情：${String(input.features || "見詳情頁").replace(/\uFFFC/g, "").trim()}`,
     hasUsablePhone
       ? `📞 聯絡電話 / WhatsApp：${cleanPhone}`
       : "📞 聯絡方式：請點下方日日寵連結即時回報目擊位置及聯絡報料人",

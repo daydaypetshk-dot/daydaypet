@@ -23,12 +23,23 @@ function isPreviewPublicPath(pathname: string): boolean {
   return false;
 }
 
+const SOCIAL_PREVIEW_BOT_RE =
+  /(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Line|Discordbot|Slackbot|LinkedInBot|Threads|Meta-ExternalAgent)/i;
+
+function isSocialPreviewAllowed(req: NextRequest, pathname: string): boolean {
+  if (!pathname.startsWith("/sos/") && !pathname.startsWith("/guide/")) {
+    return false;
+  }
+  const ua = req.headers.get("user-agent") || "";
+  return SOCIAL_PREVIEW_BOT_RE.test(ua);
+}
+
 export async function middleware(req: NextRequest) {
   const previewPassword = process.env.SITE_PREVIEW_PASSWORD?.trim() || "";
 
   if (previewPassword) {
     const { pathname, search } = req.nextUrl;
-    if (!isPreviewPublicPath(pathname)) {
+    if (!isPreviewPublicPath(pathname) && !isSocialPreviewAllowed(req, pathname)) {
       const cookieVal = req.cookies.get(PREVIEW_COOKIE_NAME)?.value || "";
       const expectedToken = await computePreviewAccessToken(previewPassword);
       if (cookieVal !== expectedToken) {

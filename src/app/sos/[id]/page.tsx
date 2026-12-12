@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   const locationName = pet ? getDisplayAddress(pet.location || "", pet.manual_address) : "";
   const locPrefix = locationName ? `${locationName}` : "香港";
-  const featureText = String(pet?.features || "").trim();
+  const featureText = String(pet?.features || "").replace(/\uFFFC/g, "").trim();
   const isReunited = pet?.status === "reunited";
   const caseType = String(pet?.case_type || "lost").toLowerCase();
 
@@ -99,6 +99,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       images: [
         {
           url: imageUrl,
+          width: 1200,
+          height: 630,
           alt: pet?.pet_name ? `${pet.pet_name} 尋寵相片` : "日日寵 DayDayPet 尋寵地圖",
         },
       ],
