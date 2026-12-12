@@ -53,6 +53,18 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string>("");
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [editingClaimId, setEditingClaimId] = useState<string>("");
+  const [editDraft, setEditDraft] = useState<{
+    applicant_name: string;
+    applicant_phone: string;
+    applicant_email: string;
+    business_proof_note: string;
+  }>({
+    applicant_name: "",
+    applicant_phone: "",
+    applicant_email: "",
+    business_proof_note: "",
+  });
 
   const reload = useCallback(() => setReloadNonce((n) => n + 1), []);
 
@@ -86,6 +98,63 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
       cancelled = true;
     };
   }, [reloadNonce, showToast, visible]);
+
+  const startEditClaim = (c: AdminClaimRow) => {
+    setEditingClaimId(c.id);
+    setEditDraft({
+      applicant_name: c.applicant_name || "",
+      applicant_phone: c.applicant_phone || "",
+      applicant_email: c.applicant_email || "",
+      business_proof_note: c.business_proof_note || "",
+    });
+  };
+
+  const handleSaveEditClaim = async (claimId: string) => {
+    if (busyId) return;
+    setBusyId(claimId);
+    try {
+      const res = await fetch("/api/admin/merchant-claims", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_claim",
+          claimId,
+          ...editDraft,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "儲存修改失敗");
+      showToast("✅ 已更新認領申請資料（如更改電郵已同步更新綁定帳號）", "success");
+      setEditingClaimId("");
+      reload();
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "儲存修改失敗");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleDeleteClaim = async (claim: AdminClaimRow) => {
+    if (busyId) return;
+    const ok = window.confirm(`確定要永久刪除「${claim.guide_places?.name || claim.place_id}」嘅呢筆認領紀錄嗎？`);
+    if (!ok) return;
+    setBusyId(claim.id);
+    try {
+      const res = await fetch("/api/admin/merchant-claims", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_claim", claimId: claim.id }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除失敗");
+      showToast("🗑️ 已刪除認領紀錄", "success");
+      reload();
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "刪除失敗");
+    } finally {
+      setBusyId("");
+    }
+  };
 
   const handleClaimAction = async (claim: AdminClaimRow, action: "approve_claim" | "reject_claim") => {
     if (busyId) return;
@@ -205,27 +274,104 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                       </div>
                     ) : null}
                   </div>
-                  {c.status === "pending" ? (
-                    <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => (editingClaimId === c.id ? setEditingClaimId("") : startEditClaim(c))}
+                      disabled={busyId === c.id}
+                      className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {editingClaimId === c.id ? "取消編輯" : "✏️ 編輯資料"}
+                    </button>
+                    {c.status === "pending" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleClaimAction(c, "approve_claim")}
+                          disabled={busyId === c.id}
+                          className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          ✅ 批准認領
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleClaimAction(c, "reject_claim")}
+                          disabled={busyId === c.id}
+                          className="rounded-xl bg-amber-600 px-3 py-2 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-60"
+                        >
+                          ✕ 拒絕
+                        </button>
+                      </>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteClaim(c)}
+                      disabled={busyId === c.id}
+                      className="rounded-xl bg-red-600 px-3 py-2 text-xs font-black text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      🗑️ 刪除
+                    </button>
+                  </div>
+                </div>
+                {editingClaimId === c.id ? (
+                  <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-black text-slate-600">申請人姓名 *</label>
+                        <input
+                          type="text"
+                          value={editDraft.applicant_name}
+                          onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_name: e.target.value }))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-black text-slate-600">聯絡電話 *</label>
+                        <input
+                          type="text"
+                          value={editDraft.applicant_phone}
+                          onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_phone: e.target.value }))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-black text-slate-600">商戶電郵（同步綁定帳號）*</label>
+                        <input
+                          type="email"
+                          value={editDraft.applicant_email}
+                          onChange={(e) => setEditDraft((prev) => ({ ...prev, applicant_email: e.target.value }))}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-black text-slate-600">證明備註</label>
+                      <input
+                        type="text"
+                        value={editDraft.business_proof_note}
+                        onChange={(e) => setEditDraft((prev) => ({ ...prev, business_proof_note: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => void handleClaimAction(c, "approve_claim")}
-                        disabled={busyId === c.id}
-                        className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                        onClick={() => setEditingClaimId("")}
+                        className="rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-300"
                       >
-                        ✅ 批准認領
+                        取消
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleClaimAction(c, "reject_claim")}
+                        onClick={() => void handleSaveEditClaim(c.id)}
                         disabled={busyId === c.id}
-                        className="rounded-xl bg-red-600 px-3 py-2 text-xs font-black text-white hover:bg-red-700 disabled:opacity-60"
+                        className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
                       >
-                        🗑️ 拒絕
+                        {busyId === c.id ? "儲存中…" : "💾 儲存修改"}
                       </button>
                     </div>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
             ))
           )}

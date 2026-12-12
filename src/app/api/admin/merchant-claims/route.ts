@@ -7,6 +7,31 @@ import { assertAdminServer } from "@/lib/auth/role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function resolveOrCreateUserIdByEmail(
+  admin: ReturnType<typeof supabaseAdmin>,
+  email: string,
+  name: string,
+  phone: string,
+): Promise<string | null> {
+  const normalized = email.trim().toLowerCase();
+  const { data: created, error: createErr } = await admin.auth.admin.createUser({
+    email: normalized,
+    email_confirm: true,
+    user_metadata: { full_name: name, phone, source: "merchant_claim_admin_edit" },
+  });
+  if (!createErr && created?.user?.id) return created.user.id;
+
+  for (let page = 1; page <= 5; page++) {
+    const { data: listData, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (listErr || !listData?.users?.length) break;
+    const found = listData.users.find((u) => (u.email || "").trim().toLowerCase() === normalized);
+    if (found?.id) return found.id;
+    if (listData.users.length < 200) break;
+  }
+  return null;
+}
 
 export async function GET() {
   const guard = await assertAdminServer();
@@ -53,9 +78,13 @@ export async function PATCH(req: NextRequest) {
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
   const body = (await req.json().catch(() => null)) as {
-    action?: "approve_claim" | "reject_claim" | "update_plan";
+    action?: "approve_claim" | "reject_claim" | "update_claim" | "delete_claim" | "update_plan";
     claimId?: string;
     adminNote?: string;
+    applicant_name?: string;
+    applicant_phone?: string;
+    applicant_email?: string;
+    business_proof_note?: string;
     placeId?: string;
     plan_tier?: "free" | "pro" | "featured";
     is_featured?: boolean;
@@ -65,6 +94,74 @@ export async function PATCH(req: NextRequest) {
   } | null;
 
   const admin = supabaseAdmin();
+
+  if (body?.action === "update_claim") {
+    const claimId = String(body.claimId ?? "").trim();
+    if (!UUID_RE.test(claimId)) {
+      return NextResponse.json({ error: "Invalid claimId" }, { status: 400 });
+    }
+    const applicant_name = String(body.applicant_name ?? "").trim();
+    const applicant_phone = String(body.applicant_phone ?? "").trim();
+    const applicant_email = String(body.applicant_email ?? "").trim().toLowerCase();
+    const business_proof_note = String(body.business_proof_note ?? "").trim();
+
+    if (!applicant_name || !applicant_phone || !applicant_email) {
+      return NextResponse.json({ error: "聯絡人姓名、電話及電郵不可為空。" }, { status: 400 });
+    }
+    if (!EMAIL_RE.test(applicant_email)) {
+      return NextResponse.json({ error: "請填寫有效電郵地址。" }, { status: 400 });
+    }
+
+    const { data: existing, error: fetchErr } = await admin
+      .from("merchant_claim_requests")
+      .select("id,place_id,user_id,applicant_email,status")
+      .eq("id", claimId)
+      .maybeSingle();
+
+    if (fetchErr) return NextResponse.json({ error: fetchErr.message }, { status: 500 });
+    if (!existing) return NextResponse.json({ error: "找不到該認領申請。" }, { status: 404 });
+
+    let nextUserId = existing.user_id;
+    if (applicant_email !== String(existing.applicant_email || "").trim().toLowerCase()) {
+      const resolved = await resolveOrCreateUserIdByEmail(admin, applicant_email, applicant_name, applicant_phone);
+      if (resolved) nextUserId = resolved;
+    }
+
+    const { error: updErr } = await admin
+      .from("merchant_claim_requests")
+      .update({
+        user_id: nextUserId,
+        applicant_name,
+        applicant_phone,
+        applicant_email,
+        business_proof_note,
+      })
+      .eq("id", claimId);
+    if (updErr) return NextResponse.json({ error: updErr.message }, { status: 400 });
+
+    // If already approved and email/user changed, sync guide_places.merchant_id too
+    if (existing.status === "approved" && nextUserId !== existing.user_id) {
+      await admin
+        .from("guide_places")
+        .update({ merchant_id: nextUserId })
+        .eq("id", existing.place_id);
+    }
+
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body?.action === "delete_claim") {
+    const claimId = String(body.claimId ?? "").trim();
+    if (!UUID_RE.test(claimId)) {
+      return NextResponse.json({ error: "Invalid claimId" }, { status: 400 });
+    }
+    const { error: delErr } = await admin
+      .from("merchant_claim_requests")
+      .delete()
+      .eq("id", claimId);
+    if (delErr) return NextResponse.json({ error: delErr.message }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
 
   if (body?.action === "approve_claim" || body?.action === "reject_claim") {
     const claimId = String(body.claimId ?? "").trim();
