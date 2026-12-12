@@ -5,8 +5,44 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { getSignedInUserServer } from "@/lib/auth/role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sendAdminWhatsAppAlert } from "@/lib/whatsapp/client";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function resolveOrCreateUserIdByEmail(
+  admin: ReturnType<typeof supabaseAdmin>,
+  email: string,
+  name: string,
+  phone: string,
+): Promise<string | null> {
+  const normalized = email.trim().toLowerCase();
+  const { data: created, error: createErr } = await admin.auth.admin.createUser({
+    email: normalized,
+    email_confirm: true,
+    user_metadata: {
+      full_name: name,
+      phone,
+      source: "merchant_claim_guest",
+    },
+  });
+  if (!createErr && created?.user?.id) {
+    return created.user.id;
+  }
+
+  // Email already exists in auth.users — look up existing user ID
+  for (let page = 1; page <= 5; page++) {
+    const { data: listData, error: listErr } = await admin.auth.admin.listUsers({
+      page,
+      perPage: 200,
+    });
+    if (listErr || !listData?.users?.length) break;
+    const found = listData.users.find((u) => (u.email || "").trim().toLowerCase() === normalized);
+    if (found?.id) return found.id;
+    if (listData.users.length < 200) break;
+  }
+  return null;
+}
 
 export async function GET() {
   const user = await getSignedInUserServer();
@@ -33,28 +69,35 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getSignedInUserServer();
-  if (!user) return NextResponse.json({ error: "請先登入會員帳號再提交商戶認領申請。" }, { status: 401 });
+  const signedInUser = await getSignedInUserServer().catch(() => null);
 
   const body = (await req.json().catch(() => null)) as {
     placeId?: string;
+    place_id?: string;
     applicantName?: string;
+    applicant_name?: string;
     applicantPhone?: string;
+    applicant_phone?: string;
     applicantEmail?: string;
+    applicant_email?: string;
     businessProofNote?: string;
+    business_proof_note?: string;
   } | null;
 
-  const placeId = String(body?.placeId ?? "").trim();
-  const applicantName = String(body?.applicantName ?? "").trim();
-  const applicantPhone = String(body?.applicantPhone ?? "").trim();
-  const applicantEmail = String(body?.applicantEmail ?? user.email ?? "").trim();
-  const businessProofNote = String(body?.businessProofNote ?? "").trim();
+  const placeId = String(body?.placeId ?? body?.place_id ?? "").trim();
+  const applicantName = String(body?.applicantName ?? body?.applicant_name ?? "").trim();
+  const applicantPhone = String(body?.applicantPhone ?? body?.applicant_phone ?? "").trim();
+  const applicantEmail = String(body?.applicantEmail ?? body?.applicant_email ?? signedInUser?.email ?? "").trim().toLowerCase();
+  const businessProofNote = String(body?.businessProofNote ?? body?.business_proof_note ?? "").trim();
 
   if (!UUID_RE.test(placeId)) {
     return NextResponse.json({ error: "無效的商戶／場地 ID。" }, { status: 400 });
   }
   if (!applicantName || !applicantPhone || !applicantEmail) {
     return NextResponse.json({ error: "請填寫聯絡人姓名、電話及電郵。" }, { status: 400 });
+  }
+  if (!EMAIL_RE.test(applicantEmail)) {
+    return NextResponse.json({ error: "請填寫有效嘅電郵地址（用於日後綁定商戶中心）。" }, { status: 400 });
   }
 
   const admin = supabaseAdmin();
@@ -70,23 +113,33 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "此商戶已被認證認領，如有疑問請聯絡平台管理員。" }, { status: 409 });
   }
 
+  const resolvedUserId =
+    signedInUser?.id ?? (await resolveOrCreateUserIdByEmail(admin, applicantEmail, applicantName, applicantPhone));
+
+  if (!resolvedUserId) {
+    return NextResponse.json(
+      { error: "系統暫時未能建立認領連結，請稍後再試或先登入商戶中心。" },
+      { status: 500 },
+    );
+  }
+
   const { data: existingPending } = await admin
     .from("merchant_claim_requests")
     .select("id")
     .eq("place_id", placeId)
-    .eq("user_id", user.id)
+    .eq("user_id", resolvedUserId)
     .eq("status", "pending")
     .maybeSingle();
 
   if (existingPending?.id) {
-    return NextResponse.json({ error: "你已提交過此商戶的認領申請，正在等候管理員審批。" }, { status: 409 });
+    return NextResponse.json({ error: "此電郵／帳號已提交過該商戶的認領申請，正在等候管理員審批。" }, { status: 409 });
   }
 
   const { data: inserted, error: insertErr } = await admin
     .from("merchant_claim_requests")
     .insert({
       place_id: placeId,
-      user_id: user.id,
+      user_id: resolvedUserId,
       applicant_name: applicantName,
       applicant_phone: applicantPhone,
       applicant_email: applicantEmail,
@@ -100,5 +153,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: insertErr.message }, { status: 400 });
   }
 
-  return NextResponse.json({ ok: true, claim: inserted });
+  const refCode = `CLM-${String(inserted.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const siteBase = String(
+    process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://traedaydaypet2026059um9.vercel.app",
+  ).replace(/\/+$/, "");
+  void sendAdminWhatsAppAlert(
+    `【日日寵商戶認領】${place.name}\n申請編號：${refCode}\n聯絡人：${applicantName}（${applicantPhone}）\n電郵：${applicantEmail}\n後台審批：${siteBase}/admin/dashboard`,
+  ).catch(() => {});
+
+  return NextResponse.json({ ok: true, claim: inserted, refCode });
 }

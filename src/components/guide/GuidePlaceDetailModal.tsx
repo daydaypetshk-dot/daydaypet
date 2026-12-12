@@ -70,18 +70,16 @@ export default function GuidePlaceDetailModal({
           businessProofNote: claimNote,
         }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (res.status === 401) {
-        setClaimFeedback({ tone: "error", text: "請先登入日日寵會員帳號，再提交商戶認領申請。" });
-        return;
-      }
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; refCode?: string; error?: string } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "提交認領申請失敗");
+      const refText = json.refCode ? `（申請編號：${json.refCode}）` : "";
       setClaimFeedback({
         tone: "success",
-        text: "✅ 已收到你的商戶認領申請！管理員核實批准後，你即可在「🏪 商戶中心」管理資料及回覆評論。",
+        text: `✅ 已收到你的商戶認領申請${refText}！管理員一般會於 1–2 個工作天內核實並透過 WhatsApp／電郵通知；批核後，你直接用剛才填寫嘅電郵或 Google 帳號登入「🏪 商戶中心」即可管理店舖資料及回覆評論。`,
       });
       setClaimName("");
       setClaimPhone("");
+      setClaimEmail("");
       setClaimNote("");
     } catch (err) {
       setClaimFeedback({
@@ -490,7 +488,7 @@ export default function GuidePlaceDetailModal({
                         你是「{place.title}」負責人？
                       </div>
                       <div className="mt-1 text-xs font-semibold leading-relaxed text-slate-600">
-                        免費認領商戶帳號，自助更新資料、發布會員專屬優惠，並以官方名義回覆家長評論。
+                        免開帳號、30 秒免費申請認領！批核後用同一電郵登入商戶中心即可自助更新資料、發布優惠及回覆評論。
                       </div>
                     </div>
                     <button
