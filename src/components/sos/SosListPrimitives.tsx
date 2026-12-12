@@ -42,9 +42,19 @@ function pad2(n: number) {
 export function formatHongKongDateTime(value: string) {
   const d = new Date(value);
   if (!Number.isFinite(d.getTime())) return value?.trim() || "時間：暫未提供";
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(
-    d.getHours(),
-  )}:${pad2(d.getMinutes())}`;
+  const datePart = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const s = d.getSeconds();
+  if (m === 0) {
+    if (h === 9 && s === 1) return `${datePart} 朝早`;
+    if (h === 12 && s === 2) return `${datePart} 中午`;
+    if (h === 15 && s === 3) return `${datePart} 下午`;
+    if (h === 20 && s === 4) return `${datePart} 晚上`;
+    if (h === 2 && s === 5) return `${datePart} 凌晨`;
+    if (h === 0 && s === 6) return `${datePart}（時間不詳）`;
+  }
+  return `${datePart} ${pad2(h)}:${pad2(m)}`;
 }
 
 export function inferSpecies(text: string): Exclude<SosSpeciesFilter, "all"> {

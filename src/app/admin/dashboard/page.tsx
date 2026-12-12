@@ -315,9 +315,9 @@ function parseIsoToLocalParts(value: string): { date: string; hour: string; minu
   return { date, hour, minute };
 }
 
-function buildIsoFromLocalParts(date: string, hour: string, minute: string) {
+function buildIsoFromLocalParts(date: string, hour: string, minute: string, second = "00") {
   if (!date) return "";
-  const d = new Date(`${date}T${hour}:${minute}:00`);
+  const d = new Date(`${date}T${hour}:${minute}:${second}`);
   if (!Number.isFinite(d.getTime())) return "";
   return d.toISOString();
 }
@@ -325,9 +325,19 @@ function buildIsoFromLocalParts(date: string, hour: string, minute: string) {
 function formatHongKongDateTime(value: string) {
   const d = new Date(value);
   if (!Number.isFinite(d.getTime())) return value;
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(
-    d.getHours(),
-  )}:${pad2(d.getMinutes())}`;
+  const datePart = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const s = d.getSeconds();
+  if (m === 0) {
+    if (h === 9 && s === 1) return `${datePart} 朝早`;
+    if (h === 12 && s === 2) return `${datePart} 中午`;
+    if (h === 15 && s === 3) return `${datePart} 下午`;
+    if (h === 20 && s === 4) return `${datePart} 晚上`;
+    if (h === 2 && s === 5) return `${datePart} 凌晨`;
+    if (h === 0 && s === 6) return `${datePart}（時間不詳）`;
+  }
+  return `${datePart} ${pad2(h)}:${pad2(m)}`;
 }
 
 function buildAdminEditIcon(Lmod: typeof import("leaflet")): DivIcon {
@@ -7670,29 +7680,43 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {[
-                          { label: "🌅 朝早", h: "09", m: "00" },
-                          { label: "☀️ 中午", h: "12", m: "00" },
-                          { label: "🌤️ 下午", h: "15", m: "00" },
-                          { label: "🌙 晚上", h: "20", m: "00" },
-                          { label: "🌌 凌晨", h: "02", m: "00" },
-                          { label: "❓ 時間不詳", h: "00", m: "00" },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => {
-                              const baseDate =
-                                safeEditingTimeParts.date ||
-                                parseIsoToLocalParts(new Date().toISOString())?.date ||
-                                "";
-                              const next = buildIsoFromLocalParts(baseDate, preset.h, preset.m);
-                              updateEditingPet("lost_time", next);
-                            }}
-                            className="rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-200"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
+                          { label: "🌅 朝早", h: "09", m: "00", s: "01" },
+                          { label: "☀️ 中午", h: "12", m: "00", s: "02" },
+                          { label: "🌤️ 下午", h: "15", m: "00", s: "03" },
+                          { label: "🌙 晚上", h: "20", m: "00", s: "04" },
+                          { label: "🌌 凌晨", h: "02", m: "00", s: "05" },
+                          { label: "❓ 時間不詳", h: "00", m: "00", s: "06" },
+                        ].map((preset) => {
+                          const curDate = editingPet.lost_time ? new Date(editingPet.lost_time) : null;
+                          const isActive =
+                            curDate != null &&
+                            Number.isFinite(curDate.getTime()) &&
+                            pad2(curDate.getHours()) === preset.h &&
+                            curDate.getMinutes() === 0 &&
+                            pad2(curDate.getSeconds()) === preset.s;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                const baseDate =
+                                  safeEditingTimeParts.date ||
+                                  parseIsoToLocalParts(new Date().toISOString())?.date ||
+                                  "";
+                                const next = buildIsoFromLocalParts(baseDate, preset.h, preset.m, preset.s);
+                                updateEditingPet("lost_time", next);
+                              }}
+                              className={[
+                                "rounded-xl px-2.5 py-1 text-[11px] font-bold ring-1 transition",
+                                isActive
+                                  ? "bg-emerald-600 text-white ring-emerald-600 shadow-sm"
+                                  : "bg-slate-100 text-slate-700 ring-slate-200 hover:bg-slate-200",
+                              ].join(" ")}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </label>
                     <label className="block">
