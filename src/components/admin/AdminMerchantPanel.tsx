@@ -97,6 +97,13 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     waUrl: string | null;
   } | null>(null);
   const [editingClaimId, setEditingClaimId] = useState<string>("");
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: "emerald" | "amber" | "red";
+    onConfirm: () => void;
+  } | null>(null);
   const [editDraft, setEditDraft] = useState({
     applicant_name: "",
     applicant_phone: "",
@@ -184,10 +191,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     }
   };
 
-  const handleDeleteClaim = async (claim: AdminClaimRow) => {
-    if (busyId) return;
-    const ok = window.confirm(`確定要永久刪除「${claim.guide_places?.name || claim.place_id}」嘅呢筆認領紀錄嗎？`);
-    if (!ok) return;
+  const executeDeleteClaim = async (claim: AdminClaimRow) => {
     setBusyId(claim.id);
     try {
       const res = await fetch("/api/admin/merchant-claims", {
@@ -206,23 +210,21 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     }
   };
 
-  const handleClaimAction = async (claim: AdminClaimRow, action: "approve_claim" | "reject_claim") => {
+  const handleDeleteClaim = (claim: AdminClaimRow) => {
     if (busyId) return;
-    const parsed = parseProofNote(claim.business_proof_note);
-    if (action === "approve_claim" && !isAllChecked(claim.id)) {
-      showToast("請先逐項勾選 3 項核實清單，確認無冒認後再批准認領。");
-      return;
-    }
-    const label =
-      action === "approve_claim"
-        ? parsed.isDispute
-          ? "核實並轉移商戶認領"
-          : "批准認領"
-        : "拒絕申請";
-    const ok = window.confirm(
-      `確定要${label}「${claim.guide_places?.name || claim.place_id}」（申請人：${claim.applicant_name}）嗎？`,
-    );
-    if (!ok) return;
+    setConfirmDialog({
+      title: "確定永久刪除認領紀錄？",
+      message: `即將永久刪除「${claim.guide_places?.name || claim.place_id}」（申請人：${claim.applicant_name}）嘅認領申請紀錄，此操作無法復原。`,
+      confirmLabel: "🗑️ 確認刪除",
+      tone: "red",
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void executeDeleteClaim(claim);
+      },
+    });
+  };
+
+  const executeClaimAction = async (claim: AdminClaimRow, action: "approve_claim" | "reject_claim", label: string) => {
     setBusyId(claim.id);
     try {
       const res = await fetch("/api/admin/merchant-claims", {
@@ -251,6 +253,35 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     } finally {
       setBusyId("");
     }
+  };
+
+  const handleClaimAction = (claim: AdminClaimRow, action: "approve_claim" | "reject_claim") => {
+    if (busyId) return;
+    const parsed = parseProofNote(claim.business_proof_note);
+    if (action === "approve_claim" && !isAllChecked(claim.id)) {
+      showToast("請先逐項勾選 3 項核實清單，確認無冒認後再批准認領。");
+      return;
+    }
+    const label =
+      action === "approve_claim"
+        ? parsed.isDispute
+          ? "核實並轉移商戶認領"
+          : "批准認領"
+        : "拒絕申請";
+    setConfirmDialog({
+      title: `確認${label}？`,
+      message: `店舖：${claim.guide_places?.name || claim.place_id}\n申請人：${claim.applicant_name}（${claim.applicant_email}）\n${
+        action === "approve_claim"
+          ? "批准後系統會自動綁定商戶帳號並記錄審批留底。"
+          : "拒絕後此申請將標記為已拒絕。"
+      }`,
+      confirmLabel: action === "approve_claim" ? `✅ 確認${label}` : "✕ 確認拒絕",
+      tone: action === "approve_claim" ? "emerald" : "amber",
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void executeClaimAction(claim, action, label);
+      },
+    });
   };
 
   const handleUpdateTier = async (place: ClaimedPlaceRow, nextTier: "free" | "pro" | "featured") => {
@@ -719,6 +750,45 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           )}
         </div>
       </div>
+      {confirmDialog ? (
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-black/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-black text-slate-900">{confirmDialog.title}</h3>
+            <p className="mt-2 whitespace-pre-line text-xs font-semibold leading-relaxed text-slate-600">
+              {confirmDialog.message}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                className={[
+                  "rounded-xl px-4 py-2 text-xs font-black text-white shadow-sm",
+                  confirmDialog.tone === "emerald"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : confirmDialog.tone === "amber"
+                      ? "bg-amber-600 hover:bg-amber-700"
+                      : "bg-red-600 hover:bg-red-700",
+                ].join(" ")}
+              >
+                {confirmDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -29,6 +29,7 @@ function buildWhatsAppOrderHref(item: ShopProductItem) {
 export default function ShopPageClient() {
   const { effectiveLogoUrl } = useSiteLogo();
   const [marketTab, setMarketTab] = useState<"eshop" | "secondhand">("eshop");
+  const [selectedProduct, setSelectedProduct] = useState<ShopProductItem | null>(null);
   const [items, setItems] = useState<ShopProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryChip[]>([]);
   const [loading, setLoading] = useState(true);
@@ -358,16 +359,30 @@ export default function ShopPageClient() {
         ) : filteredItems.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-orange-200 bg-white p-12 text-center">
             <div className="text-4xl">🛍️</div>
-            <div className="mt-2 text-lg font-black text-slate-900">暫時未有上架商品或服務套餐</div>
-            <div className="mt-1.5 text-sm font-semibold text-slate-600">
-              Pro 及 Featured 認證商戶可於商戶後台上架商品，Featured 精選商戶更享市集置頂曝光！
+            <div className="mt-2 text-lg font-black text-slate-900">
+              {searchQuery.trim() ? `找不到符合「${searchQuery.trim()}」的商品` : "暫時未有上架商品或服務套餐"}
             </div>
-            <Link
-              href="/merchant"
-              className="mt-5 inline-flex rounded-xl bg-orange-500 px-6 py-3 text-sm font-black text-white shadow-sm hover:bg-orange-600"
-            >
-              🏪 前往商戶管理中心上架
-            </Link>
+            <div className="mt-1.5 text-sm font-semibold text-slate-600">
+              {searchQuery.trim()
+                ? "請嘗試其他關鍵字或清除搜尋條件瀏覽全部商品。"
+                : "Pro 及 Featured 認證商戶可於商戶後台上架商品，Featured 精選商戶更享市集置頂曝光！"}
+            </div>
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="mt-5 inline-flex rounded-xl bg-slate-900 px-6 py-3 text-sm font-black text-white shadow-sm hover:bg-slate-800"
+              >
+                清除搜尋條件
+              </button>
+            ) : (
+              <Link
+                href="/merchant"
+                className="mt-5 inline-flex rounded-xl bg-orange-500 px-6 py-3 text-sm font-black text-white shadow-sm hover:bg-orange-600"
+              >
+                🏪 前往商戶管理中心上架
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -380,8 +395,9 @@ export default function ShopPageClient() {
               return (
                 <article
                   key={item.id}
+                  onClick={() => setSelectedProduct(item)}
                   className={[
-                    "flex flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
+                    "flex cursor-pointer flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
                     item.isFeaturedPriority
                       ? "border-amber-300 ring-2 ring-amber-200/70"
                       : "border-slate-200 hover:border-orange-300",
@@ -446,7 +462,17 @@ export default function ShopPageClient() {
                       ) : null}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3.5">
+                    <div
+                      className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProduct(item)}
+                        className="rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-black text-slate-800 transition hover:bg-slate-200"
+                      >
+                        🔍 查看詳情
+                      </button>
                       {item.purchase_url ? (
                         <a
                           href={item.purchase_url}
@@ -479,6 +505,120 @@ export default function ShopPageClient() {
           </>
         )}
       </main>
+
+      {selectedProduct ? (
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          onClick={() => setSelectedProduct(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white shadow-2xl ring-1 ring-black/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+              {selectedProduct.image_url ? (
+                <img
+                  src={selectedProduct.image_url}
+                  alt={selectedProduct.title}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-orange-50/70 text-6xl">
+                  {selectedProduct.place.category_icon || "🛍️"}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(null)}
+                aria-label="關閉商品詳情"
+                className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-xs font-black text-slate-800 shadow-md hover:bg-white"
+              >
+                ✕ 關閉
+              </button>
+              <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                {selectedProduct.isFeaturedPriority ? (
+                  <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
+                    👑 精選置頂
+                  </span>
+                ) : null}
+                {selectedProduct.badge_text ? (
+                  <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-black text-white shadow-sm">
+                    {selectedProduct.badge_text}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500">
+                <Link
+                  href={`/guide/${selectedProduct.place_id}`}
+                  className="inline-flex items-center gap-1 font-black text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+                >
+                  <span>{selectedProduct.place.category_icon}</span>
+                  <span>{selectedProduct.place.name}</span>
+                  <span>→</span>
+                </Link>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600">
+                  {selectedProduct.place.district}
+                </span>
+              </div>
+
+              <h2 className="mt-2 text-xl font-black text-slate-900">{selectedProduct.title}</h2>
+
+              <div className="mt-3 flex items-baseline gap-2.5">
+                <span className="text-2xl font-black text-orange-600">
+                  HK${Number(selectedProduct.price_hkd).toLocaleString("en-HK")}
+                </span>
+                {selectedProduct.original_price_hkd != null &&
+                Number(selectedProduct.original_price_hkd) > Number(selectedProduct.price_hkd) ? (
+                  <span className="text-sm font-semibold text-slate-400 line-through">
+                    HK${Number(selectedProduct.original_price_hkd).toLocaleString("en-HK")}
+                  </span>
+                ) : null}
+              </div>
+
+              {selectedProduct.description ? (
+                <div className="mt-4 whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 text-sm font-medium leading-relaxed text-slate-700">
+                  {selectedProduct.description}
+                </div>
+              ) : null}
+
+              <div className="mt-5 flex flex-wrap gap-2.5">
+                {selectedProduct.purchase_url ? (
+                  <a
+                    href={selectedProduct.purchase_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackGuidePlaceEvent(selectedProduct.place_id, "shop_click")}
+                    className="flex-1 rounded-2xl bg-orange-500 px-4 py-3 text-center text-sm font-black text-white shadow-sm transition hover:bg-orange-600"
+                  >
+                    🛒 前往網店購買 ↗
+                  </a>
+                ) : null}
+                {buildWhatsAppOrderHref(selectedProduct) ? (
+                  <a
+                    href={buildWhatsAppOrderHref(selectedProduct) || "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackGuidePlaceEvent(selectedProduct.place_id, "whatsapp_order")}
+                    className="flex-1 rounded-2xl bg-emerald-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm transition hover:bg-emerald-700"
+                  >
+                    💬 WhatsApp 落單查詢
+                  </a>
+                ) : null}
+                <Link
+                  href={`/guide/${selectedProduct.place_id}`}
+                  className="w-full rounded-2xl bg-slate-100 px-4 py-2.5 text-center text-xs font-black text-slate-700 transition hover:bg-slate-200"
+                >
+                  🏪 查看商戶檔案及地址 →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <SiteFooter />
     </div>
   );

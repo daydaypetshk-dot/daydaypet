@@ -193,7 +193,9 @@ export default function MerchantEshopManager({
 
       {!isUnlocked ? (
         <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs font-semibold text-amber-900">
-          你目前為 **免費認領（Free）** 方案。升級至 **專業商戶（Pro · HK$388/月）** 即可上架最多 6 件商品／套餐並開啟一鍵 WhatsApp 落單；升級 **精選置頂（Featured · HK$988/月）** 更享無限上架及地圖置頂曝光！
+          你目前為 <strong className="font-black">免費認領（Free）</strong> 方案。升級至{" "}
+          <strong className="font-black">專業商戶（Pro · HK$388/月）</strong> 即可上架最多 6 件商品／套餐並開啟一鍵 WhatsApp 落單；升級{" "}
+          <strong className="font-black">精選置頂（Featured · HK$988/月）</strong> 更享無限上架及地圖置頂曝光！
         </div>
       ) : (
         <>

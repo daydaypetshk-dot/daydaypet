@@ -443,6 +443,9 @@ export default function Home() {
   const [liveNotification, setLiveNotification] = useState<DistrictNotification | null>(null);
   const [isMounted, setIsMounted] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authLoginEmail, setAuthLoginEmail] = useState("");
+  const [isSendingAuthEmail, setIsSendingAuthEmail] = useState(false);
+  const [authEmailNotice, setAuthEmailNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [mySosModalOpen, setMySosModalOpen] = useState(false);
   const [petPassportModalOpen, setPetPassportModalOpen] = useState(false);
@@ -4616,6 +4619,70 @@ export default function Home() {
             >
               {isStartingGoogleAuth ? "啟動中…" : "🔑 使用 Google 帳號一鍵登入 / 註冊"}
             </button>
+
+            <div className="my-4 flex items-center gap-3">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="text-xs font-bold text-slate-400">或使用任何電郵免密碼登入／註冊</span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const email = authLoginEmail.trim().toLowerCase();
+                if (!email || isSendingAuthEmail) return;
+                setIsSendingAuthEmail(true);
+                setAuthEmailNotice(null);
+                try {
+                  const supabase = supabaseBrowser();
+                  const { error } = await supabase.auth.signInWithOtp({
+                    email,
+                    options: { emailRedirectTo: window.location.href },
+                  });
+                  if (error) throw new Error(error.message);
+                  setAuthEmailNotice({
+                    tone: "success",
+                    text: `✅ 登入／註冊驗證連結已寄到 ${email}！請打開收件匣（或檢查垃圾郵件）點擊連結即可完成登入。`,
+                  });
+                } catch (err) {
+                  setAuthEmailNotice({
+                    tone: "error",
+                    text: err instanceof Error && err.message ? err.message : "寄送驗證連結失敗，請稍後再試",
+                  });
+                } finally {
+                  setIsSendingAuthEmail(false);
+                }
+              }}
+              className="space-y-2.5"
+            >
+              <input
+                type="email"
+                required
+                value={authLoginEmail}
+                onChange={(e) => setAuthLoginEmail(e.target.value)}
+                placeholder="輸入電郵地址（支援 Yahoo / iCloud / Outlook / 公司電郵）"
+                className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              />
+              <button
+                type="submit"
+                disabled={isSendingAuthEmail}
+                className="w-full rounded-2xl bg-slate-900 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
+              >
+                {isSendingAuthEmail ? "寄送中…" : "✉️ 寄送電郵驗證連結（免費登入／註冊）"}
+              </button>
+              {authEmailNotice ? (
+                <div
+                  className={[
+                    "rounded-2xl px-3.5 py-2.5 text-xs font-bold leading-relaxed ring-1",
+                    authEmailNotice.tone === "success"
+                      ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                      : "bg-rose-50 text-rose-700 ring-rose-200",
+                  ].join(" ")}
+                >
+                  {authEmailNotice.text}
+                </div>
+              ) : null}
+            </form>
           </div>
         </div>
       ) : null}
