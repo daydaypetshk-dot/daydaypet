@@ -97,6 +97,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     waUrl: string | null;
   } | null>(null);
   const [editingClaimId, setEditingClaimId] = useState<string>("");
+  const [expiryDateByPlaceId, setExpiryDateByPlaceId] = useState<Record<string, string>>({});
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
     message: string;
@@ -297,11 +298,25 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     });
   };
 
-  const handleUpdateTier = async (place: ClaimedPlaceRow, nextTier: "free" | "pro" | "featured") => {
+  const handleUpdateTier = async (
+    place: ClaimedPlaceRow,
+    nextTier: "free" | "pro" | "featured",
+    customDateStr?: string,
+  ) => {
     if (busyId) return;
     setBusyId(place.id);
     try {
-      const thirtyDaysLater = nextTier === "featured" ? getFeaturedExpiryIso(30) : null;
+      const pickedDate = (customDateStr ?? expiryDateByPlaceId[place.id] ?? "").trim();
+      let expiryIso: string | null = null;
+      if (nextTier !== "free") {
+        if (pickedDate && /^\d{4}-\d{2}-\d{2}$/.test(pickedDate)) {
+          expiryIso = `${pickedDate}T23:59:59+08:00`;
+        } else if (place.featured_until) {
+          expiryIso = place.featured_until;
+        } else {
+          expiryIso = getFeaturedExpiryIso(30);
+        }
+      }
       const res = await fetch("/api/admin/merchant-claims", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -310,12 +325,13 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           placeId: place.id,
           plan_tier: nextTier,
           is_featured: nextTier === "featured",
-          featured_until: thirtyDaysLater,
+          featured_until: expiryIso,
         }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "更新商戶方案失敗");
-      showToast(`✅ 已更新「${place.name}」為 ${nextTier.toUpperCase()} 方案`, "success");
+      const dateLabel = expiryIso ? `（到期日：${expiryIso.slice(0, 10)}）` : "";
+      showToast(`✅ 已更新「${place.name}」為 ${nextTier.toUpperCase()} 方案${dateLabel}`, "success");
       reload();
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : "更新商戶方案失敗");
@@ -714,55 +730,92 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
               目前尚未有已認證或付費置頂的商戶。
             </div>
           ) : (
-            claimedPlaces.map((p) => (
-              <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-black text-slate-900">{p.name}</span>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-black text-slate-700">
-                      {p.district}
-                    </span>
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-900">
-                      {p.plan_tier === "featured" || p.is_featured
-                        ? "👑 Featured 精選置頂"
-                        : p.plan_tier === "pro"
-                          ? "⭐ Pro 專業版"
-                          : "🆓 免費認證"}
-                    </span>
+            claimedPlaces.map((p) => {
+              const currentDateVal =
+                expiryDateByPlaceId[p.id] ?? (p.featured_until ? p.featured_until.slice(0, 10) : "");
+              const currentTier: "free" | "pro" | "featured" =
+                p.plan_tier === "featured" || p.is_featured
+                  ? "featured"
+                  : p.plan_tier === "pro"
+                    ? "pro"
+                    : "free";
+              return (
+                <div key={p.id} className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-black text-slate-900">{p.name}</span>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-black text-slate-700">
+                          {p.district}
+                        </span>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-900">
+                          {currentTier === "featured"
+                            ? "👑 Featured 精選置頂"
+                            : currentTier === "pro"
+                              ? "⭐ Pro 專業版"
+                              : "🆓 免費認證"}
+                        </span>
+                        {p.featured_until ? (
+                          <span className="rounded-full bg-sky-50 px-2.5 py-0.5 font-mono text-[11px] font-black text-sky-800 ring-1 ring-sky-200">
+                            📅 到期：{p.featured_until.slice(0, 10)}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1 text-xs font-medium text-slate-500">{p.address}</div>
+                      {p.promo_title ? (
+                        <div className="mt-1 text-xs font-bold text-amber-800">🎁 會員優惠：{p.promo_title}</div>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === p.id}
+                        onClick={() => void handleUpdateTier(p, "free", "")}
+                        className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
+                      >
+                        🆓 設為免費版
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === p.id}
+                        onClick={() => void handleUpdateTier(p, "pro")}
+                        className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-black text-white hover:bg-sky-700 disabled:opacity-60"
+                      >
+                        ⭐ 開通 Pro 版
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === p.id}
+                        onClick={() => void handleUpdateTier(p, "featured")}
+                        className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+                      >
+                        👑 開通精選置頂
+                      </button>
+                    </div>
                   </div>
-                  <div className="mt-1 text-xs font-medium text-slate-500">{p.address}</div>
-                  {p.promo_title ? (
-                    <div className="mt-1 text-xs font-bold text-amber-800">🎁 會員優惠：{p.promo_title}</div>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                    <label className="text-xs font-bold text-slate-600">📅 設定方案到期日：</label>
+                    <input
+                      type="date"
+                      value={currentDateVal}
+                      onChange={(e) =>
+                        setExpiryDateByPlaceId((prev) => ({ ...prev, [p.id]: e.target.value }))
+                      }
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyId === p.id || currentTier === "free" || !currentDateVal}
+                      onClick={() => void handleUpdateTier(p, currentTier, currentDateVal)}
+                      title={currentTier === "free" ? "請先開通 Pro 或精選置頂方案" : ""}
+                      className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-black text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      💾 儲存到期日
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busyId === p.id}
-                    onClick={() => void handleUpdateTier(p, "free")}
-                    className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
-                  >
-                    🆓 設為免費版
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === p.id}
-                    onClick={() => void handleUpdateTier(p, "pro")}
-                    className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-black text-white hover:bg-sky-700 disabled:opacity-60"
-                  >
-                    ⭐ 開通 Pro 版
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === p.id}
-                    onClick={() => void handleUpdateTier(p, "featured")}
-                    className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-60"
-                  >
-                    👑 開通 30 日精選置頂
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

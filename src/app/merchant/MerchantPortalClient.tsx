@@ -234,6 +234,33 @@ export default function MerchantPortalClient() {
     return "🆓 免費認證版";
   };
 
+  const buildUpgradeWhatsAppHref = (planName: string, isRenewal = false) => {
+    const storeName = selectedPlace?.name || places[0]?.name || "商戶";
+    const actionWord = isRenewal ? "續費" : "升級";
+    const msg = `你好，我係${storeName}，想${actionWord}日日寵${planName}方案，請問點付款？`;
+    return `https://wa.me/85293597785?text=${encodeURIComponent(msg)}`;
+  };
+
+  const getExpiryInfo = (place: MerchantPlace | null) => {
+    if (!place) return null;
+    const isPaid = place.plan_tier === "pro" || place.plan_tier === "featured" || place.is_featured === true;
+    if (!isPaid || !place.featured_until) return { isPaid, dateStr: null, daysLeft: null, isExpiringSoon: false, isExpired: false };
+    const expiryDate = new Date(place.featured_until);
+    if (Number.isNaN(expiryDate.getTime())) return { isPaid, dateStr: null, daysLeft: null, isExpiringSoon: false, isExpired: false };
+    const dateStr = expiryDate.toISOString().slice(0, 10);
+    const diffMs = expiryDate.getTime() - Date.now();
+    const daysLeft = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+    return {
+      isPaid,
+      dateStr,
+      daysLeft,
+      isExpiringSoon: daysLeft >= 0 && daysLeft <= 7,
+      isExpired: daysLeft < 0,
+    };
+  };
+
+  const selectedExpiry = getExpiryInfo(selectedPlace);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -398,6 +425,47 @@ export default function MerchantPortalClient() {
               </button>
             </div>
 
+            {selectedPlace && selectedExpiry && (selectedExpiry.isExpiringSoon || selectedExpiry.isExpired) ? (
+              <div
+                className={[
+                  "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm",
+                  selectedExpiry.isExpired
+                    ? "border-rose-300 bg-rose-50 text-rose-950"
+                    : "border-amber-300 bg-amber-50 text-amber-950",
+                ].join(" ")}
+              >
+                <div className="min-w-0 flex-1 text-xs font-bold leading-relaxed sm:text-sm">
+                  {selectedExpiry.isExpired ? (
+                    <span>
+                      ⚠️ <strong>方案到期提醒</strong>：「{selectedPlace.name}」目前嘅{" "}
+                      <strong>{tierLabel(selectedPlace)}</strong> 已於{" "}
+                      <strong className="font-mono">{selectedExpiry.dateStr}</strong> 到期，請盡快續費以保持置頂及優惠曝光！
+                    </span>
+                  ) : (
+                    <span>
+                      ⏰ <strong>續費提醒</strong>：「{selectedPlace.name}」目前嘅{" "}
+                      <strong>{tierLabel(selectedPlace)}</strong> 將於{" "}
+                      <strong>{selectedExpiry.daysLeft === 0 ? "今日" : `${selectedExpiry.daysLeft} 日後`}</strong>（
+                      <span className="font-mono">{selectedExpiry.dateStr}</span>）到期！
+                    </span>
+                  )}
+                </div>
+                <a
+                  href={buildUpgradeWhatsAppHref(
+                    selectedPlace.plan_tier === "featured" || selectedPlace.is_featured
+                      ? "精選置頂推廣版"
+                      : "Pro 專業商戶版",
+                    true,
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                >
+                  💬 WhatsApp 聯絡續費
+                </a>
+              </div>
+            ) : null}
+
             {activeTab === "places" ? (
               places.length === 0 ? (
                 <div className="mt-5 rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
@@ -430,8 +498,15 @@ export default function MerchantPortalClient() {
                       >
                         <div className="text-sm font-black text-slate-900">{p.name}</div>
                         <div className="mt-1 text-xs font-semibold text-slate-500">{p.district}</div>
-                        <div className="mt-2 inline-flex rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-slate-700 ring-1 ring-slate-200">
-                          {tierLabel(p)}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-slate-700 ring-1 ring-slate-200">
+                            {tierLabel(p)}
+                          </span>
+                          {(p.plan_tier === "pro" || p.plan_tier === "featured" || p.is_featured) && p.featured_until ? (
+                            <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">
+                              到期 {p.featured_until.slice(0, 10)}
+                            </span>
+                          ) : null}
                         </div>
                       </button>
                     ))}
@@ -670,40 +745,125 @@ export default function MerchantPortalClient() {
                 )}
               </div>
             ) : (
-              <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
-                <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <div className="text-xs font-black text-slate-500">FREE</div>
-                  <div className="mt-1 text-xl font-black text-slate-900">🆓 免費認證商戶</div>
-                  <div className="mt-2 text-2xl font-black text-slate-900">HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span></div>
-                  <ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">
-                    <li>✅ 獲得「已認證商戶」徽章</li>
-                    <li>✅ 自助更新營業時間、電話、網站與簡介</li>
-                    <li>✅ 以診所／商戶官方名義回覆用戶評論</li>
-                  </ul>
+              <div className="mt-5 space-y-5">
+                {/* Current plan + expiry summary */}
+                {selectedPlace ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div>
+                      <div className="text-xs font-bold text-slate-500">目前管理店舖：{selectedPlace.name}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="text-base font-black text-slate-900">
+                          目前方案：{tierLabel(selectedPlace)}
+                        </span>
+                        {selectedExpiry?.isPaid ? (
+                          <span className="rounded-full bg-amber-100 px-3 py-0.5 font-mono text-xs font-black text-amber-900">
+                            📅 到期日：{selectedExpiry.dateStr || "未設定"}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-slate-600">
+                            永久免費
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 3-step upgrade guide */}
+                <div className="rounded-3xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-amber-50/70 p-5 shadow-sm">
+                  <div className="text-sm font-black text-slate-900">🚀 簡單 3 步升級開通（免信用卡・零手續費）</div>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <div className="text-xs font-black text-emerald-700">第 1 步 · WhatsApp 聯絡</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-600">
+                        點擊下方方案嘅「WhatsApp 聯絡升級」，系統會自動填好你嘅店名同所選方案。
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <div className="text-xs font-black text-emerald-700">第 2 步 · 轉數快 / PayMe 付款</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-600">
+                        支援轉數快（FPS）／PayMe 付款，付款後截圖 WhatsApp 傳返嚟確認即可。
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <div className="text-xs font-black text-emerald-700">第 3 步 · 1 個工作天內開通</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-600">
+                        管理員確認收款後，一般於 1 個工作天內正式開通並設定到期日。
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="rounded-3xl border-2 border-emerald-500 bg-white p-6 shadow-md">
-                  <div className="text-xs font-black text-emerald-600">PRO · 最多商戶選用</div>
-                  <div className="mt-1 text-xl font-black text-slate-900">⭐ Pro 專業商戶版</div>
-                  <div className="mt-2 text-2xl font-black text-emerald-700">HK$380 <span className="text-xs font-semibold text-slate-500">/ 月</span></div>
-                  <ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">
-                    <li>✅ 包含免費版所有功能</li>
-                    <li>✅ 🛍️ 商戶 E-Shop 商品櫥窗（最多 6 件商品／套餐，一鍵 WhatsApp 落單或導流自家網店）</li>
-                    <li>✅ 專屬「🎁 會員優惠橫幅」吸引預約轉化</li>
-                    <li>✅ 優先顯示網上預約按鈕與專科標籤</li>
-                  </ul>
-                </div>
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                  <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <div className="text-xs font-black text-slate-500">FREE</div>
+                    <div className="mt-1 text-xl font-black text-slate-900">🆓 免費認證商戶</div>
+                    <div className="mt-2 text-2xl font-black text-slate-900">
+                      HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                    </div>
+                    <ul className="mt-4 flex-1 space-y-2 text-sm font-semibold text-slate-700">
+                      <li>✅ 獲得「已認證商戶」徽章</li>
+                      <li>✅ 自助更新營業時間、電話、網站與簡介</li>
+                      <li>✅ 以診所／商戶官方名義回覆用戶評論</li>
+                    </ul>
+                    <div className="mt-6 rounded-2xl bg-slate-100 px-4 py-3 text-center text-xs font-black text-slate-500">
+                      {selectedPlace && !selectedExpiry?.isPaid ? "✅ 目前使用中" : "基本免費方案"}
+                    </div>
+                  </div>
 
-                <div className="rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-6 shadow-md">
-                  <div className="text-xs font-black text-amber-700">FEATURED · 最高曝光</div>
-                  <div className="mt-1 text-xl font-black text-slate-900">👑 精選置頂推廣版</div>
-                  <div className="mt-2 text-2xl font-black text-amber-700">HK$880 <span className="text-xs font-semibold text-slate-500">/ 月</span></div>
-                  <ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">
-                    <li>✅ 包含 Pro 版所有功能</li>
-                    <li>✅ 🛍️ 商戶 E-Shop 無限件商品／服務上架</li>
-                    <li>✅ 分區及分類列表「置頂優先排序」</li>
-                    <li>✅ 金色「👑 精選推薦商戶」徽章搶眼曝光</li>
-                  </ul>
+                  <div className="flex flex-col rounded-3xl border-2 border-emerald-500 bg-white p-6 shadow-md">
+                    <div className="text-xs font-black text-emerald-600">PRO · 最多商戶選用</div>
+                    <div className="mt-1 text-xl font-black text-slate-900">⭐ Pro 專業商戶版</div>
+                    <div className="mt-2 text-2xl font-black text-emerald-700">
+                      HK$380 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                    </div>
+                    <ul className="mt-4 flex-1 space-y-2 text-sm font-semibold text-slate-700">
+                      <li>✅ 包含免費版所有功能</li>
+                      <li>✅ 🛍️ 商戶 E-Shop 商品櫥窗（最多 6 件商品／套餐，一鍵 WhatsApp 落單或導流自家網店）</li>
+                      <li>✅ 專屬「🎁 會員優惠橫幅」吸引預約轉化</li>
+                      <li>✅ 優先顯示網上預約按鈕與專科標籤</li>
+                    </ul>
+                    <div className="mt-6 space-y-2 border-t border-slate-100 pt-4">
+                      <a
+                        href={buildUpgradeWhatsAppHref("Pro 專業商戶版")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block w-full rounded-2xl bg-emerald-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm transition hover:bg-emerald-700"
+                      >
+                        💬 WhatsApp 聯絡升級
+                      </a>
+                      <p className="text-[11px] font-semibold leading-relaxed text-slate-500">
+                        💳 轉數快／PayMe 付款，付款後截圖 WhatsApp 傳返嚟確認；管理員確認收款後 1 個工作天內開通。
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-6 shadow-md">
+                    <div className="text-xs font-black text-amber-700">FEATURED · 最高曝光</div>
+                    <div className="mt-1 text-xl font-black text-slate-900">👑 精選置頂推廣版</div>
+                    <div className="mt-2 text-2xl font-black text-amber-700">
+                      HK$880 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                    </div>
+                    <ul className="mt-4 flex-1 space-y-2 text-sm font-semibold text-slate-700">
+                      <li>✅ 包含 Pro 版所有功能</li>
+                      <li>✅ 🛍️ 商戶 E-Shop 無限件商品／服務上架</li>
+                      <li>✅ 分區及分類列表「置頂優先排序」</li>
+                      <li>✅ 金色「👑 精選推薦商戶」徽章搶眼曝光</li>
+                    </ul>
+                    <div className="mt-6 space-y-2 border-t border-amber-100 pt-4">
+                      <a
+                        href={buildUpgradeWhatsAppHref("精選置頂推廣版")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block w-full rounded-2xl bg-amber-500 px-4 py-3 text-center text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
+                      >
+                        💬 WhatsApp 聯絡升級
+                      </a>
+                      <p className="text-[11px] font-semibold leading-relaxed text-slate-500">
+                        💳 轉數快／PayMe 付款，付款後截圖 WhatsApp 傳返嚟確認；管理員確認收款後 1 個工作天內開通。
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
