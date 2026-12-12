@@ -91,6 +91,42 @@ async function getJson<T>(url: string, timeoutMs = 8_000): Promise<T> {
   );
 }
 
+function getTelegramAdminConfig() {
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = String(process.env.TELEGRAM_ADMIN_CHAT_ID || "").trim();
+  return { token, chatId };
+}
+
+async function sendViaTelegram(token: string, chatId: string, text: string): Promise<WhatsAppSendResult> {
+  const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`;
+  try {
+    const res = await withTimeout(
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text,
+          disable_web_page_preview: true,
+        }),
+        cache: "no-store",
+      }),
+      15_000,
+      "[telegram] request timeout",
+    );
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+    if (!res.ok || !json?.ok) {
+      return { ok: false, reason: `TELEGRAM_HTTP_${res.status}: ${json?.description || "send_failed"}` };
+    }
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : String(error || "telegram_failed"),
+    };
+  }
+}
+
 function getCallMeBotConfig() {
   const apiKey = String(process.env.CALLMEBOT_API_KEY || "").trim();
   const phone = normalizeHongKongNumber(
@@ -124,6 +160,16 @@ async function sendViaCallMeBot(phone: string, text: string, apiKey: string): Pr
 }
 
 export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
+  const tg = getTelegramAdminConfig();
+  if (tg.token && tg.chatId) {
+    return createStatus({
+      enabled: true,
+      state: "ready",
+      accountLabel: `Telegram Bot 雲端通知（Chat ${tg.chatId}）`,
+      notice: "已啟用 Telegram Bot 24 小時免費雲端通知（有新 SOS 案件、商戶入駐／認領或報料即時通知管理員）。",
+      updatedAt: new Date().toISOString(),
+    });
+  }
   const cmb = getCallMeBotConfig();
   if (cmb.apiKey && cmb.phone) {
     return createStatus({
@@ -170,6 +216,13 @@ export async function sendWhatsAppText(phone: string, message: string): Promise<
   const text = String(message || "");
   if (!text.trim()) return { ok: false, reason: "empty_message" };
 
+  // Prefer Telegram Bot cloud notification for admin alerts (100% free, works 24/7 on Vercel)
+  const tg = getTelegramAdminConfig();
+  const adminPhone = normalizeHongKongNumber(String(process.env.ADMIN_WHATSAPP_NUMBER || "").trim());
+  if (tg.token && tg.chatId && (!adminPhone || number === adminPhone)) {
+    return sendViaTelegram(tg.token, tg.chatId, text);
+  }
+
   // Prefer CallMeBot cloud API for admin phone (works 24/7 on Vercel Serverless)
   const cmb = getCallMeBotConfig();
   if (cmb.apiKey && cmb.phone && number === cmb.phone) {
@@ -192,6 +245,10 @@ export async function sendWhatsAppText(phone: string, message: string): Promise<
 export async function sendAdminWhatsAppAlert(message: string): Promise<WhatsAppSendResult> {
   const text = String(message || "").trim();
   if (!text) return { ok: false, reason: "empty_message" };
+  const tg = getTelegramAdminConfig();
+  if (tg.token && tg.chatId) {
+    return sendViaTelegram(tg.token, tg.chatId, text);
+  }
   const cmb = getCallMeBotConfig();
   if (cmb.apiKey && cmb.phone) {
     return sendViaCallMeBot(cmb.phone, text, cmb.apiKey);
@@ -200,5 +257,5 @@ export async function sendAdminWhatsAppAlert(message: string): Promise<WhatsAppS
   if (fallbackPhone && enabled) {
     return sendWhatsAppText(fallbackPhone, text);
   }
-  return { ok: false, reason: "callmebot_not_configured" };
+  return { ok: false, reason: "admin_alert_not_configured" };
 }
