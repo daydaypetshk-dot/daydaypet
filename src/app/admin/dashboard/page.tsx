@@ -7668,6 +7668,32 @@ export default function AdminDashboardPage() {
                           })}
                         </select>
                       </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {[
+                          { label: "🌅 朝早 09:00", h: "09", m: "00" },
+                          { label: "☀️ 中午 12:00", h: "12", m: "00" },
+                          { label: "🌤️ 下午 15:00", h: "15", m: "00" },
+                          { label: "🌙 晚上 20:00", h: "20", m: "00" },
+                          { label: "🌌 凌晨 02:00", h: "02", m: "00" },
+                          { label: "❓ 時間不詳 00:00", h: "00", m: "00" },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              const baseDate =
+                                safeEditingTimeParts.date ||
+                                parseIsoToLocalParts(new Date().toISOString())?.date ||
+                                "";
+                              const next = buildIsoFromLocalParts(baseDate, preset.h, preset.m);
+                              updateEditingPet("lost_time", next);
+                            }}
+                            className="rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-200"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
                     </label>
                     <label className="block">
                       <div className="text-sm font-bold text-slate-700">聯絡人身份 / 發佈方式</div>
