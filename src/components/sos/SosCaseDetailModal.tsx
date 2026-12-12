@@ -287,22 +287,21 @@ export default function SosCaseDetailModal({
                       <div
                         style={{
                           position: "absolute",
-                          right: "0px",
-                          top: "50%",
-                          transform: "translateY(-50%)",
-                          zIndex: 99999,
-                          backgroundColor: "white",
-                          color: "#0f172a",
-                          padding: "11px 18px",
-                          borderRadius: "6px 0 0 6px",
-                          boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-                          fontWeight: 900,
-                          fontSize: "15px",
-                          letterSpacing: "0.2em",
+                          right: "10px",
+                          bottom: "10px",
+                          zIndex: 20,
+                          backgroundColor: "rgba(255, 255, 255, 0.52)",
+                          backdropFilter: "blur(4px)",
+                          WebkitBackdropFilter: "blur(4px)",
+                          color: "rgba(15, 23, 42, 0.72)",
+                          padding: "5px 12px",
+                          borderRadius: "9999px",
+                          boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+                          fontWeight: 800,
+                          fontSize: "12px",
+                          letterSpacing: "0.1em",
                           whiteSpace: "nowrap",
-                          borderLeft: "1px solid #e2e8f0",
-                          borderTop: "1px solid #e2e8f0",
-                          borderBottom: "1px solid #e2e8f0",
+                          border: "1px solid rgba(255, 255, 255, 0.5)",
                           pointerEvents: "none",
                           userSelect: "none",
                           display: "flex",
@@ -312,8 +311,8 @@ export default function SosCaseDetailModal({
                         <span
                           style={{
                             letterSpacing: "normal",
-                            marginRight: "6px",
-                            fontSize: "16px",
+                            marginRight: "5px",
+                            fontSize: "13px",
                           }}
                         >
                           🐾
