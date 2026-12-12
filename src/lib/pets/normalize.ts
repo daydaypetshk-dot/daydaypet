@@ -17,7 +17,11 @@ function extractPhone(text: string) {
 
 function extractAttachmentText(item: any): string {
   const parts: string[] = [];
-  const attachments = Array.isArray(item?.attachments) ? item.attachments : [];
+  const attachments = [
+    ...(Array.isArray(item?.attachments) ? item.attachments : []),
+    ...(Array.isArray(item?.sharedPost?.attachments) ? item.sharedPost.attachments : []),
+    ...(Array.isArray(item?.attachedStory?.attachments) ? item.attachedStory.attachments : []),
+  ];
   for (const a of attachments) {
     for (const candidate of [
       a?.text,
@@ -37,17 +41,22 @@ function extractAttachmentText(item: any): string {
 
 function isDirectImageUrl(uri: unknown): uri is string {
   if (typeof uri !== "string" || !uri.startsWith("http")) return false;
-  // Reject Facebook HTML page URLs (e.g. facebook.com/photo/?fbid=...) so we only pick real image CDN URLs
-  if (/^https?:\/\/(www\.|m\.)?facebook\.com\/(photo|watch|reel|videos|story\.php|permalink\.php)/i.test(uri)) {
+  // Real Facebook images live on scontent*.fbcdn.net / external*.fbcdn.net — never on www.facebook.com HTML pages
+  if (/^https?:\/\/(www\.|m\.|mbasic\.|web\.)?(facebook|fb)\.com\//i.test(uri)) {
     return false;
   }
   return true;
 }
 
-function firstImageUrl(item: any) {
+function firstImageUrl(item: any): string {
+  if (!item || typeof item !== "object") return "";
   if (isDirectImageUrl(item?.imageUrl)) return item.imageUrl;
   if (isDirectImageUrl(item?.image)) return item.image;
-  const attachments = Array.isArray(item?.attachments) ? item.attachments : [];
+  const attachments = [
+    ...(Array.isArray(item?.attachments) ? item.attachments : []),
+    ...(Array.isArray(item?.sharedPost?.attachments) ? item.sharedPost.attachments : []),
+    ...(Array.isArray(item?.attachedStory?.attachments) ? item.attachedStory.attachments : []),
+  ];
   for (const a of attachments) {
     for (const candidate of [
       a?.photo_image?.uri,
@@ -61,7 +70,10 @@ function firstImageUrl(item: any) {
       if (isDirectImageUrl(candidate)) return candidate;
     }
   }
-  const images = Array.isArray(item?.images) ? item.images : [];
+  const images = [
+    ...(Array.isArray(item?.images) ? item.images : []),
+    ...(Array.isArray(item?.sharedPost?.images) ? item.sharedPost.images : []),
+  ];
   for (const u of images) {
     if (isDirectImageUrl(u)) return u;
   }
@@ -72,6 +84,14 @@ function firstImageUrl(item: any) {
   const threadsImage =
     item?.image_versions2?.candidates?.[0]?.url ?? item?.profile?.profile_pic_url;
   if (isDirectImageUrl(threadsImage)) return threadsImage;
+  if (item?.sharedPost) {
+    const sharedImg = firstImageUrl(item.sharedPost);
+    if (sharedImg) return sharedImg;
+  }
+  if (item?.attachedStory) {
+    const attachedImg = firstImageUrl(item.attachedStory);
+    if (attachedImg) return attachedImg;
+  }
   return "";
 }
 
