@@ -456,36 +456,52 @@ export default function ServicesPageClient() {
                         )}
                       </div>
 
-                      <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                        {waUrl && (
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-2xl bg-emerald-600 px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
-                          >
-                            💬 WhatsApp 查詢
-                          </a>
-                        )}
-                        {item.website_url && (
-                          <a
-                            href={item.website_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-2xl bg-sky-600 px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-sky-700"
-                          >
-                            🌐 官網詳情 ↗
-                          </a>
-                        )}
-                        {item.phone && (
-                          <a
-                            href={`tel:${item.phone.replace(/[^\d+]/g, "")}`}
-                            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
-                          >
-                            📞 {item.phone}
-                          </a>
-                        )}
-                      </div>
+                      {(() => {
+                        const btnCount = [waUrl, item.website_url, item.phone].filter(Boolean).length;
+                        const hasAllThree = btnCount === 3;
+                        const singleBtn = btnCount === 1;
+                        return (
+                          <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+                            {waUrl && (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={[
+                                  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-emerald-600 px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700",
+                                  singleBtn ? "col-span-2" : "",
+                                ].join(" ")}
+                              >
+                                💬 WhatsApp 查詢
+                              </a>
+                            )}
+                            {item.website_url && (
+                              <a
+                                href={item.website_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={[
+                                  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-sky-600 px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-sky-700",
+                                  singleBtn ? "col-span-2" : "",
+                                ].join(" ")}
+                              >
+                                🌐 官網詳情 ↗
+                              </a>
+                            )}
+                            {item.phone && (
+                              <a
+                                href={`tel:${item.phone.replace(/[^\d+]/g, "")}`}
+                                className={[
+                                  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200",
+                                  hasAllThree || singleBtn ? "col-span-2" : "",
+                                ].join(" ")}
+                              >
+                                📞 {item.phone}
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </article>
                 );
