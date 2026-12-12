@@ -4684,13 +4684,14 @@ export default function AdminDashboardPage() {
                                 <button
                                   type="button"
                                   onClick={() => void hideFacilityTag(row)}
-                                  disabled={Boolean(deletingFacilityTagId) || Boolean(savingFacilityTagId)}
+                                  disabled={!row.is_active || Boolean(deletingFacilityTagId) || Boolean(savingFacilityTagId)}
+                                  title={!row.is_active ? "此標籤目前已隱藏，如需重新啟用請按「✏️ 編輯」" : ""}
                                   className={[
                                     "rounded-xl px-3 py-2 text-xs font-black text-white",
-                                    deleting ? "bg-slate-400" : "bg-red-600 hover:bg-red-700",
+                                    !row.is_active || deleting ? "cursor-not-allowed bg-slate-300 text-slate-500" : "bg-red-600 hover:bg-red-700",
                                   ].join(" ")}
                                 >
-                                  {deleting ? "處理中…" : "🙈 隱藏"}
+                                  {deleting ? "處理中…" : row.is_active ? "🙈 隱藏" : "已隱藏"}
                                 </button>
                               </>
                             )}

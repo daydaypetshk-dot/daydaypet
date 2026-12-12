@@ -286,7 +286,7 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
             ) : null}
             {meta.is24hEmergency ? (
               <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white">
-                🚑 24 小時急診服務
+                🚑 24 小時急症服務
               </span>
             ) : null}
             {meta.isTemporarilyClosed ? (

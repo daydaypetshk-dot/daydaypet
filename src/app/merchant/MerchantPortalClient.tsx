@@ -518,7 +518,7 @@ export default function MerchantPortalClient() {
                               value={draft.specialist_services}
                               onChange={(e) => setDraft({ ...draft, specialist_services: e.target.value })}
                               className="mt-1.5 w-full rounded-2xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
-                              placeholder="例如：24小時急診、骨科、牙科、珍禽異獸"
+                              placeholder="例如：24小時急症、骨科、牙科、珍禽異獸"
                             />
                           </label>
                           <label className="block">
@@ -549,7 +549,7 @@ export default function MerchantPortalClient() {
                             onChange={(e) => setDraft({ ...draft, is_24h_emergency: e.target.checked })}
                             className="h-4 w-4 rounded border-slate-300 text-red-600"
                           />
-                          <span>🚑 提供 24 小時急診服務</span>
+                          <span>🚑 提供 24 小時急症服務</span>
                         </label>
 
                         <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">

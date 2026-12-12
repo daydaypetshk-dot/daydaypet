@@ -68,7 +68,7 @@ export default function GuidePlaceListCard({ item, active, onClick }: GuidePlace
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {meta.is24hEmergency ? (
               <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-black text-red-700 ring-1 ring-red-200">
-                🚑 24小時急診
+                🚑 24小時急症
               </span>
             ) : null}
             {meta.rating != null ? (

@@ -7,6 +7,75 @@ import { createPortal } from "react-dom";
 const BUILD_TAG =
   (process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "").slice(0, 7) || "20261211-r5";
 
+function PwaInstallModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 text-slate-800 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black text-slate-900">📲 將「日日寵」加入主畫面（免下載 App）</h2>
+            <p className="mt-0.5 text-xs font-semibold text-slate-500">
+              免去 App Store 下載、唔佔手機容量，一撳即開全港尋寵地圖同寵物指南！
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            aria-label="關閉"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-700">
+          <div className="rounded-2xl bg-slate-50 p-3.5">
+            <div className="font-black text-slate-900">🍎 iPhone（Safari 瀏覽器）</div>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4 font-semibold">
+              <li>用 Safari 打開日日寵網站</li>
+              <li>點擊畫面最下方中間嘅 <strong>「分享」圖示（方格加向上箭嘴）</strong></li>
+              <li>向上滑動，揀選 <strong>「加入主畫面」</strong> 再按右上角 <strong>「加入」</strong> 即可！</li>
+            </ol>
+          </div>
+          <div className="rounded-2xl bg-emerald-50/70 p-3.5">
+            <div className="font-black text-slate-900">🤖 Android（Chrome 瀏覽器）</div>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4 font-semibold">
+              <li>用 Chrome 打開日日寵網站</li>
+              <li>點擊右上角 <strong>「⋮」選單</strong></li>
+              <li>揀選 <strong>「安裝應用程式」</strong> 或 <strong>「加至主畫面」</strong> 即完成！</li>
+            </ol>
+          </div>
+          <div className="rounded-2xl bg-sky-50/70 p-3.5">
+            <div className="font-black text-slate-900">💻 電腦版（Chrome / Edge）</div>
+            <p className="mt-1 font-semibold">
+              點擊網址列最右邊嘅 <strong>「安裝日日寵」</strong> 圖示，即可建立桌面捷徑，隨時一鍵打開。
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-2xl bg-slate-900 px-5 py-2.5 text-xs font-black text-white hover:bg-slate-800"
+          >
+            明白，關閉
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function AttributionModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open || typeof document === "undefined") return null;
 
@@ -96,6 +165,7 @@ function AttributionModal({ open, onClose }: { open: boolean; onClose: () => voi
  */
 export function SiteFooter() {
   const [open, setOpen] = useState(false);
+  const [pwaOpen, setPwaOpen] = useState(false);
 
   return (
     <>
@@ -110,6 +180,13 @@ export function SiteFooter() {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPwaOpen(true)}
+              className="font-bold text-emerald-700 underline decoration-emerald-300 underline-offset-4 transition hover:text-emerald-900"
+            >
+              📲 加入主畫面（免下載 App）
+            </button>
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -130,6 +207,7 @@ export function SiteFooter() {
         </div>
       </footer>
       <AttributionModal open={open} onClose={() => setOpen(false)} />
+      <PwaInstallModal open={pwaOpen} onClose={() => setPwaOpen(false)} />
     </>
   );
 }
@@ -139,23 +217,35 @@ export function SiteFooter() {
  */
 export function MapAttributionLink({ className = "" }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  const [pwaOpen, setPwaOpen] = useState(false);
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        data-build={BUILD_TAG}
-        className={[
-          "inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2.5 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-200/80 hover:text-slate-700",
-          className,
-        ].join(" ")}
-      >
-        <span>ℹ️</span>
-        <span>資料來源與免責聲明</span>
-        <span className="ml-1 font-mono text-[9px] text-slate-400">· {BUILD_TAG}</span>
-      </button>
+      <div className="inline-flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setPwaOpen(true)}
+          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-emerald-100"
+        >
+          <span>📲</span>
+          <span>加入主畫面</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          data-build={BUILD_TAG}
+          className={[
+            "inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2.5 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-200/80 hover:text-slate-700",
+            className,
+          ].join(" ")}
+        >
+          <span>ℹ️</span>
+          <span>資料來源與免責聲明</span>
+          <span className="ml-1 font-mono text-[9px] text-slate-400">· {BUILD_TAG}</span>
+        </button>
+      </div>
       <AttributionModal open={open} onClose={() => setOpen(false)} />
+      <PwaInstallModal open={pwaOpen} onClose={() => setPwaOpen(false)} />
     </>
   );
 }

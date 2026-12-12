@@ -181,6 +181,19 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "儲存修改失敗");
+      setClaims((prev) =>
+        prev.map((row) =>
+          row.id === claimId
+            ? {
+                ...row,
+                applicant_name: editDraft.applicant_name.trim(),
+                applicant_phone: editDraft.applicant_phone.trim(),
+                applicant_email: editDraft.applicant_email.trim().toLowerCase(),
+                business_proof_note: editDraft.business_proof_note.trim(),
+              }
+            : row,
+        ),
+      );
       showToast("✅ 已更新認領申請資料（如更改電郵已同步更新綁定帳號）", "success");
       setEditingClaimId("");
       reload();
@@ -420,6 +433,9 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         <span className="text-sm font-black text-slate-900">
                           {c.guide_places?.name || c.place_id}
                         </span>
+                        <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-black text-slate-700">
+                          {`${parsed.isDispute ? "DSP" : "CLM"}-${String(c.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`}
+                        </span>
                         {parsed.isDispute ? (
                           <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
                             🚨 申訴奪回認領
@@ -499,7 +515,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                                 <img
                                   src={previewUrl}
                                   alt="商戶證明文件"
-                                  className="h-16 w-24 rounded-lg object-cover ring-1 ring-black/10 transition hover:opacity-90"
+                                  className="h-16 w-24 rounded-lg bg-slate-100 object-contain p-0.5 ring-1 ring-black/10 transition hover:opacity-90"
                                 />
                               </a>
                               <div className="min-w-0 flex-1 text-xs">

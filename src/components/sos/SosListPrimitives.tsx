@@ -242,7 +242,10 @@ export function SosPetListCard({
                   {speciesLabel}
                 </span>
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-black text-slate-700">
-                  {c.district || "全港"}
+                  {c.district ||
+                    (c.locationName.match(
+                      /(中西區|灣仔區|東區|南區|油尖旺區|深水埗區|九龍城區|黃大仙區|觀塘區|葵青區|荃灣區|屯門區|元朗區|北區|大埔區|沙田區|西貢區|離島區|黃大仙|元朗|屯門|沙田|大埔|西貢|將軍澳|旺角|太子|尖沙咀|深水埗|九龍城|觀塘|荃灣|葵涌|青衣|上水|粉嶺|馬鞍山|銅鑼灣|灣仔|中環|上環|西營盤|堅尼地城|北角|柴灣|香港仔|東涌|大嶼山)/,
+                    )?.[1] ?? "全港")}
                 </span>
               </div>
             </div>

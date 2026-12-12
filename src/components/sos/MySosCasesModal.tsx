@@ -33,7 +33,7 @@ type MySosCasesModalProps = {
  */
 export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySosCasesModalProps) {
   const [items, setItems] = useState<MyPetRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -41,6 +41,8 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     const run = async () => {
       try {
         const res = await fetch("/api/pets/mine", { method: "GET", cache: "no-store" });
