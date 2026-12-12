@@ -7670,12 +7670,12 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {[
-                          { label: "🌅 朝早 09:00", h: "09", m: "00" },
-                          { label: "☀️ 中午 12:00", h: "12", m: "00" },
-                          { label: "🌤️ 下午 15:00", h: "15", m: "00" },
-                          { label: "🌙 晚上 20:00", h: "20", m: "00" },
-                          { label: "🌌 凌晨 02:00", h: "02", m: "00" },
-                          { label: "❓ 時間不詳 00:00", h: "00", m: "00" },
+                          { label: "🌅 朝早", h: "09", m: "00" },
+                          { label: "☀️ 中午", h: "12", m: "00" },
+                          { label: "🌤️ 下午", h: "15", m: "00" },
+                          { label: "🌙 晚上", h: "20", m: "00" },
+                          { label: "🌌 凌晨", h: "02", m: "00" },
+                          { label: "❓ 時間不詳", h: "00", m: "00" },
                         ].map((preset) => (
                           <button
                             key={preset.label}
