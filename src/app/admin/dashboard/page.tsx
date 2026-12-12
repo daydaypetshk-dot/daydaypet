@@ -6871,6 +6871,20 @@ export default function AdminDashboardPage() {
                               }}
                             />
                           </label>
+                          {(() => {
+                            const srcUrl = String(p.source_link || p.source_url || "").trim();
+                            if (!/^https?:\/\//i.test(srcUrl)) return null;
+                            return (
+                              <a
+                                href={srcUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-xl bg-indigo-600 px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-indigo-700"
+                              >
+                                🔗 查看來源帖 ↗
+                              </a>
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => openEditModal(p)}
