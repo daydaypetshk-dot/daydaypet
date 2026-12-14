@@ -306,6 +306,12 @@ export default function ShopPageClient() {
               ♻️ 二手閒置 / 免費轉贈
             </button>
           </div>
+          <Link
+            href="/coupons"
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-black text-amber-900 shadow-sm transition hover:bg-amber-100"
+          >
+            🎟️ 商戶優惠券專區 →
+          </Link>
         </div>
 
         {marketTab === "secondhand" ? (

@@ -207,6 +207,18 @@ export function SiteFooter() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Link
+              href="/articles"
+              className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
+            >
+              📚 寵物小知識
+            </Link>
+            <Link
+              href="/coupons"
+              className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
+            >
+              🎟️ 優惠券
+            </Link>
+            <Link
               href="/about"
               className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
             >

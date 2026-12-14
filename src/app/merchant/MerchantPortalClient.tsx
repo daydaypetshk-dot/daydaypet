@@ -7,6 +7,7 @@ import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
 
 import GuidePlaceReviewsSection from "@/components/guide/GuidePlaceReviewsSection";
 import MerchantAnalyticsCard from "@/components/merchant/MerchantAnalyticsCard";
+import MerchantCouponsManager from "@/components/merchant/MerchantCouponsManager";
 import MerchantEshopManager from "@/components/merchant/MerchantEshopManager";
 import { buildGoogleMapsPlaceUrl, parseGuidePlaceMetadata } from "@/lib/pets/guide-utils";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -780,6 +781,13 @@ export default function MerchantPortalClient() {
                         placeName={selectedPlace.name}
                         planTier={selectedPlace.plan_tier ?? "free"}
                         defaultPhone={draft.phone}
+                      />
+
+                      <MerchantCouponsManager
+                        key={`coupons-${selectedPlace.id}`}
+                        placeId={selectedPlace.id}
+                        placeName={selectedPlace.name}
+                        planTier={selectedPlace.plan_tier ?? "free"}
                       />
 
                       <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200">

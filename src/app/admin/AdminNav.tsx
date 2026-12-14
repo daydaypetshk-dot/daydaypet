@@ -42,6 +42,9 @@ export default function AdminNav() {
             <Link href="/admin/users" className={itemClass("/admin/users")}>
               👥 會員管理中心
             </Link>
+            <Link href="/admin/articles" className={itemClass("/admin/articles")}>
+              📚 寵物小知識
+            </Link>
           </div>
         </div>
 
@@ -55,6 +58,9 @@ export default function AdminNav() {
             </Link>
             <Link href="/admin/users" className={itemClass("/admin/users")}>
               👥
+            </Link>
+            <Link href="/admin/articles" className={itemClass("/admin/articles")}>
+              📚
             </Link>
           </div>
           <a

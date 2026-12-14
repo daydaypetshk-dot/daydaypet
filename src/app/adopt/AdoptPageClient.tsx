@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import type { AdoptionRow } from "@/app/api/adoptions/route";
+import AdoptionApplicationModal from "@/components/adopt/AdoptionApplicationModal";
 import { DISTRICTS_HK } from "@/lib/pets/district";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { SiteFooter } from "@/components/SiteFooterNotice";
@@ -94,6 +95,11 @@ export default function AdoptPageClient() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
+  const [applyTarget, setApplyTarget] = useState<{
+    adoptionId: string | null;
+    petName: string;
+    type: "adopt" | "foster";
+  } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [toast, setToast] = useState<string | null>(null);
@@ -470,13 +476,30 @@ export default function AdoptPageClient() {
                 整理香港主要動保機構的官方領養連結，同時歡迎會員與暫托家庭免費發佈待領養毛孩資訊，一起幫牠們尋找新家。
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-md shadow-orange-200/70 transition hover:-translate-y-0.5 hover:bg-orange-600"
-            >
-              ＋ 免費發佈領養 POST
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-md shadow-orange-200/70 transition hover:-translate-y-0.5 hover:bg-orange-600"
+              >
+                ＋ 免費發佈領養 POST
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setApplyTarget({ adoptionId: null, petName: "全港待領養毛孩", type: "foster" })
+                }
+                className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-black text-sky-800 shadow-sm transition hover:bg-sky-100"
+              >
+                🤝 登記成為暫托家庭
+              </button>
+              <Link
+                href="/adopt/agency"
+                className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
+              >
+                🏛️ 領養機構後台
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -789,6 +812,37 @@ export default function AdoptPageClient() {
                 ) : null}
               </div>
 
+              {selectedPet.status === "approved" ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setApplyTarget({
+                        adoptionId: selectedPet.id,
+                        petName: selectedPet.pet_name,
+                        type: "adopt",
+                      })
+                    }
+                    className="flex-1 rounded-2xl bg-rose-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:bg-rose-700"
+                  >
+                    📝 遞交領養申請表（實名）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setApplyTarget({
+                        adoptionId: selectedPet.id,
+                        petName: selectedPet.pet_name,
+                        type: "foster",
+                      })
+                    }
+                    className="flex-1 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-black text-sky-800 shadow-sm transition hover:bg-sky-100"
+                  >
+                    🤝 申請暫托配對
+                  </button>
+                </div>
+              ) : null}
+
               <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm font-medium leading-relaxed whitespace-pre-wrap text-slate-800">
                 {selectedPet.story}
               </div>
@@ -1096,6 +1150,15 @@ export default function AdoptPageClient() {
           </div>
         </div>
       ) : null}
+      <AdoptionApplicationModal
+        open={Boolean(applyTarget)}
+        adoptionId={applyTarget?.adoptionId ?? null}
+        petName={applyTarget?.petName ?? ""}
+        initialType={applyTarget?.type ?? "adopt"}
+        onClose={() => setApplyTarget(null)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+
       <SiteFooter />
     </div>
   );
