@@ -909,4 +909,17 @@ export function getCategoryMeta(key: string): PetCategoryMeta | null {
   return PET_ENCYCLOPEDIA_CATEGORIES.find((c) => c.key === key) ?? null;
 }
 
-export const BREED_PHOTO_URLS: Record<string, string> = {};
+export const BREED_PHOTO_URLS: Record<string, string> = {
+  "bird-parrotlet": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-parrotlet.jpg",
+  "bird-monk": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-monk.jpg",
+  "bird-sun-conure": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-sun-conure.jpg",
+  "bird-caique": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-caique.jpg",
+  "bird-senegal": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-senegal.jpg",
+  "bird-eclectus": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-eclectus.jpg",
+  "bird-african-grey": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-african-grey.jpg",
+  "bird-cockatoo": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-cockatoo.jpg",
+  "bird-java-sparrow": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-java-sparrow.jpg",
+  "bird-budgie": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-budgie.jpg",
+  "bird-cockatiel": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-cockatiel.jpg",
+  "bird-lovebird": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds-ai/bird-lovebird.jpg"
+};
