@@ -7,12 +7,15 @@ import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import {
   getGoldenHourConfig,
+  getGoldenHourStepText,
   GOLDEN_HOUR_SPECIES_LIST,
+  type GoldenHourReportStatus,
   type GoldenHourSpecies,
 } from "@/lib/sos/golden-hour-data";
 
 export default function GoldenHoursPageClient() {
   const [species, setSpecies] = useState<GoldenHourSpecies | null>(null);
+  const [reportStatus, setReportStatus] = useState<GoldenHourReportStatus>("unreported");
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
 
@@ -23,16 +26,6 @@ export default function GoldenHoursPageClient() {
       ? allSteps.filter((s) => Boolean(checked[`${species}:${s.id}`])).length
       : 0;
 
-  const formatUnreportedDetail = (stepId: string, rawDetail: string) => {
-    if (stepId === "common-h1-share") {
-      return "建議先喺日日寵 SOS 免費報料取得專屬個案連結及 A4 街招，再轉發至 WhatsApp 街坊群組及 Facebook 尋寵專頁。";
-    }
-    if (stepId === "common-h1-poster") {
-      return "先於日日寵 SOS 免費報料即可一鍵生成 A4 街招 PDF 及 IG Story 轉發圖，張貼於附近大廈管理處、保安亭、停車場及顯眼出入口。";
-    }
-    return rawDetail;
-  };
-
   const toggle = (stepId: string) => {
     if (!species) return;
     const key = `${species}:${stepId}`;
@@ -41,14 +34,21 @@ export default function GoldenHoursPageClient() {
 
   const handleCopy = async () => {
     if (!config) return;
+    const statusLabel = reportStatus === "reported" ? "已報案" : "未報案";
     const lines = [
-      `⏱️【日日寵｜走失黃金時間行動清單（${config.icon} ${config.label}）】`,
+      `⏱️【日日寵｜走失黃金時間行動清單（${config.icon} ${config.label} · ${statusLabel}）】`,
       "",
       "🚨 頭 1 小時（立即行動）：",
-      ...config.firstHour.map((s) => `☐ ${s.title} — ${formatUnreportedDetail(s.id, s.detail)}`),
+      ...config.firstHour.map((s) => {
+        const text = getGoldenHourStepText(s, reportStatus);
+        return `☐ ${text.title} — ${text.detail}`;
+      }),
       "",
       "🌙 頭 24 小時（擴大搜索與報備）：",
-      ...config.first24Hours.map((s) => `☐ ${s.title} — ${formatUnreportedDetail(s.id, s.detail)}`),
+      ...config.first24Hours.map((s) => {
+        const text = getGoldenHourStepText(s, reportStatus);
+        return `☐ ${text.title} — ${text.detail}`;
+      }),
       "",
       "🗺️ 日日寵尋寵清單：https://www.daydaypethk.com/golden-hours",
     ].join("\n");
@@ -99,6 +99,73 @@ export default function GoldenHoursPageClient() {
               </button>
             ))}
           </div>
+
+          {/* Reported vs Unreported Toggle */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-amber-200/80 pt-4">
+            <span className="text-xs font-black text-slate-700">報案狀態：</span>
+            <button
+              type="button"
+              onClick={() => setReportStatus("unreported")}
+              className={[
+                "rounded-xl px-3.5 py-2 text-xs font-black transition sm:text-sm",
+                reportStatus === "unreported"
+                  ? "bg-red-600 text-white shadow-sm"
+                  : "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100",
+              ].join(" ")}
+            >
+              📝 未報案（先填報料表）
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportStatus("reported")}
+              className={[
+                "rounded-xl px-3.5 py-2 text-xs font-black transition sm:text-sm",
+                reportStatus === "reported"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100",
+              ].join(" ")}
+            >
+              ✅ 已報案（已有個案連結）
+            </button>
+          </div>
+        </section>
+
+        {/* Status-specific Guidance Card */}
+        <section
+          className={[
+            "mt-4 rounded-2xl border p-4 shadow-sm",
+            reportStatus === "unreported"
+              ? "border-rose-200 bg-rose-50/80 text-rose-950"
+              : "border-emerald-200 bg-emerald-50/80 text-emerald-950",
+          ].join(" ")}
+        >
+          {reportStatus === "unreported" ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="text-sm font-black text-rose-900">
+                  📝 未報案用戶提示：先填寫報料表生成專屬尋寵連結
+                </div>
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-rose-800 sm:text-sm">
+                  未報案前你暫未有 SOS 個案連結及 A4 街招。建議先花 1 分鐘填寫免費報料表，取得專屬連結後再一鍵轉發至街坊及尋寵群組。
+                </p>
+              </div>
+              <Link
+                href="/?mode=sos"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-red-700"
+              >
+                🚨 立即填寫報料表
+              </Link>
+            </div>
+          ) : (
+            <div>
+              <div className="text-sm font-black text-emerald-900">
+                ✅ 已報案用戶提示：即時轉發 SOS 個案連結及下載 A4 街招
+              </div>
+              <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-800 sm:text-sm">
+                請將你已生成嘅日日寵 SOS 個案連結即時轉發至當區 WhatsApp 街坊群組、Facebook 尋寵專頁及親友，並下載 A4 街招張貼於附近顯眼位置。
+              </p>
+            </div>
+          )}
         </section>
 
         {!config ? (
@@ -150,6 +217,7 @@ export default function GoldenHoursPageClient() {
               <div className="mt-3 space-y-2.5">
                 {config.firstHour.map((step) => {
                   const isDone = Boolean(checked[`${species}:${step.id}`]);
+                  const stepText = getGoldenHourStepText(step, reportStatus);
                   return (
                     <label
                       key={step.id}
@@ -171,10 +239,10 @@ export default function GoldenHoursPageClient() {
                             isDone ? "text-emerald-800 line-through" : "text-slate-950",
                           ].join(" ")}
                         >
-                          {step.title}
+                          {stepText.title}
                         </div>
                         <p className="mt-1 text-sm font-medium leading-relaxed text-slate-700">
-                          {formatUnreportedDetail(step.id, step.detail)}
+                          {stepText.detail}
                         </p>
                       </div>
                     </label>
@@ -192,6 +260,7 @@ export default function GoldenHoursPageClient() {
               <div className="mt-3 space-y-2.5">
                 {config.first24Hours.map((step) => {
                   const isDone = Boolean(checked[`${species}:${step.id}`]);
+                  const stepText = getGoldenHourStepText(step, reportStatus);
                   return (
                     <label
                       key={step.id}
@@ -213,10 +282,10 @@ export default function GoldenHoursPageClient() {
                             isDone ? "text-emerald-800 line-through" : "text-slate-950",
                           ].join(" ")}
                         >
-                          {step.title}
+                          {stepText.title}
                         </div>
                         <p className="mt-1 text-sm font-medium leading-relaxed text-slate-700">
-                          {formatUnreportedDetail(step.id, step.detail)}
+                          {stepText.detail}
                         </p>
                       </div>
                     </label>

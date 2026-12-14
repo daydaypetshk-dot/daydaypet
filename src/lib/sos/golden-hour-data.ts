@@ -294,8 +294,49 @@ export const GOLDEN_HOUR_SPECIES_LIST: SpeciesGoldenHourConfig[] = [
   },
 ];
 
+export type GoldenHourReportStatus = "unreported" | "reported";
+
 export function getGoldenHourConfig(species: GoldenHourSpecies): SpeciesGoldenHourConfig {
   return (
     GOLDEN_HOUR_SPECIES_LIST.find((s) => s.key === species) ?? GOLDEN_HOUR_SPECIES_LIST[0]
   );
+}
+
+export function getGoldenHourStepText(
+  step: ChecklistStep,
+  reportStatus: GoldenHourReportStatus,
+): { title: string; detail: string } {
+  if (reportStatus === "unreported") {
+    if (step.id === "common-h1-poster") {
+      return {
+        title: "先填報料表生成並張貼尋寵街招",
+        detail:
+          "未報案用戶請先於日日寵 SOS 免費填寫報料表，系統會自動生成 A4 街招 PDF 及 IG Story 轉發圖，方便張貼於大廈管理處、保安亭、停車場及顯眼出入口。",
+      };
+    }
+    if (step.id === "common-h1-share") {
+      return {
+        title: "先填報料表生成個案連結，再轉發至群組",
+        detail:
+          "未有尋寵連結前，建議先喺日日寵 SOS 填寫報料表生成專屬個案連結，取得連結後再轉發至 WhatsApp 街坊群組及 Facebook 尋寵專頁。",
+      };
+    }
+    return { title: step.title, detail: step.detail };
+  }
+
+  if (step.id === "common-h1-poster") {
+    return {
+      title: "下載個案 A4 街招並張貼於附近顯眼處",
+      detail:
+        "直接喺你嘅 SOS 個案頁下載免費 A4 街招 PDF 及 IG Story 轉發圖，張貼於附近大廈管理處、保安亭、停車場及顯眼出入口。",
+    };
+  }
+  if (step.id === "common-h1-share") {
+    return {
+      title: "即時轉發 SOS 個案連結至街坊及尋寵群組",
+      detail:
+        "盡快將你已生成嘅日日寵 SOS 專屬個案連結轉發至 WhatsApp 街坊群組及 Facebook 尋寵專頁，讓附近人士協助留意。",
+    };
+  }
+  return { title: step.title, detail: step.detail };
 }
