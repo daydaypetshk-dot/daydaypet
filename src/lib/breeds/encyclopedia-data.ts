@@ -23,6 +23,7 @@ export type PetBreedEntry = {
   careTips: string;
   caution: string;
   badgeColor: string;
+  imageUrl?: string;
 };
 
 export type PetCategoryMeta = {
@@ -726,3 +727,58 @@ export const ALL_PET_BREEDS: PetBreedEntry[] = [
 export function getCategoryMeta(key: string): PetCategoryMeta | null {
   return PET_ENCYCLOPEDIA_CATEGORIES.find((c) => c.key === key) ?? null;
 }
+
+export const BREED_PHOTO_URLS: Record<string, string> = {
+  "dog-poodle": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-poodle.jpg",
+  "dog-corgi": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-corgi.jpg",
+  "dog-hk-mongrel": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-hk-mongrel.jpg",
+  "dog-shiba": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-shiba.jpg",
+  "dog-bichon": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-bichon.jpg",
+  "dog-chihuahua": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-chihuahua.jpg",
+  "dog-dachshund": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-dachshund.jpg",
+  "dog-pomeranian": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-pomeranian.jpg",
+  "dog-golden": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-golden.jpg",
+  "cat-hk-dsh": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-hk-dsh.jpg",
+  "cat-bsh": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-bsh.jpg",
+  "dog-frenchie": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/dog-frenchie.jpg",
+  "cat-fold": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-fold.jpg",
+  "cat-ash": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-ash.jpg",
+  "cat-ragdoll": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-ragdoll.jpg",
+  "cat-exotic": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-exotic.jpg",
+  "bird-budgie": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-budgie.jpg",
+  "cat-persian": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-persian.jpg",
+  "cat-mainecoon": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-mainecoon.jpg",
+  "cat-bengal": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/cat-bengal.jpg",
+  "bird-cockatiel": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-cockatiel.jpg",
+  "bird-parrotlet": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-parrotlet.jpg",
+  "bird-lovebird": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-lovebird.jpg",
+  "bird-gcc": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-gcc.jpg",
+  "bird-sun-conure": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-sun-conure.jpg",
+  "bird-senegal": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-senegal.jpg",
+  "bird-caique": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-caique.jpg",
+  "bird-monk": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-monk.jpg",
+  "bird-african-grey": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-african-grey.jpg",
+  "bird-eclectus": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-eclectus.jpg",
+  "bird-cockatoo": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-cockatoo.jpg",
+  "bird-java-sparrow": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-java-sparrow.jpg",
+  "rabbit-netherland-dwarf": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/rabbit-netherland-dwarf.jpg",
+  "rabbit-lionhead": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/rabbit-lionhead.jpg",
+  "rabbit-holland-lop": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/rabbit-holland-lop.jpg",
+  "bird-zebra-finch": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/bird-zebra-finch.png",
+  "rabbit-dutch": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/rabbit-dutch.jpg",
+  "turtle-res": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/turtle-res.jpg",
+  "rabbit-angora": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/rabbit-angora.jpg",
+  "turtle-chinese-pond": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/turtle-chinese-pond.jpg",
+  "turtle-indian-star": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/turtle-indian-star.jpg",
+  "turtle-sulcata": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/turtle-sulcata.jpg",
+  "turtle-hermann": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/turtle-hermann.jpg",
+  "hamster-syrian": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/hamster-syrian.jpg",
+  "hamster-winter-white": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/hamster-winter-white.jpg",
+  "lizard-leopard-gecko": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/lizard-leopard-gecko.jpg",
+  "hamster-roborovski": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/hamster-roborovski.jpg",
+  "hamster-campbell": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/hamster-campbell.jpg",
+  "lizard-crested-gecko": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/lizard-crested-gecko.jpg",
+  "lizard-bearded-dragon": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/lizard-bearded-dragon.jpg",
+  "lizard-blue-tongue": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/lizard-blue-tongue.jpg",
+  "lizard-green-iguana": "https://mxakcuewjflbketjpycp.supabase.co/storage/v1/object/public/guide-photos/breeds/lizard-green-iguana.jpg"
+};

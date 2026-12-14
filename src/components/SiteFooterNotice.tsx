@@ -250,9 +250,6 @@ export function SiteFooter() {
             >
               🏪 商戶入駐
             </Link>
-            <span className="font-mono text-[10px] text-slate-400" data-build={BUILD_TAG}>
-              build {BUILD_TAG}
-            </span>
           </div>
         </div>
       </footer>
@@ -290,7 +287,6 @@ export function MapAttributionLink({ className = "" }: { className?: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          data-build={BUILD_TAG}
           className={[
             "inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2.5 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-200/80 hover:text-slate-700",
             className,
@@ -298,7 +294,6 @@ export function MapAttributionLink({ className = "" }: { className?: string }) {
         >
           <span>ℹ️</span>
           <span>資料來源與免責聲明</span>
-          <span className="ml-1 font-mono text-[9px] text-slate-400">· {BUILD_TAG}</span>
         </button>
       </div>
       <AttributionModal open={open} onClose={() => setOpen(false)} />
