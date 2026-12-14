@@ -29,6 +29,7 @@ import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import type { SosMapCanvasProps } from "@/components/SosMapCanvas";
 import { downloadPosterPdf, type PetFormValues } from "@/components/PosterGenerator";
 import SosCaseDetailModal from "@/components/sos/SosCaseDetailModal";
+import GoldenHourChecklistModal from "@/components/sos/GoldenHourChecklistModal";
 import { NotificationHelpModal, ScamWarningModal } from "@/components/sos/SosInfoModals";
 import {
   SosBreedFilterChip,
@@ -396,6 +397,7 @@ export default function Home() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportSuccessOpen, setReportSuccessOpen] = useState(false);
+  const [goldenHourOpen, setGoldenHourOpen] = useState(false);
   const [bodyMounted, setBodyMounted] = useState(false);
   const [reportForm, setReportForm] = useState<CitizenReportForm>(defaultCitizenReportForm);
   const [petBreedOptions, setPetBreedOptions] = useState<PetBreedOption[]>([]);
@@ -1759,9 +1761,8 @@ export default function Home() {
       await submitCitizenReport(parsed, user);
       resetReportForm();
       closeReportModal();
-      alert(
-        "🎉 成功加入會員！您的報料已同步綁定至您的帳戶，並已送往後台審批，管理員核實後會立刻上線！",
-      );
+      setReportSuccessOpen(true);
+      showToast("🎉 成功加入會員！您的報料已送往後台審批，管理員核實後會立刻上線！", "success");
     } catch (err) {
       window.localStorage.setItem(PENDING_REPORT_STORAGE_KEY, stored);
       const msg = err instanceof Error && err.message ? err.message : "同步提交失敗";
@@ -3153,6 +3154,19 @@ export default function Home() {
                   active={sosSpeciesFilter === "other"}
                   onClick={() => setSosSpeciesFilter("other")}
                 />
+                <Link
+                  href="/reunited"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                >
+                  🎉 已尋回故事牆
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setGoldenHourOpen(true)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500 px-3.5 py-2 text-xs font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
+                >
+                  ⏱️ 黃金時間清單
+                </button>
               </div>
 
               {mode === "sos" && (sosSpeciesFilter === "cat" || sosSpeciesFilter === "dog" || sosSpeciesFilter === "bird") ? (
@@ -4558,29 +4572,19 @@ export default function Home() {
           )
         : null}
 
-      {bodyMounted && reportSuccessOpen
-        ? createPortal(
-            <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-              <div className="relative z-[10000] w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-black/10 text-center">
-                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-100 via-rose-100 to-sky-100 text-5xl shadow-lg">
-                  🐾
-                </div>
-                <div className="mt-5 text-2xl font-black text-slate-900">報料成功！已進入審核階段</div>
-                <div className="mt-3 text-sm font-semibold leading-relaxed text-slate-600">
-                  感謝您的熱心回報！為維護平台資訊準確性，管理員將於短時間內完成審核，審核通過後案件將自動顯示於地圖與最新列表中。
-                </div>
-                <button
-                  type="button"
-                  onClick={closeReportSuccess}
-                  className="mt-7 w-full rounded-2xl bg-red-600 px-4 py-3.5 text-base font-black text-white shadow-lg transition hover:brightness-105 active:scale-[0.99]"
-                >
-                  好的，我知道了
-                </button>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      <GoldenHourChecklistModal
+        open={bodyMounted && reportSuccessOpen}
+        mode="report_success"
+        onClose={closeReportSuccess}
+        onGoToGuideVets={() => setMode("life")}
+      />
+
+      <GoldenHourChecklistModal
+        open={bodyMounted && goldenHourOpen}
+        mode="standalone"
+        onClose={() => setGoldenHourOpen(false)}
+        onGoToGuideVets={() => setMode("life")}
+      />
 
       {authModalOpen ? (
         <div className="fixed inset-0 z-[1450] flex items-center justify-center bg-black/55 px-4 backdrop-blur-sm">
