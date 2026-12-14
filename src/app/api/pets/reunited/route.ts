@@ -95,7 +95,7 @@ export async function GET() {
     return NextResponse.json({ ok: true, items, stats });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "載入已尋回故事牆失敗" },
+      { error: err instanceof Error ? err.message : "載入已尋回個案失敗" },
       { status: 500 },
     );
   }

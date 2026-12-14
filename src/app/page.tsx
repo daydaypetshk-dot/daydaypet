@@ -3158,7 +3158,7 @@ export default function Home() {
                   href="/reunited"
                   className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
                 >
-                  🎉 已尋回故事牆
+                  🎉 已尋回個案
                 </Link>
                 <button
                   type="button"

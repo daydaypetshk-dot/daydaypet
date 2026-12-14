@@ -68,8 +68,8 @@ export default function ReunitedWallClient() {
       `🎉【好消息！平安回家】「${item.petName}」已經安全返屋企啦！`,
       `📍 地點：${item.locationName}`,
       `多謝各位香港街坊同熱心義工幫手轉發同提供目擊線索 🙏`,
-      `睇更多平安尋回故事：${origin}/reunited`,
-      `#日日寵 #DayDayPet #平安回家 #已尋回故事牆`,
+      `睇更多已尋回個案：${origin}/reunited`,
+      `#日日寵 #DayDayPet #平安回家 #已尋回個案`,
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -91,7 +91,7 @@ export default function ReunitedWallClient() {
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
                 <span>🎉</span>
-                <span>日日寵 · 已尋回故事牆</span>
+                <span>日日寵 · 已尋回個案</span>
               </div>
               <h1 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-4xl">
                 每一次平安回家，都值得被記住。
@@ -166,10 +166,10 @@ export default function ReunitedWallClient() {
           <div className="mt-8 rounded-3xl border border-emerald-200/80 bg-white p-8 text-center shadow-sm sm:p-12">
             <div className="text-5xl">🏠💛</div>
             <h2 className="mt-4 text-xl font-black text-slate-900">
-              {items.length === 0 ? "已尋回故事牆剛剛啟用！" : "此篩選條件暫未有已尋回紀錄"}
+              {items.length === 0 ? "暫未有已尋回個案紀錄" : "此篩選條件暫未有已尋回紀錄"}
             </h2>
             <p className="mx-auto mt-2 max-w-lg text-sm font-semibold leading-relaxed text-slate-600">
-              只要主人喺「🐾 我的尋寵報料」將個案標記為「🎉 已平安尋回」，或由管理員核實結案，毛孩嘅平安回家好消息就會自動出現喺呢幅故事牆，俾其他搵緊毛孩嘅家長一份希望同力量！
+              只要主人喺「🐾 我的尋寵報料」將個案標記為「🎉 已平安尋回」，或由管理員核實結案，該已尋回個案就會自動更新並顯示喺呢度，方便街坊查閱最新進展。
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
