@@ -130,7 +130,7 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
           <p className="mt-2 max-w-3xl text-sm font-semibold leading-relaxed text-slate-700">
             {activeCategoryMeta && !isGlobalSearchActive
               ? activeCategoryMeta.seoDesc
-              : "提供客觀壽命、每日陪伴時間、音量及空間需求，加上各類寵物絕對禁忌與香港氣候照顧重點，幫你養寵前做足功課，亦方便街坊辨認走失毛孩。"}
+              : "提供客觀壽命、音量及空間需求，加上各類寵物絕對禁忌與香港氣候照顧重點，幫你養寵前做足功課，亦方便街坊辨認走失毛孩。"}
           </p>
         </section>
 
@@ -264,15 +264,11 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
                       </span>
                     </div>
 
-                    {/* Objective 4-Metric Facts Grid (Item 1: replaces subjective difficulty labels) */}
-                    <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11px] font-bold text-slate-800 sm:grid-cols-4">
+                    {/* Objective 3-Metric Facts Grid (壽命、音量、空間需求) */}
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-bold text-slate-800">
                       <div className="rounded-xl bg-slate-100/90 px-2.5 py-1.5">
                         <div className="text-[10px] font-bold text-slate-500">⏳ 壽命</div>
                         <div className="mt-0.5 text-slate-900">{item.lifespan}</div>
-                      </div>
-                      <div className="rounded-xl bg-slate-100/90 px-2.5 py-1.5">
-                        <div className="text-[10px] font-bold text-slate-500">🕒 每日時間</div>
-                        <div className="mt-0.5 text-slate-900">{item.dailyTime}</div>
                       </div>
                       <div className="rounded-xl bg-slate-100/90 px-2.5 py-1.5">
                         <div className="text-[10px] font-bold text-slate-500">🔊 音量</div>

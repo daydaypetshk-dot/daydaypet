@@ -47,7 +47,7 @@ export const PET_ENCYCLOPEDIA_CATEGORIES: PetCategoryMeta[] = [
     key: "dogs",
     icon: "🐶",
     label: "狗狗圖鑑",
-    seoTitle: "香港常見狗狗品種圖鑑｜外觀、壽命、運動時間與照顧貼士",
+    seoTitle: "香港常見狗狗品種圖鑑｜外觀、壽命、音量與照顧貼士",
     seoDesc: "整理香港常見狗狗品種（唐狗、柴犬、哥基、邊境牧羊犬、貴婦狗、松鼠狗、比熊、西施、約瑟爹利、金毛、法鬥等）客觀資料與香港氣候照顧重點。",
     forbiddenTitle: "🚫 狗狗絕對禁忌（切勿餵食或接觸）",
     forbiddenItems: [
@@ -63,7 +63,7 @@ export const PET_ENCYCLOPEDIA_CATEGORIES: PetCategoryMeta[] = [
     icon: "🐱",
     label: "貓咪圖鑑",
     seoTitle: "香港常見貓咪品種圖鑑｜唐貓、英短、美短、布偶、摺耳貓照顧指南",
-    seoDesc: "香港常見家貓品種百科，提供客觀壽命、打理時間、空間需求、飲食重點及健康注意貼士。",
+    seoDesc: "香港常見家貓品種百科，提供客觀壽命、音量、空間需求、飲食重點及健康注意貼士。",
     forbiddenTitle: "🚫 貓咪絕對禁忌（致命植物與食物）",
     forbiddenItems: [
       "百合花及水仙（全株、花瓣、花粉及插花水均可於數日內引致急性腎衰竭致命！）",
