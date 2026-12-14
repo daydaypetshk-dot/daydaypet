@@ -21,13 +21,18 @@ export default function LoginClient() {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const supabase = supabaseBrowser();
       const normalizedEmail = email.trim().toLowerCase();
-      const { error } = await supabase.auth.signInWithPassword({
-        email: normalizedEmail,
-        password,
+      const loginRes = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
-      if (error) throw error;
+      const loginJson = (await loginRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!loginRes.ok || !loginJson?.ok) {
+        throw new Error(loginJson?.error || "登入失敗，請檢查帳號密碼。");
+      }
+      const supabase = supabaseBrowser();
 
       const cookieNames = document.cookie
         .split(";")

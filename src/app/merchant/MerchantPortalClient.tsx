@@ -319,8 +319,8 @@ export default function MerchantPortalClient() {
             載入商戶中心資料中…
           </div>
         ) : !signedInEmail ? (
-          <div className="mx-auto max-w-xl space-y-4">
-            <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50/70 p-7 text-center shadow-lg sm:p-8">
+          <div className="mx-auto max-w-5xl space-y-4">
+            <div className="mx-auto max-w-xl rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50/70 p-7 text-center shadow-lg sm:p-8">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-xs font-black text-orange-800">
                 <span>🎉 免費入駐 · 無須預先開帳號</span>
               </div>
@@ -394,6 +394,88 @@ export default function MerchantPortalClient() {
                 🔑 使用 Google 帳號登入商戶後台
               </button>
             </div>
+
+            {/* Public transparent 3-tier pricing showcase */}
+            <section className="pt-4">
+              <div className="text-center">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-200">
+                  <span>💎 透明收費 · 唔抽佣 · 唔使年付</span>
+                </div>
+                <h2 className="mt-2.5 text-xl font-black text-slate-900">商戶入駐與推廣方案</h2>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  先免費認證上架體驗，隨時按月彈性升級，經轉數快 FPS 開通（無隱藏收費）
+                </p>
+              </div>
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="text-[11px] font-black text-slate-500">FREE · 永久免費</div>
+                  <div className="mt-1 text-lg font-black text-slate-900">🆓 免費認證商戶</div>
+                  <div className="mt-2 text-2xl font-black text-slate-900">
+                    HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-slate-600">最多上架 5 件產品 · 唔抽佣</div>
+                  <ul className="mt-3 flex-1 space-y-1.5 text-xs font-semibold text-slate-700">
+                    <li>✅ 獲得「已認證商戶」徽章</li>
+                    <li>✅ 自助更新營業時間、電話、網站與簡介</li>
+                    <li>✅ 官方名義回覆用戶評論</li>
+                    <li>✅ 最多上架 5 件產品／服務</li>
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={() => setNewStoreOpen(true)}
+                    className="mt-5 w-full rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-black text-white transition hover:bg-slate-800"
+                  >
+                    立即免費入駐
+                  </button>
+                </div>
+
+                <div className="flex flex-col rounded-3xl border-2 border-emerald-500 bg-white p-5 shadow-md">
+                  <div className="text-[11px] font-black text-emerald-600">PRO · 最多商戶選用</div>
+                  <div className="mt-1 text-lg font-black text-slate-900">⭐ Pro 專業商戶版</div>
+                  <div className="mt-2 text-2xl font-black text-emerald-700">
+                    HK$198 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-emerald-700">最多上架 30 件產品 · 唔抽佣・唔使年付</div>
+                  <ul className="mt-3 flex-1 space-y-1.5 text-xs font-semibold text-slate-700">
+                    <li>✅ 包含免費版全部功能</li>
+                    <li>✅ 🛍️ E-Shop 櫥窗（最多 30 件產品）</li>
+                    <li>✅ 🎁 會員優惠橫幅＋優先顯示</li>
+                    <li>✅ 網上預約掣、專科標籤、優惠券推廣</li>
+                  </ul>
+                  <a
+                    href="https://wa.me/85293597785?text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E6%83%B3%E6%9F%A5%E8%A9%A2%E6%97%A5%E6%97%A5%E5%AF%B5%20Pro%20%E5%B0%88%E6%A5%AD%E5%95%86%E6%88%B6%E7%89%88%EF%BC%88HK%24198%2F%E6%9C%88%EF%BC%89%E6%96%B9%E6%A1%88%E3%80%82"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-5 block w-full rounded-2xl bg-emerald-600 px-4 py-2.5 text-center text-xs font-black text-white transition hover:bg-emerald-700"
+                  >
+                    💬 WhatsApp 查詢／升級
+                  </a>
+                </div>
+
+                <div className="flex flex-col rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-5 shadow-md">
+                  <div className="text-[11px] font-black text-amber-700">FEATURED · 最高曝光</div>
+                  <div className="mt-1 text-lg font-black text-slate-900">👑 精選置頂推廣版</div>
+                  <div className="mt-2 text-2xl font-black text-amber-700">
+                    HK$398 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-amber-800">無限件產品上架 · 唔抽佣・唔使年付</div>
+                  <ul className="mt-3 flex-1 space-y-1.5 text-xs font-semibold text-slate-700">
+                    <li>✅ 包含 Pro 專業版全部功能</li>
+                    <li>✅ 🛍️ E-Shop 無限件產品上架</li>
+                    <li>✅ 🔝 分區／分類列表置頂優先排序</li>
+                    <li>✅ 👑 金色「精選推薦商戶」徽章</li>
+                  </ul>
+                  <a
+                    href="https://wa.me/85293597785?text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E6%83%B3%E6%9F%A5%E8%A9%A2%E6%97%A5%E6%97%A5%E5%AF%B5%E7%B2%BE%E9%81%B8%E7%BD%AE%E9%A0%82%E6%8E%A8%E5%BB%A3%E7%89%88%EF%BC%88HK%24398%2F%E6%9C%88%EF%BC%89%E6%96%B9%E6%A1%88%E3%80%82"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-5 block w-full rounded-2xl bg-amber-500 px-4 py-2.5 text-center text-xs font-black text-slate-950 transition hover:bg-amber-400"
+                  >
+                    💬 WhatsApp 查詢／升級
+                  </a>
+                </div>
+              </div>
+            </section>
           </div>
         ) : (
           <>
@@ -843,15 +925,17 @@ export default function MerchantPortalClient() {
 
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                   <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <div className="text-xs font-black text-slate-500">FREE</div>
+                    <div className="text-xs font-black text-slate-500">FREE · 永久免費</div>
                     <div className="mt-1 text-xl font-black text-slate-900">🆓 免費認證商戶</div>
                     <div className="mt-2 text-2xl font-black text-slate-900">
                       HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span>
                     </div>
+                    <div className="mt-1 text-xs font-bold text-slate-500">最多上架 5 件產品 · 唔抽佣・唔使年付</div>
                     <ul className="mt-4 flex-1 space-y-2 text-sm font-semibold text-slate-700">
                       <li>✅ 獲得「已認證商戶」徽章</li>
                       <li>✅ 自助更新營業時間、電話、網站與簡介</li>
                       <li>✅ 以診所／商戶官方名義回覆用戶評論</li>
+                      <li>✅ 🛍️ 免費上架最多 5 件產品／服務</li>
                     </ul>
                     <div className="mt-6 rounded-2xl bg-slate-100 px-4 py-3 text-center text-xs font-black text-slate-500">
                       {selectedPlace && !selectedExpiry?.isPaid ? "✅ 目前使用中" : "基本免費方案"}
@@ -862,17 +946,19 @@ export default function MerchantPortalClient() {
                     <div className="text-xs font-black text-emerald-600">PRO · 最多商戶選用</div>
                     <div className="mt-1 text-xl font-black text-slate-900">⭐ Pro 專業商戶版</div>
                     <div className="mt-2 text-2xl font-black text-emerald-700">
-                      HK$380 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                      HK$198 <span className="text-xs font-semibold text-slate-500">/ 月</span>
                     </div>
+                    <div className="mt-1 text-xs font-bold text-emerald-700">最多上架 30 件產品 · 唔抽佣・唔使年付</div>
                     <ul className="mt-4 flex-1 space-y-2 text-sm font-semibold text-slate-700">
                       <li>✅ 包含免費版所有功能</li>
-                      <li>✅ 🛍️ 商戶 E-Shop 商品櫥窗（最多 6 件商品／套餐，一鍵 WhatsApp 落單或導流自家網店）</li>
-                      <li>✅ 專屬「🎁 會員優惠橫幅」吸引預約轉化</li>
-                      <li>✅ 優先顯示網上預約按鈕與專科標籤</li>
+                      <li>✅ 🛍️ 商戶 E-Shop 櫥窗（最多 30 件產品／套餐，WhatsApp 落單或導流自家網店）</li>
+                      <li>✅ 🎁 專屬「會員優惠橫幅」吸引預約轉化</li>
+                      <li>✅ 優先顯示、網上預約掣與專科標籤</li>
+                      <li>✅ 🎟️ 支援優惠券推廣（唔抽佣・按月續期）</li>
                     </ul>
                     <div className="mt-6 space-y-2 border-t border-slate-100 pt-4">
                       <a
-                        href={buildUpgradeWhatsAppHref("Pro 專業商戶版")}
+                        href={buildUpgradeWhatsAppHref("Pro 專業商戶版（HK$198/月）")}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="block w-full rounded-2xl bg-emerald-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm transition hover:bg-emerald-700"
@@ -889,17 +975,18 @@ export default function MerchantPortalClient() {
                     <div className="text-xs font-black text-amber-700">FEATURED · 最高曝光</div>
                     <div className="mt-1 text-xl font-black text-slate-900">👑 精選置頂推廣版</div>
                     <div className="mt-2 text-2xl font-black text-amber-700">
-                      HK$880 <span className="text-xs font-semibold text-slate-500">/ 月</span>
+                      HK$398 <span className="text-xs font-semibold text-slate-500">/ 月</span>
                     </div>
+                    <div className="mt-1 text-xs font-bold text-amber-800">無限件產品上架 · 唔抽佣・唔使年付</div>
                     <ul className="mt-4 flex-1 space-y-2 text-sm font-semibold text-slate-700">
-                      <li>✅ 包含 Pro 版所有功能</li>
-                      <li>✅ 🛍️ 商戶 E-Shop 無限件商品／服務上架</li>
-                      <li>✅ 分區及分類列表「置頂優先排序」</li>
-                      <li>✅ 金色「👑 精選推薦商戶」徽章搶眼曝光</li>
+                      <li>✅ 包含 Pro 版全部功能</li>
+                      <li>✅ 🛍️ 商戶 E-Shop 無限件產品／服務上架</li>
+                      <li>✅ 🔝 分區及分類列表「置頂優先排序」</li>
+                      <li>✅ 👑 金色「精選推薦商戶」徽章搶眼曝光</li>
                     </ul>
                     <div className="mt-6 space-y-2 border-t border-amber-100 pt-4">
                       <a
-                        href={buildUpgradeWhatsAppHref("精選置頂推廣版")}
+                        href={buildUpgradeWhatsAppHref("精選置頂推廣版（HK$398/月）")}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="block w-full rounded-2xl bg-amber-500 px-4 py-3 text-center text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
@@ -916,21 +1003,20 @@ export default function MerchantPortalClient() {
             )}
           </>
         )}
-        <section className="mt-10 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="text-sm font-black text-slate-900">🐾 關於日日寵 DayDayPet</div>
-          <p className="mt-2 text-xs font-semibold leading-relaxed text-slate-600 sm:text-sm">
-            日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-bold text-slate-700">
-            <span>🏢 hkmamishop｜屯門澤豐花園商場地庫 LG30 號舖</span>
+        <section className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white px-5 py-4 text-xs font-bold text-slate-600 shadow-sm">
+          <span>🏢 日日寵 DayDayPet（hkmamishop）｜屯門澤豐花園商場地庫 LG30 號舖</span>
+          <div className="flex flex-wrap items-center gap-4">
             <a
               href="https://wa.me/85293597785"
               target="_blank"
               rel="noopener noreferrer"
               className="text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
             >
-              💬 聯絡 WhatsApp：93597785
+              WhatsApp：9359 7785
             </a>
+            <Link href="/about" className="text-slate-700 underline underline-offset-2 hover:text-slate-900">
+              🐾 關於我們 →
+            </Link>
           </div>
         </section>
       </main>

@@ -188,49 +188,49 @@ export function SiteFooter() {
   return (
     <>
       <footer className="mt-12 border-t border-slate-200/80 bg-white/80">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-xs text-slate-500 sm:px-6 md:flex-row md:items-start md:justify-between">
-          <div className="max-w-2xl space-y-1.5">
-            <p className="font-black text-slate-800">
-              🐾 關於日日寵 DayDayPet
-            </p>
-            <p className="font-medium leading-relaxed text-slate-600">
-              日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
-            </p>
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-5 text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
             <p className="font-bold text-slate-700">
-              hkmamishop｜屯門澤豐花園商場地庫 LG30 號舖 ·{" "}
+              日日寵 DayDayPet（hkmamishop）｜屯門澤豐花園商場地庫 LG30 號舖 ·{" "}
               <a
                 href="https://wa.me/85293597785"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
               >
-                聯絡 WhatsApp：93597785
+                WhatsApp：9359 7785
               </a>
             </p>
-            <p className="pt-1 text-[11px] leading-relaxed text-slate-500">
-              © {new Date().getFullYear()} 日日寵 DayDayPet · 資料來源參考自康樂及文化事務署（LCSD）／資料一線通（DATA.GOV.HK）、Google Maps、OpenStreetMap 及熱心社群提供，實際營業與收費以商戶及機構最新公佈為準。
+            <p className="text-[11px] text-slate-400">
+              © {new Date().getFullYear()} 日日寵 DayDayPet · hkmamishop. All rights reserved.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <Link
+              href="/about"
+              className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
+            >
+              🐾 關於我們
+            </Link>
             <button
               type="button"
               onClick={() => setPwaOpen(true)}
               className="font-bold text-emerald-700 underline decoration-emerald-300 underline-offset-4 transition hover:text-emerald-900"
             >
-              📲 加入主畫面（免下載 App）
+              📲 加入主畫面
             </button>
             <button
               type="button"
               onClick={() => setOpen(true)}
               className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
             >
-              ℹ️ 完整資料來源與免責聲明
+              ℹ️ 資料來源與免責聲明
             </button>
             <Link
               href="/merchant"
               className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
             >
-              🏪 商戶認領／資料更正
+              🏪 商戶入駐
             </Link>
             <span className="font-mono text-[10px] text-slate-400" data-build={BUILD_TAG}>
               build {BUILD_TAG}
@@ -262,6 +262,13 @@ export function MapAttributionLink({ className = "" }: { className?: string }) {
           <span>📲</span>
           <span>加入主畫面</span>
         </button>
+        <Link
+          href="/about"
+          className="inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2.5 py-1 text-[11px] font-bold text-slate-600 transition hover:bg-slate-200/80 hover:text-slate-800"
+        >
+          <span>🐾</span>
+          <span>關於我們</span>
+        </Link>
         <button
           type="button"
           onClick={() => setOpen(true)}

@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
+import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -263,6 +264,21 @@ export async function PATCH(req: NextRequest) {
         ? `https://wa.me/${waNumber}?text=${encodeURIComponent(notifyMsg)}`
         : null;
 
+      if (claim.applicant_email) {
+        const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+        void sendDayDayPetEmail({
+          to: claim.applicant_email,
+          subject: `✅ 商戶認領已批准！「${placeName}」現可登入管理｜日日寵`,
+          heading: `「${placeName}」商戶認領已正式批准！`,
+          bodyLines: [
+            `你好，你提交嘅「${placeName}」商戶認領申請已通過管理員核實並正式批核！`,
+            `你而家可以用返呢個電郵（${claim.applicant_email}）前往日日寵商戶中心，自助更新店舖資料、回覆用戶評論，並可免費上架最多 5 件產品（唔抽佣）。`,
+          ],
+          ctaLabel: "🏪 前往商戶中心管理店舖",
+          ctaUrl: `${siteUrl}/merchant`,
+        }).catch(() => {});
+      }
+
       return NextResponse.json({
         ok: true,
         auditNote: finalAdminNote,
@@ -271,16 +287,36 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
+    const rejectReason = String(body.adminNote ?? "").trim();
     const { error: rejectErr } = await admin
       .from("merchant_claim_requests")
       .update({
         status: "rejected",
-        admin_note: String(body.adminNote ?? "").trim() || null,
+        admin_note: rejectReason || null,
         reviewed_by: guard.user.id,
         reviewed_at: new Date().toISOString(),
       })
       .eq("id", claimId);
     if (rejectErr) return NextResponse.json({ error: rejectErr.message }, { status: 400 });
+
+    if (claim.applicant_email) {
+      const relatedPlace = Array.isArray(claim.guide_places) ? claim.guide_places[0] : claim.guide_places;
+      const placeName = String(relatedPlace?.name ?? "商戶");
+      const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+      void sendDayDayPetEmail({
+        to: claim.applicant_email,
+        subject: `商戶認領申請更新：「${placeName}」未通過核實｜日日寵`,
+        heading: `「${placeName}」商戶認領申請未通過核實`,
+        bodyLines: [
+          `你好，你提交嘅「${placeName}」商戶認領申請暫未能通過核實。`,
+          ...(rejectReason ? [`備註原因：${rejectReason}`] : []),
+          "如有疑問或需要補交證明文件，歡迎隨時 WhatsApp 9359 7785 聯絡我哋，或重新提交申請。",
+        ],
+        ctaLabel: "🏪 返回商戶中心",
+        ctaUrl: `${siteUrl}/merchant`,
+      }).catch(() => {});
+    }
+
     return NextResponse.json({ ok: true });
   }
 

@@ -1,0 +1,27 @@
+name: Weekly Supabase Backup
+
+on:
+  schedule:
+    # Every Sunday at 03:00 HKT (Saturday 19:00 UTC)
+    - cron: "0 19 * * 6"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Export Supabase tables
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/backup-supabase.mjs
+      - name: Upload backup artifact (retained 30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: daydaypet-supabase-backup-${{ github.run_id }}
+          path: backups/*.json
+          retention-days: 30

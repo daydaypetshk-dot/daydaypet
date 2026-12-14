@@ -47,12 +47,59 @@ function formatHkTime(raw?: string | null) {
   }
 }
 
+function normalizeFeatureLines(rawFeatures: string): {
+  lines: string[];
+  hasTime: boolean;
+  hasBreed: boolean;
+} {
+  const cleaned = rawFeatures.replace(/\uFFFC/g, "").replace(/\r\n/g, "\n").trim();
+  if (!cleaned) return { lines: [], hasTime: false, hasBreed: false };
+
+  let hasTime = false;
+  let hasBreed = false;
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const rawLine of cleaned.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Convert leading *, ＊, or - bullet markers to clean round bullet •
+    const formatted = trimmed.replace(/^[*＊\-•·]\s*/, "• ");
+    const isBullet = /^[*＊\-•·]\s*/.test(trimmed);
+    const body = isBullet ? formatted.slice(2).trim() : trimmed;
+    if (!body) continue;
+
+    const dedupeKey = body.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    if (/^(走失|失蹤|發現|發生|拾獲|目擊)?時間\s*[:：]/.test(body)) {
+      hasTime = true;
+    }
+    if (/^(品種|品種[／/]性別|貓種|狗種|雀種)\s*[:：]/.test(body)) {
+      hasBreed = true;
+    }
+
+    result.push(isBullet ? `• ${body}` : body);
+  }
+
+  return { lines: result, hasTime, hasBreed };
+}
+
 export function buildSosSocialPostCopy(input: SocialCopyInput) {
-  const origin = (input.origin || "https://daydaypet.hk").replace(/\/+$/, "");
+  const origin = (input.origin || "https://daydaypethk.com").replace(/\/+$/, "");
   const caseUrl = `${origin}/sos/${encodeURIComponent(input.id)}`;
   const district = String(input.district || "香港").trim() || "香港";
-  const location = String(input.locationName || district).trim();
-  const isFound = input.caseType === "found";
+  const rawLocation = String(input.locationName || "").trim();
+  const detailedLocation =
+    rawLocation && rawLocation !== "未提供位置"
+      ? district !== "香港" && !rawLocation.includes(district.replace(/區$/, ""))
+        ? `${district} ${rawLocation}`
+        : rawLocation
+      : district;
+
+  const isFound = input.caseType === "found" || input.caseType === "found_rescued";
   const headline = isFound
     ? `🆘【急尋主人｜${district}】${input.title}`
     : `🚨【緊急尋寵｜${district}】${input.title}`;
@@ -63,13 +110,37 @@ export function buildSosSocialPostCopy(input: SocialCopyInput) {
     Boolean(cleanPhone) &&
     !/^(n\/a|na|none|null|undefined|-|—|無|沒有)$/i.test(cleanPhone);
 
+  const { lines: featureLines, hasTime: hasTimeInFeatures, hasBreed: hasBreedInFeatures } =
+    normalizeFeatureLines(String(input.features || ""));
+
+  // Strip redundant location line inside features if it matches detailedLocation
+  const filteredFeatureLines = featureLines.filter((line) => {
+    const body = line.replace(/^•\s*/, "");
+    const locMatch = body.match(/^(走失|失蹤|發現|拾獲)?地點\s*[:：]\s*(.+)$/);
+    if (locMatch && detailedLocation.includes(locMatch[2].trim())) {
+      return false;
+    }
+    return true;
+  });
+
+  const featureBlock: string[] = [];
+  if (filteredFeatureLines.length === 0) {
+    featureBlock.push("✨ 特徵／詳情：見詳情頁");
+  } else if (filteredFeatureLines.length === 1) {
+    const single = filteredFeatureLines[0].replace(/^•\s*/, "").replace(/^特徵\s*[:：]\s*/, "");
+    featureBlock.push(`✨ 特徵／詳情：${single}`);
+  } else {
+    featureBlock.push("✨ 特徵／詳情：");
+    featureBlock.push(...filteredFeatureLines);
+  }
+
   const lines = [
     headline,
     "",
-    `📍 地點：${location}`,
-    `⏰ 時間：${formatHkTime(input.lostTime)}`,
-    ...(input.breed ? [`🏷️ 品種：${input.breed}`] : []),
-    `✨ 特徵／詳情：${String(input.features || "見詳情頁").replace(/\uFFFC/g, "").trim()}`,
+    `📍 地點：${detailedLocation}`,
+    ...(!hasTimeInFeatures ? [`⏰ 時間：${formatHkTime(input.lostTime)}`] : []),
+    ...(input.breed && !hasBreedInFeatures ? [`🏷️ 品種：${input.breed}`] : []),
+    ...featureBlock,
     hasUsablePhone
       ? `📞 聯絡電話 / WhatsApp：${cleanPhone}`
       : "📞 聯絡方式：請點下方日日寵連結即時回報目擊位置及聯絡報料人",

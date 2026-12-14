@@ -45,3 +45,6 @@ next-env.d.ts
 
 # local secrets (fb cookies / chrome profile)
 .secrets/
+
+# local database backups
+backups/

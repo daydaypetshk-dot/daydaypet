@@ -1,3 +1,4 @@
+import { getCanonicalSiteUrl } from "@/lib/email/resend";
 import { sendWhatsAppText } from "@/lib/whatsapp/client";
 
 type OwnerSightingWhatsAppInput = {
@@ -46,7 +47,7 @@ export async function notifyAdminPendingSightingByWhatsApp(input: AdminPendingSi
   }
   const petName = input.petName.trim() || "未命名毛孩";
   const reportedAt = input.reportedAt.trim() || "未提供";
-  const approvalUrl = input.approvalUrl.trim() || "http://localhost:3000/admin/dashboard";
+  const approvalUrl = input.approvalUrl.trim() || `${getCanonicalSiteUrl()}/admin/dashboard`;
   const message = [
     "🚨【日日寵 - 管理員通知】有全新的目擊情報等待審批！",
     `🐾 毛孩名字：${petName}`,
@@ -64,7 +65,7 @@ export async function notifyReporterApprovedByWhatsApp(input: ReporterApprovedWh
   const petName = input.petName.trim();
   const featureText = String(input.features || "").trim();
   const petSummary = petName || featureText || "未命名毛孩";
-  const appUrl = input.appUrl.trim().replace(/\/+$/, "") || "http://localhost:3000";
+  const appUrl = input.appUrl.trim().replace(/\/+$/, "") || getCanonicalSiteUrl();
   const viewUrl = `${appUrl}/?petId=${encodeURIComponent(input.petId)}`;
   const message = [
     "【Day Day Pets 日日寵】好消息！",

@@ -19,8 +19,8 @@ export default function MerchantEshopManager({
   planTier,
   defaultPhone = "",
 }: Props) {
-  const isUnlocked = planTier === "pro" || planTier === "featured";
-  const maxAllowed = planTier === "featured" ? null : planTier === "pro" ? 6 : 0;
+  const isUnlocked = true;
+  const maxAllowed = planTier === "featured" ? null : planTier === "pro" ? 30 : 5;
 
   const [items, setItems] = useState<MerchantProductRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -178,10 +178,10 @@ export default function MerchantEshopManager({
         </div>
         <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-black text-orange-800">
           {planTier === "featured"
-            ? `已上架 ${items.length} 件（無限額度）`
+            ? `已上架 ${items.length} 件（精選置頂 · 無限額度）`
             : planTier === "pro"
               ? `已上架 ${items.length} / ${maxAllowed} 件（Pro 方案）`
-              : "🔒 Pro / Featured 方案專屬"}
+              : `已上架 ${items.length} / ${maxAllowed} 件（免費認證版）`}
         </span>
       </div>
 
@@ -191,13 +191,16 @@ export default function MerchantEshopManager({
         </div>
       ) : null}
 
-      {!isUnlocked ? (
-        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs font-semibold text-amber-900">
-          你目前為 <strong className="font-black">免費認領（Free）</strong> 方案。升級至{" "}
-          <strong className="font-black">專業商戶（Pro · HK$388/月）</strong> 即可上架最多 6 件商品／套餐並開啟一鍵 WhatsApp 落單；升級{" "}
-          <strong className="font-black">精選置頂（Featured · HK$988/月）</strong> 更享無限上架及地圖置頂曝光！
+      {planTier === "free" ? (
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs font-semibold text-amber-900">
+          你目前為 <strong className="font-black">免費認證商戶（HK$0／月）</strong>，可免費上架最多{" "}
+          <strong className="font-black">5 件產品</strong>（唔抽佣）。需要上架更多？升級{" "}
+          <strong className="font-black">Pro 專業商戶版（HK$198／月，最多 30 件）</strong> 或{" "}
+          <strong className="font-black">精選置頂推廣版（HK$398／月，無限件＋列表置頂）</strong>，唔使年付！
         </div>
-      ) : (
+      ) : null}
+
+      {isUnlocked ? (
         <>
           {feedback ? (
             <div
@@ -371,7 +374,7 @@ export default function MerchantEshopManager({
             )}
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { uploadSightingAttachmentDataUrl } from "@/lib/pets/server-image-upload";
 import { createNotification } from "@/lib/notifications/server";
@@ -288,73 +289,39 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
 
     try {
-      const ownerPhone = String(row.phone || "").trim();
-      if (!ownerPhone) {
-        await createNotificationDispatchLog({
-          petId: id,
-          ownerUserId,
-          channel: "whatsapp_owner_sighting",
-          status: "failed",
-          metadata: {
-            triggeredByUserId: authResult.user.id,
-            receiverLabel: "原主人 WhatsApp",
-            receiverContact: "",
-            reason: "missing_phone",
-          },
-        });
-        throw new Error("missing_phone");
-      }
-      const whatsappCooldownCutoffIso = new Date(Date.now() - WHATSAPP_COOLDOWN_MS).toISOString();
-      const { data: recentDispatch, error: recentDispatchError } = await withTimeout(
-        admin
-          .from("notification_dispatch_logs")
-          .select("id,created_at")
-          .eq("pet_id", id)
-          .eq("channel", OWNER_SIGHTING_WHATSAPP_CHANNEL)
-          .eq("status", "sent")
-          .gt("created_at", whatsappCooldownCutoffIso)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        SUPABASE_QUERY_TIMEOUT_MS,
-        "[timeline] recent dispatch lookup",
-      );
-      if (recentDispatchError) {
-        throw new Error(recentDispatchError.message);
-      }
-      if (recentDispatch) {
-        await createNotificationDispatchLog({
-          petId: id,
-          ownerUserId,
-          channel: "whatsapp_owner_sighting",
-          status: "skipped_rate_limited",
-          metadata: {
-            triggeredByUserId: authResult.user.id,
-            receiverLabel: "原主人 WhatsApp",
-            receiverContact: ownerPhone,
-          },
-        });
-      } else {
-        const whatsappResult = await notifyOwnerByWhatsApp({
-          phone: ownerPhone,
-          description: text,
-          imageUrl: uploadedImageUrl,
+      const ownerEmail = await resolveUserEmailById(ownerUserId);
+      if (ownerEmail) {
+        const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+        const petUrl = `${siteUrl}/sos/${encodeURIComponent(id)}`;
+        const petName = row.pet_name || "你的毛孩";
+        const emailResult = await sendDayDayPetEmail({
+          to: ownerEmail,
+          subject: `👀【最新目擊消息】有人回報見到「${petName}」！｜日日寵`,
+          heading: `「${petName}」有最新目擊回報！`,
+          bodyLines: [
+            `有熱心街坊剛剛喺日日寵 SOS 尋寵地圖為「${petName}」提交咗最新目擊線索：`,
+            `⏰ 目擊時間：${time}`,
+            `📝 目擊內容：${text}`,
+            "請立即點擊下方按鈕查看詳情及最新目擊時間軸。",
+          ],
+          ctaLabel: "📍 立即查看最新目擊線索",
+          ctaUrl: petUrl,
         });
         await createNotificationDispatchLog({
           petId: id,
           ownerUserId,
-          channel: "whatsapp_owner_sighting",
-          status: whatsappResult.ok ? "sent" : "failed",
+          channel: "email_owner_sighting",
+          status: emailResult.ok ? "sent" : "failed",
           metadata: {
             triggeredByUserId: authResult.user.id,
-            receiverLabel: "原主人 WhatsApp",
-            receiverContact: ownerPhone,
-            reason: whatsappResult.ok ? null : whatsappResult.reason,
+            receiverLabel: "原主人電郵（新目擊）",
+            receiverContact: ownerEmail,
+            reason: emailResult.ok ? null : emailResult.reason,
           },
         });
       }
     } catch (error) {
-      console.warn("[timeline] owner WhatsApp notify failed", {
+      console.warn("[timeline] owner email notify failed", {
         petId: id,
         ownerUserId,
         error: error instanceof Error ? error.message : String(error),

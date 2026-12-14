@@ -24,7 +24,10 @@ export type MerchantProductRow = {
   updated_at: string;
 };
 
-const PRO_MAX_PRODUCTS = 6;
+import { MERCHANT_PRODUCT_LIMITS } from "@/lib/merchant/plans";
+
+const FREE_MAX_PRODUCTS = MERCHANT_PRODUCT_LIMITS.free ?? 5;
+const PRO_MAX_PRODUCTS = MERCHANT_PRODUCT_LIMITS.pro ?? 30;
 
 function sanitizeHttpUrl(value: unknown): string | null {
   const raw = String(value ?? "").trim();
@@ -106,7 +109,12 @@ export async function GET(req: NextRequest) {
       ok: true,
       migrationPending: false,
       planTier: auth.planTier,
-      maxAllowed: auth.planTier === "featured" ? null : auth.planTier === "pro" ? PRO_MAX_PRODUCTS : 0,
+      maxAllowed:
+        auth.planTier === "featured"
+          ? null
+          : auth.planTier === "pro"
+            ? PRO_MAX_PRODUCTS
+            : FREE_MAX_PRODUCTS,
       items: (data ?? []) as MerchantProductRow[],
     });
   }
@@ -119,9 +127,7 @@ export async function GET(req: NextRequest) {
     .maybeSingle();
 
   const tier = String(place?.plan_tier || "free");
-  if (tier !== "pro" && tier !== "featured") {
-    return NextResponse.json({ ok: true, migrationPending: false, items: [] });
-  }
+  const publicLimit = tier === "featured" ? 100 : tier === "pro" ? PRO_MAX_PRODUCTS : FREE_MAX_PRODUCTS;
 
   const { data, error } = await admin
     .from("merchant_products")
@@ -130,7 +136,7 @@ export async function GET(req: NextRequest) {
     .eq("is_active", true)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: false })
-    .limit(tier === "featured" ? 30 : PRO_MAX_PRODUCTS);
+    .limit(publicLimit);
 
   if (error) {
     if (error.message.includes("merchant_products") || error.code === "42P01") {
@@ -156,24 +162,19 @@ export async function POST(req: NextRequest) {
   const auth = await authorizePlaceManager(placeId);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.planTier === "free" && !auth.isAdmin) {
-    return NextResponse.json(
-      { error: "「🛍️ 商戶 E-Shop 商品櫥窗」為 Pro / Featured 付費方案專屬功能，請先升級商戶方案。" },
-      { status: 403 },
-    );
-  }
-
   const admin = supabaseAdmin();
-  if (auth.planTier === "pro" && !auth.isAdmin) {
+  if (!auth.isAdmin && auth.planTier !== "featured") {
+    const tierLimit = auth.planTier === "pro" ? PRO_MAX_PRODUCTS : FREE_MAX_PRODUCTS;
     const { count } = await admin
       .from("merchant_products")
       .select("id", { count: "exact", head: true })
       .eq("place_id", placeId);
-    if ((count ?? 0) >= PRO_MAX_PRODUCTS) {
-      return NextResponse.json(
-        { error: `Pro 方案最多可上架 ${PRO_MAX_PRODUCTS} 件商品／套餐，升級 Featured 即可無限上架！` },
-        { status: 403 },
-      );
+    if ((count ?? 0) >= tierLimit) {
+      const msg =
+        auth.planTier === "pro"
+          ? `Pro 專業商戶版最多可上架 ${PRO_MAX_PRODUCTS} 件產品／套餐，升級精選置頂推廣版（HK$398/月）即可無限上架！`
+          : `免費認證商戶最多可上架 ${FREE_MAX_PRODUCTS} 件產品／套餐，升級 Pro 專業商戶版（HK$198/月）可上架最多 ${PRO_MAX_PRODUCTS} 件！`;
+      return NextResponse.json({ error: msg }, { status: 403 });
     }
   }
 

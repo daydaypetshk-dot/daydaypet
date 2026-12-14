@@ -181,7 +181,7 @@ export default function SosCaseDetailModal({
                       </div>
                       <div className="rounded-2xl bg-gray-50 p-4 text-lg font-medium leading-relaxed text-gray-700">
                         <div className="mb-2 text-sm font-bold text-slate-600">🐾 毛孩特徵</div>
-                        <div>{featureText}</div>
+                        <div className="whitespace-pre-line">{featureText}</div>
                       </div>
                     </div>
                   </div>

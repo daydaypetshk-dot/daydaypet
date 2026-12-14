@@ -358,6 +358,18 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           <div className="mt-1 text-xs font-semibold text-slate-500">
             核實證明文件與店舖公開電話後批准認領（自動留底管理員審批紀錄），並管理 Pro / Featured 推廣方案
           </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">
+              🆓 免費認證 HK$0（最多 5 件產品）
+            </span>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-800 ring-1 ring-emerald-200">
+              ⭐ Pro HK$198/月（最多 30 件）
+            </span>
+            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-900 ring-1 ring-amber-200">
+              👑 精選置頂 HK$398/月（無限件）
+            </span>
+            <span className="text-slate-400">· 唔抽佣・唔使年付</span>
+          </div>
         </div>
         <button
           type="button"
@@ -773,7 +785,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         onClick={() => void handleUpdateTier(p, "free", "")}
                         className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
                       >
-                        🆓 設為免費版
+                        🆓 免費版（$0）
                       </button>
                       <button
                         type="button"
@@ -781,7 +793,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         onClick={() => void handleUpdateTier(p, "pro")}
                         className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-black text-white hover:bg-sky-700 disabled:opacity-60"
                       >
-                        ⭐ 開通 Pro 版
+                        ⭐ Pro（$198/月）
                       </button>
                       <button
                         type="button"
@@ -789,7 +801,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         onClick={() => void handleUpdateTier(p, "featured")}
                         className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-60"
                       >
-                        👑 開通精選置頂
+                        👑 精選置頂（$398/月）
                       </button>
                     </div>
                   </div>

@@ -89,7 +89,6 @@ export async function GET() {
     if (!place) continue;
     const tier = String(place.plan_tier || "free") as "free" | "pro" | "featured";
     const featured = isFeaturedActive(place);
-    if (tier !== "pro" && tier !== "featured" && !featured) continue;
 
     const cat = catMap.get(place.category_id);
     const meta =
@@ -125,10 +124,12 @@ export async function GET() {
     });
   }
 
-  // Featured merchants always float to the top; then newest first
+  // Featured merchants float to the top, then Pro, then Free; newest first within same tier
+  const tierWeight = (item: ShopProductItem) =>
+    item.isFeaturedPriority ? 3 : item.place.plan_tier === "pro" ? 2 : 1;
   items.sort((a, b) => {
-    const featDiff = (b.isFeaturedPriority ? 1 : 0) - (a.isFeaturedPriority ? 1 : 0);
-    if (featDiff !== 0) return featDiff;
+    const diff = tierWeight(b) - tierWeight(a);
+    if (diff !== 0) return diff;
     return Date.parse(b.created_at) - Date.parse(a.created_at);
   });
 

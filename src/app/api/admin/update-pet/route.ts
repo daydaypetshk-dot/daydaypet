@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
+import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { createNotification } from "@/lib/notifications/server";
 import type { PetInsert } from "@/lib/pets/db";
@@ -71,60 +72,91 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const appUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+  const petUrl = `${appUrl}/sos/${encodeURIComponent(updated.id)}`;
+  const petName = updated.pet_name || "未命名毛孩";
+
   const approvalTransition = existing.status !== "approved" && updated.status === "approved";
   if (approvalTransition) {
-    const appUrl =
-      String(process.env.NEXT_PUBLIC_APP_URL || "").trim() ||
-      req.headers.get("origin") ||
-      "http://localhost:3000";
-    const settings = await getSystemSettings();
-    const citizenTemplate = settings.template_citizen_approved.value;
-    const petUrl = `${appUrl.replace(/\/+$/, "")}/?petId=${encodeURIComponent(updated.id)}`;
-    const citizenMessage = renderSystemTemplate(citizenTemplate, {
-      pet_name: updated.pet_name || "未命名毛孩",
-      pet_url: petUrl,
-    });
-
     try {
-      const whatsappResult = await sendWhatsAppText(updated.phone || "", citizenMessage);
-      await createNotificationDispatchLog({
-        petId: updated.id,
-        ownerUserId: updated.user_id ?? null,
-        channel: "whatsapp_reporter_approved",
-        status: whatsappResult.ok ? "sent" : "failed",
-        metadata: {
-          triggeredByAdminUserId: guard.user.id,
-          receiverLabel: "報料市民 WhatsApp",
-          receiverContact: updated.phone || "",
-          templateKey: "template_citizen_approved",
-          reason: whatsappResult.ok ? null : whatsappResult.reason,
-        },
-      });
+      const ownerEmail = await resolveUserEmailById(updated.user_id);
+      if (ownerEmail) {
+        const emailResult = await sendDayDayPetEmail({
+          to: ownerEmail,
+          subject: `✅ 你的尋寵報料「${petName}」已正式上架｜日日寵 DayDayPet`,
+          heading: `你的報料「${petName}」已通過審核上架！`,
+          bodyLines: [
+            `你好，你提交的尋寵個案「${petName}」已通過管理員審核並正式刊登於日日寵 SOS 尋寵地圖。`,
+            "你而家可以打開個案頁面，一鍵下載 A4 街招 PDF、IG Story 轉發圖或複製 WhatsApp 尋寵文案發給街坊幫忙擴散！",
+          ],
+          ctaLabel: "🗺️ 立即查看個案及下載尋寵街招",
+          ctaUrl: petUrl,
+        });
+        await createNotificationDispatchLog({
+          petId: updated.id,
+          ownerUserId: updated.user_id ?? null,
+          channel: "email_reporter_approved",
+          status: emailResult.ok ? "sent" : "failed",
+          metadata: {
+            triggeredByAdminUserId: guard.user.id,
+            receiverLabel: "報料市民電郵",
+            receiverContact: ownerEmail,
+            reason: emailResult.ok ? null : emailResult.reason,
+          },
+        });
+      }
       if (updated.user_id) {
         await createNotification({
           userId: updated.user_id,
           petId: updated.id,
           title: "你的報料已通過審核",
-          content: `你提交的案件「${updated.pet_name || "未命名毛孩"}」已正式上架。查看：${petUrl}`,
+          content: `你提交的案件「${petName}」已正式上架。查看：${petUrl}`,
         }).catch(() => {});
       }
     } catch (notifyErr) {
       console.error("[admin/update-pet] post-approval notify error:", notifyErr);
-      try {
+    }
+  }
+
+  const reunitedTransition = existing.status !== "reunited" && updated.status === "reunited";
+  if (reunitedTransition) {
+    try {
+      const ownerEmail = await resolveUserEmailById(updated.user_id);
+      if (ownerEmail) {
+        const emailResult = await sendDayDayPetEmail({
+          to: ownerEmail,
+          subject: `🎉 恭喜！「${petName}」已標記為平安尋回｜日日寵 DayDayPet`,
+          heading: `好消息！「${petName}」已平安尋回！`,
+          bodyLines: [
+            `恭喜你！個案「${petName}」已更新為「🎉 已尋回／結案」，多謝你使用日日寵 SOS 尋寵地圖。`,
+            "希望毛孩平平安安、健健康康！日後有需要隨時都可以喺日日寵搵附近獸醫、寵物公園同各種毛孩資訊。",
+          ],
+          ctaLabel: "🐾 返回日日寵首頁",
+          ctaUrl: appUrl,
+        });
         await createNotificationDispatchLog({
           petId: updated.id,
           ownerUserId: updated.user_id ?? null,
-          channel: "whatsapp_reporter_approved",
-          status: "failed",
+          channel: "email_case_reunited",
+          status: emailResult.ok ? "sent" : "failed",
           metadata: {
             triggeredByAdminUserId: guard.user.id,
-            receiverLabel: "報料市民 WhatsApp",
-            receiverContact: updated.phone || "",
-            templateKey: "template_citizen_approved",
-            reason: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+            receiverLabel: "報料市民電郵（已尋回）",
+            receiverContact: ownerEmail,
+            reason: emailResult.ok ? null : emailResult.reason,
           },
         });
-      } catch {}
+      }
+      if (updated.user_id) {
+        await createNotification({
+          userId: updated.user_id,
+          petId: updated.id,
+          title: "🎉 案件已標記為平安尋回",
+          content: `恭喜！「${petName}」已標記為已尋回／結案。`,
+        }).catch(() => {});
+      }
+    } catch (notifyErr) {
+      console.error("[admin/update-pet] reunited notify error:", notifyErr);
     }
   }
 
