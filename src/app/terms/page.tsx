@@ -41,7 +41,7 @@ export default function TermsPage() {
             <h2 className="text-base font-black text-slate-900">3. 領養、市集及商戶資訊免責</h2>
             <ul className="list-disc space-y-1.5 pl-5">
               <li><strong>領養牆與機構工具</strong>：本平台僅提供資訊及申請表工具，所有領養及暫托批核權完全歸屬相關領養機構或義工，嚴禁任何形式之動物買賣或變相收費。</li>
-              <li><strong>寵物市集與優惠券</strong>：商品交易、免費試食領取及優惠券核銷均由用戶與商戶直接進行，本平台不參與金錢交易、不抽取佣金，亦不對個別商品或服務作擔保。</li>
+              <li><strong>寵物市集與優惠券</strong>：商品交易、免費試食領取及優惠券兌換均由用戶與商戶直接進行，本平台不參與金錢交易、不抽取佣金，亦不對個別商品或服務作擔保。</li>
               <li><strong>指南地圖資料</strong>：商戶營業時間、地址及收費僅供參考，請以商戶或政府部門最新公佈為準。</li>
             </ul>
           </section>

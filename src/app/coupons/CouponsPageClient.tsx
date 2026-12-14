@@ -113,7 +113,7 @@ export default function CouponsPageClient() {
           </div>
           <h1 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">香港寵物商戶專屬優惠券</h1>
           <p className="mt-2 max-w-2xl text-xs font-semibold leading-relaxed text-slate-600 sm:text-sm">
-            免費領取各區寵物店、美容院、獸醫診所及酒店優惠券，到店向店員出示專屬優惠碼（`DDP-XXXXXX`）即可使用。商戶免費認證版即可免費出券，Pro／精選置頂方案專享置頂推廣！
+            免費領取各區寵物店、美容院、獸醫診所及酒店優惠券，到店向店員出示專屬優惠碼（DDP-XXXXXX）即可使用。商戶免費認證版即可免費出券，Pro／精選置頂方案專享置頂推廣！
           </p>
         </section>
 
