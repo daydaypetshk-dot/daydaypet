@@ -112,7 +112,7 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
       if (!res.ok || !json?.ok) throw new Error(json?.error || "核銷失敗");
       setFeedback({
         tone: "success",
-        text: `✅ 核銷成功！核銷碼 ${redeemCode.trim().toUpperCase()}（${json.couponTitle || "優惠券"}）已標記為已到店使用。`,
+        text: `✅ 兌換成功！優惠碼 ${redeemCode.trim().toUpperCase()}（${json.couponTitle || "優惠券"}）已標記為已到店使用。`,
       });
       setRedeemCode("");
       void reload();
@@ -170,7 +170,7 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
         <input
           value={redeemCode}
           onChange={(e) => setRedeemCode(e.target.value)}
-          placeholder="輸入客人出示嘅核銷碼（例如：DDP-8K4M29）"
+          placeholder="輸入客人出示嘅優惠碼（例如：DDP-8K4M29）"
           className="flex-1 rounded-xl border border-emerald-200 bg-white px-3 py-2 font-mono text-xs font-bold uppercase text-slate-900"
         />
         <button

@@ -78,7 +78,7 @@ export async function PATCH(req: NextRequest) {
   const placeId = String(body?.place_id ?? "").trim();
   const claimCode = String(body?.claim_code ?? "").trim().toUpperCase();
   if (!placeId || !claimCode) {
-    return NextResponse.json({ error: "請輸入核銷碼（如 DDP-XXXXXX）" }, { status: 400 });
+    return NextResponse.json({ error: "請輸入優惠碼（如 DDP-XXXXXX）" }, { status: 400 });
   }
 
   const role = await getUserRoleServer(user.id, user.email);
@@ -101,10 +101,10 @@ export async function PATCH(req: NextRequest) {
     .maybeSingle();
 
   if (!claim) {
-    return NextResponse.json({ error: `找不到核銷碼「${claimCode}」，請確認是否屬於本店優惠券。` }, { status: 404 });
+    return NextResponse.json({ error: `找不到優惠碼「${claimCode}」，請確認是否屬於本店優惠券。` }, { status: 404 });
   }
   if (claim.status === "redeemed") {
-    return NextResponse.json({ error: `核銷碼「${claimCode}」已於先前核銷，不能重複使用。` }, { status: 400 });
+    return NextResponse.json({ error: `優惠碼「${claimCode}」已於先前使用，不能重複使用。` }, { status: 400 });
   }
 
   const { data: updated, error } = await admin

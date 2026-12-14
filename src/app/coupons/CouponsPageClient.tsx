@@ -109,11 +109,11 @@ export default function CouponsPageClient() {
         <section className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50/70 p-6 shadow-sm sm:p-8">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-xs font-black text-orange-900">
             <span>🎟️</span>
-            <span>免費領券 · 到店出示核銷碼即享優惠</span>
+            <span>免費領券 · 到店出示優惠碼即享優惠</span>
           </div>
           <h1 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">香港寵物商戶專屬優惠券</h1>
           <p className="mt-2 max-w-2xl text-xs font-semibold leading-relaxed text-slate-600 sm:text-sm">
-            免費領取各區寵物店、美容院、獸醫診所及酒店優惠券，到店向店員出示專屬核銷碼（`DDP-XXXXXX`）即可核銷使用。商戶免費認證版即可免費出券，Pro／精選置頂方案專享置頂推廣！
+            免費領取各區寵物店、美容院、獸醫診所及酒店優惠券，到店向店員出示專屬優惠碼（`DDP-XXXXXX`）即可使用。商戶免費認證版即可免費出券，Pro／精選置頂方案專享置頂推廣！
           </p>
         </section>
 
@@ -301,7 +301,7 @@ export default function CouponsPageClient() {
         >
           <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="text-4xl">🎉🎟️</div>
-            <h3 className="mt-2 text-lg font-black text-slate-900">領券成功！請截圖保存核銷碼</h3>
+            <h3 className="mt-2 text-lg font-black text-slate-900">領券成功！請截圖保存優惠碼</h3>
             <div className="mt-4 rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50/70 p-4">
               <div className="text-xs font-bold text-orange-800">{issuedTicket.placeName}</div>
               <div className="mt-1 text-base font-black text-slate-900">
@@ -311,7 +311,7 @@ export default function CouponsPageClient() {
                 {issuedTicket.code}
               </div>
               <div className="mt-2 text-[11px] font-semibold text-slate-600">
-                到店向店員出示此核銷碼即可核銷使用
+                到店向店員出示此優惠碼即可使用
                 {issuedTicket.address ? ` · ${issuedTicket.address}` : ""}
               </div>
             </div>
