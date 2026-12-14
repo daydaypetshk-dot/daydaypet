@@ -37,6 +37,75 @@ function getDaysUntil(dateStr: string | null): number | null {
   return Math.round((target - today.getTime()) / (24 * 60 * 60 * 1000));
 }
 
+function getNextAnnualMilestone(dateStr: string | null | undefined): {
+  daysUntil: number;
+  yearsTurning: number;
+  nextDateCompact: string;
+} | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let targetYear = today.getFullYear();
+  let nextDate = new Date(targetYear, m - 1, d);
+  if (nextDate.getTime() < today.getTime()) {
+    targetYear += 1;
+    nextDate = new Date(targetYear, m - 1, d);
+  }
+  const daysUntil = Math.round((nextDate.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+  const yearsTurning = Math.max(1, targetYear - y);
+  const mm = String(m).padStart(2, "0");
+  const dd = String(d).padStart(2, "0");
+  return {
+    daysUntil,
+    yearsTurning,
+    nextDateCompact: `${targetYear}${mm}${dd}`,
+  };
+}
+
+function downloadAnniversaryIcs(params: {
+  petName: string;
+  kind: "birthday" | "adoption";
+  dateCompact: string;
+}) {
+  const title =
+    params.kind === "birthday"
+      ? `🎂 ${params.petName} 生日快樂！｜日日寵提醒`
+      : `🏡 ${params.petName} 領養紀念日！｜日日寵提醒`;
+  const desc =
+    params.kind === "birthday"
+      ? `今日係毛孩「${params.petName}」嘅生日，記得準備小零食慶祝同影張靚相留念！`
+      : `今日係「${params.petName}」嘅領養紀念日（Gotcha Day），感謝你俾毛孩一個溫暖嘅家！`;
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//DayDayPet//PetAnniversary//ZH",
+    "BEGIN:VEVENT",
+    `DTSTART;VALUE=DATE:${params.dateCompact}`,
+    "RRULE:FREQ=YEARLY",
+    `SUMMARY:${title}`,
+    `DESCRIPTION:${desc}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-P1D",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${title}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${params.petName}-${params.kind}-reminder.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function maskIdTag(raw: string) {
   const clean = raw.trim();
   if (clean.length <= 4) return "••••";
@@ -60,6 +129,7 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
   const [breed, setBreed] = useState("");
   const [gender, setGender] = useState<PetPassportRow["gender"]>("unknown");
   const [birthday, setBirthday] = useState("");
+  const [adoptionDate, setAdoptionDate] = useState("");
   const [idTagNumber, setIdTagNumber] = useState("");
   const [features, setFeatures] = useState("");
   const [nextVaccineDate, setNextVaccineDate] = useState("");
@@ -107,6 +177,7 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
     setBreed("");
     setGender("unknown");
     setBirthday("");
+    setAdoptionDate("");
     setIdTagNumber("");
     setFeatures("");
     setNextVaccineDate("");
@@ -124,6 +195,7 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
     setBreed(row.breed || "");
     setGender(row.gender);
     setBirthday(row.birthday || "");
+    setAdoptionDate(row.adoption_date || "");
     setIdTagNumber(row.id_tag_number || "");
     setFeatures(row.features || "");
     setNextVaccineDate(row.next_vaccine_date || "");
@@ -164,6 +236,7 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
           breed,
           gender,
           birthday,
+          adoption_date: adoptionDate,
           id_tag_number: idTagNumber,
           features,
           next_vaccine_date: nextVaccineDate,
@@ -302,7 +375,7 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-black text-slate-700">生日（選填）</label>
+                    <label className="block text-xs font-black text-slate-700">🎂 生日（選填）</label>
                     <input
                       type="date"
                       value={birthday}
@@ -310,6 +383,15 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
                       className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold"
                     />
                   </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-700">🏡 領養紀念日 / Gotcha Day（選填）</label>
+                  <input
+                    type="date"
+                    value={adoptionDate}
+                    onChange={(e) => setAdoptionDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold"
+                  />
                 </div>
               </div>
 
@@ -448,6 +530,8 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
                   const sp = SPECIES_INFO[pet.pet_type] ?? SPECIES_INFO.other;
                   const vacDays = getDaysUntil(pet.next_vaccine_date);
                   const dewDays = getDaysUntil(pet.next_deworm_date);
+                  const bdayInfo = getNextAnnualMilestone(pet.birthday);
+                  const adoptInfo = getNextAnnualMilestone(pet.adoption_date);
                   const revealed = Boolean(revealedIds[pet.id]);
                   const tagLabel = pet.pet_type === "bird" ? "💍 腳環號碼" : "💾 晶片號碼";
 
@@ -479,7 +563,69 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
                             {pet.birthday ? (
                               <span className="text-xs font-semibold text-slate-500">🎂 {pet.birthday}</span>
                             ) : null}
+                            {pet.adoption_date ? (
+                              <span className="text-xs font-semibold text-rose-600">🏡 領養日 {pet.adoption_date}</span>
+                            ) : null}
                           </div>
+
+                          {(bdayInfo || adoptInfo) ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {bdayInfo ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadAnniversaryIcs({
+                                      petName: pet.pet_name,
+                                      kind: "birthday",
+                                      dateCompact: bdayInfo.nextDateCompact,
+                                    })
+                                  }
+                                  title="點擊下載 .ics 加入手機日曆，每年自動提醒"
+                                  className={[
+                                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black transition",
+                                    bdayInfo.daysUntil <= 30
+                                      ? "bg-pink-100 text-pink-800 ring-1 ring-pink-300 hover:bg-pink-200"
+                                      : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                                  ].join(" ")}
+                                >
+                                  <span>🎂</span>
+                                  <span>
+                                    {bdayInfo.daysUntil === 0
+                                      ? `今日 ${bdayInfo.yearsTurning} 歲生日！🎉`
+                                      : `距離 ${bdayInfo.yearsTurning} 歲生日還有 ${bdayInfo.daysUntil} 日`}
+                                  </span>
+                                  <span className="ml-0.5 underline">📅 加日曆</span>
+                                </button>
+                              ) : null}
+                              {adoptInfo ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadAnniversaryIcs({
+                                      petName: pet.pet_name,
+                                      kind: "adoption",
+                                      dateCompact: adoptInfo.nextDateCompact,
+                                    })
+                                  }
+                                  title="點擊下載 .ics 加入手機日曆，每年自動提醒"
+                                  className={[
+                                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black transition",
+                                    adoptInfo.daysUntil <= 30
+                                      ? "bg-amber-100 text-amber-900 ring-1 ring-amber-300 hover:bg-amber-200"
+                                      : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                                  ].join(" ")}
+                                >
+                                  <span>🏡</span>
+                                  <span>
+                                    {adoptInfo.daysUntil === 0
+                                      ? `今日領養滿 ${adoptInfo.yearsTurning} 週年！💛`
+                                      : `領養 ${adoptInfo.yearsTurning} 週年倒數 ${adoptInfo.daysUntil} 日`}
+                                  </span>
+                                  <span className="ml-0.5 underline">📅 加日曆</span>
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
 
                           {pet.id_tag_number ? (
                             <div className="mt-1.5 flex items-center gap-2 text-xs font-bold text-emerald-800">

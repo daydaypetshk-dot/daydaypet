@@ -3167,6 +3167,12 @@ export default function Home() {
                 >
                   ⏱️ 黃金時間清單
                 </button>
+                <Link
+                  href="/birds"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-sky-700"
+                >
+                  🦜 雀種圖鑑
+                </Link>
               </div>
 
               {mode === "sos" && (sosSpeciesFilter === "cat" || sosSpeciesFilter === "dog" || sosSpeciesFilter === "bird") ? (

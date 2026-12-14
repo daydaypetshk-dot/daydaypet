@@ -14,6 +14,7 @@ export type PetPassportRow = {
   breed: string | null;
   gender: "male" | "female" | "unknown";
   birthday: string | null;
+  adoption_date?: string | null;
   id_tag_number: string | null;
   features: string;
   next_vaccine_date: string | null;
@@ -23,6 +24,30 @@ export type PetPassportRow = {
   created_at: string;
   updated_at: string;
 };
+
+const ADOPTION_TAG_RE = /\[領養紀念日:(\d{4}-\d{2}-\d{2})\]\s*/;
+
+function unpackPassportRow(row: Record<string, unknown>): PetPassportRow {
+  const rawNote = typeof row.medical_note === "string" ? row.medical_note : "";
+  const match = rawNote.match(ADOPTION_TAG_RE);
+  const adoption_date = match?.[1] ?? null;
+  const cleanNote = rawNote.replace(ADOPTION_TAG_RE, "").trim() || null;
+  return {
+    ...(row as unknown as PetPassportRow),
+    adoption_date,
+    medical_note: cleanNote,
+  };
+}
+
+function packMedicalNote(noteRaw: unknown, adoptionDateRaw: unknown): string | null {
+  const cleanNote = String(noteRaw ?? "").replace(ADOPTION_TAG_RE, "").trim();
+  const adoptionDate = sanitizeDate(adoptionDateRaw);
+  const parts = [
+    adoptionDate ? `[領養紀念日:${adoptionDate}]` : "",
+    cleanNote,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join("\n") : null;
+}
 
 function sanitizeDate(value: unknown): string | null {
   const raw = String(value ?? "").trim();
@@ -65,7 +90,7 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     migrationPending: false,
-    items: (data ?? []) as PetPassportRow[],
+    items: (data ?? []).map((r) => unpackPassportRow(r as Record<string, unknown>)),
   });
 }
 
@@ -102,14 +127,14 @@ export async function POST(req: NextRequest) {
       features: String(body.features ?? "").trim(),
       next_vaccine_date: sanitizeDate(body.next_vaccine_date),
       next_deworm_date: sanitizeDate(body.next_deworm_date),
-      medical_note: String(body.medical_note ?? "").trim() || null,
+      medical_note: packMedicalNote(body.medical_note, body.adoption_date),
       image_url: sanitizeHttpUrl(body.image_url),
     })
     .select("*")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data as PetPassportRow });
+  return NextResponse.json({ ok: true, item: unpackPassportRow(data as Record<string, unknown>) });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -155,7 +180,7 @@ export async function PATCH(req: NextRequest) {
       features: String(body?.features ?? "").trim(),
       next_vaccine_date: sanitizeDate(body?.next_vaccine_date),
       next_deworm_date: sanitizeDate(body?.next_deworm_date),
-      medical_note: String(body?.medical_note ?? "").trim() || null,
+      medical_note: packMedicalNote(body?.medical_note, body?.adoption_date),
       image_url: sanitizeHttpUrl(body?.image_url),
     })
     .eq("id", id)
@@ -163,7 +188,7 @@ export async function PATCH(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data as PetPassportRow });
+  return NextResponse.json({ ok: true, item: unpackPassportRow(data as Record<string, unknown>) });
 }
 
 export async function DELETE(req: NextRequest) {
