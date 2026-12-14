@@ -409,7 +409,7 @@ export default function MerchantPortalClient() {
               </div>
               <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="text-[11px] font-black text-slate-500">FREE · 永久免費</div>
+                  <div className="text-[11px] font-black text-slate-500">FREE · 基本免費方案</div>
                   <div className="mt-1 text-lg font-black text-slate-900">🆓 免費認證商戶</div>
                   <div className="mt-2 text-2xl font-black text-slate-900">
                     HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span>
@@ -431,7 +431,7 @@ export default function MerchantPortalClient() {
                 </div>
 
                 <div className="flex flex-col rounded-3xl border-2 border-emerald-500 bg-white p-5 shadow-md">
-                  <div className="text-[11px] font-black text-emerald-600">PRO · 最多商戶選用</div>
+                  <div className="text-[11px] font-black text-emerald-600">PRO · 進階推廣方案</div>
                   <div className="mt-1 text-lg font-black text-slate-900">⭐ Pro 專業商戶版</div>
                   <div className="mt-2 text-2xl font-black text-emerald-700">
                     HK$198 <span className="text-xs font-semibold text-slate-500">/ 月</span>
@@ -454,7 +454,7 @@ export default function MerchantPortalClient() {
                 </div>
 
                 <div className="flex flex-col rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-5 shadow-md">
-                  <div className="text-[11px] font-black text-amber-700">FEATURED · 最高曝光</div>
+                  <div className="text-[11px] font-black text-amber-700">FEATURED · 列表置頂方案</div>
                   <div className="mt-1 text-lg font-black text-slate-900">👑 精選置頂推廣版</div>
                   <div className="mt-2 text-2xl font-black text-amber-700">
                     HK$398 <span className="text-xs font-semibold text-slate-500">/ 月</span>
@@ -476,6 +476,13 @@ export default function MerchantPortalClient() {
                   </a>
                 </div>
               </div>
+              <p className="mt-3 text-center text-xs font-semibold text-slate-600">
+                🧾 收據及生效說明：經轉數快 FPS 付款並傳送截圖核實後，一般於 <strong>1 個工作天內開通生效</strong>（有效期由開通日起計 30 日），並由營運公司 <strong>hkmamishop</strong> 發出電子收據。不設自動扣款，詳情見{" "}
+                <Link href="/terms" className="font-black text-emerald-700 underline">
+                  使用條款
+                </Link>
+                。
+              </p>
             </section>
           </div>
         ) : (
@@ -862,7 +869,7 @@ export default function MerchantPortalClient() {
                           </span>
                         ) : (
                           <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-slate-600">
-                            永久免費
+                            基本免費方案
                           </span>
                         )}
                       </div>
@@ -933,7 +940,7 @@ export default function MerchantPortalClient() {
 
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                   <div className="flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <div className="text-xs font-black text-slate-500">FREE · 永久免費</div>
+                    <div className="text-xs font-black text-slate-500">FREE · 基本免費方案</div>
                     <div className="mt-1 text-xl font-black text-slate-900">🆓 免費認證商戶</div>
                     <div className="mt-2 text-2xl font-black text-slate-900">
                       HK$0 <span className="text-xs font-semibold text-slate-500">/ 月</span>
@@ -951,7 +958,7 @@ export default function MerchantPortalClient() {
                   </div>
 
                   <div className="flex flex-col rounded-3xl border-2 border-emerald-500 bg-white p-6 shadow-md">
-                    <div className="text-xs font-black text-emerald-600">PRO · 最多商戶選用</div>
+                    <div className="text-xs font-black text-emerald-600">PRO · 進階推廣方案</div>
                     <div className="mt-1 text-xl font-black text-slate-900">⭐ Pro 專業商戶版</div>
                     <div className="mt-2 text-2xl font-black text-emerald-700">
                       HK$198 <span className="text-xs font-semibold text-slate-500">/ 月</span>
@@ -980,7 +987,7 @@ export default function MerchantPortalClient() {
                   </div>
 
                   <div className="flex flex-col rounded-3xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/70 to-white p-6 shadow-md">
-                    <div className="text-xs font-black text-amber-700">FEATURED · 最高曝光</div>
+                    <div className="text-xs font-black text-amber-700">FEATURED · 列表置頂方案</div>
                     <div className="mt-1 text-xl font-black text-slate-900">👑 精選置頂推廣版</div>
                     <div className="mt-2 text-2xl font-black text-amber-700">
                       HK$398 <span className="text-xs font-semibold text-slate-500">/ 月</span>

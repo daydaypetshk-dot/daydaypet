@@ -3156,20 +3156,43 @@ export default function Home() {
                 />
                 <Link
                   href="/reunited"
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-emerald-700 bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700"
+                  className="hidden min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-emerald-700 bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 md:inline-flex"
                 >
                   🎉 已尋回個案
                 </Link>
                 <button
                   type="button"
                   onClick={() => setGoldenHourOpen(true)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-amber-600/30 bg-amber-400 px-4 py-2.5 text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-300"
+                  className="hidden min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-amber-600/30 bg-amber-400 px-4 py-2.5 text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-300 md:inline-flex"
                 >
                   ⏱️ 黃金時間清單
                 </button>
                 <Link
                   href="/breeds"
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-sky-700 bg-sky-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700"
+                  className="hidden min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-sky-700 bg-sky-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700 md:inline-flex"
+                >
+                  📖 寵物圖鑑
+                </Link>
+              </div>
+
+              {/* Mobile First-Screen Prominent Entry Row (Item 4) */}
+              <div className="pointer-events-auto mt-1.5 grid w-full grid-cols-3 gap-1.5 md:hidden">
+                <Link
+                  href="/reunited"
+                  className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-600 px-2 py-2 text-xs font-black text-white shadow-sm"
+                >
+                  🎉 已尋回個案
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setGoldenHourOpen(true)}
+                  className="inline-flex items-center justify-center gap-1 rounded-full bg-amber-400 px-2 py-2 text-xs font-black text-slate-950 shadow-sm"
+                >
+                  ⏱️ 黃金清單
+                </button>
+                <Link
+                  href="/breeds"
+                  className="inline-flex items-center justify-center gap-1 rounded-full bg-sky-600 px-2 py-2 text-xs font-black text-white shadow-sm"
                 >
                   📖 寵物圖鑑
                 </Link>

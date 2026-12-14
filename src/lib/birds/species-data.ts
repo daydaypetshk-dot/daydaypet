@@ -6,7 +6,7 @@ export type BirdSpeciesInfo = {
   category: "small_parrot" | "medium_large_parrot" | "finch_other";
   sizeCm: string;
   lifespan: string;
-  noiseLevel: "低" | "中" | "高";
+  noiseLevel: "低" | "中" | "高" | "極高";
   appearance: string;
   personality: string;
   dietTips: string;
@@ -113,7 +113,7 @@ export const HK_PET_BIRDS: BirdSpeciesInfo[] = [
     category: "medium_large_parrot",
     sizeCm: "約 30 cm",
     lifespan: "20–30 年",
-    noiseLevel: "高",
+    noiseLevel: "極高",
     appearance: "全身耀眼金黃色配橙紅色頭面與腹部，翼尖帶綠及藍色，極易辨認（幼鳥背部會帶較多綠色）。",
     personality: "熱情活潑、極度黏人，但叫聲非常高亢響亮，走失時常可憑高頻叫聲定位。",
     dietTips: "中型鸚鵡滋養丸、新鮮蔬果及堅果，保持每日互動同啃咬玩具減壓。",
@@ -188,7 +188,7 @@ export const HK_PET_BIRDS: BirdSpeciesInfo[] = [
     category: "medium_large_parrot",
     sizeCm: "約 33–50 cm",
     lifespan: "40–60 年",
-    noiseLevel: "高",
+    noiseLevel: "極高",
     appearance: "全身雪白，頭頂有鮮黃色（或橙粉／純白）可張開嘅大羽冠，香港公園偶有引入並歸化嘅野生小葵花鳳頭鸚鵡族群，注意區分。",
     personality: "聰明親人、愛撒嬌，叫聲響亮，啃咬能力強。",
     dietTips: "大型滋養丸、新鮮蔬果及堅果，需充足陪伴與玩具避免無聊拔毛。",

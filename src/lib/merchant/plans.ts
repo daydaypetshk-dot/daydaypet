@@ -19,7 +19,7 @@ export type MerchantPlanDef = {
 export const MERCHANT_PLANS: MerchantPlanDef[] = [
   {
     tier: "free",
-    badge: "FREE · 永久免費",
+    badge: "FREE · 基本免費方案",
     name: "🆓 免費認證商戶",
     priceHkd: 0,
     productLimitLabel: "最多上架 5 件產品",
@@ -34,7 +34,7 @@ export const MERCHANT_PLANS: MerchantPlanDef[] = [
   },
   {
     tier: "pro",
-    badge: "PRO · 最多商戶選用",
+    badge: "PRO · 進階推廣方案",
     name: "⭐ Pro 專業商戶版",
     priceHkd: 198,
     productLimitLabel: "最多上架 30 件產品",
@@ -49,7 +49,7 @@ export const MERCHANT_PLANS: MerchantPlanDef[] = [
   },
   {
     tier: "featured",
-    badge: "FEATURED · 最高曝光",
+    badge: "FEATURED · 列表置頂方案",
     name: "👑 精選置頂推廣版",
     priceHkd: 398,
     productLimitLabel: "無限件產品上架",

@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 
 export const metadata: Metadata = {
   title: "私隱政策｜日日寵 DayDayPet",
-  description: "日日寵 DayDayPet（hkmamishop）個人資料私隱收集聲明及保護政策。",
+  description: "日日寵 DayDayPet（hkmamishop）個人資料私隱收集聲明、Cookies、定位數據、保留期限及聯絡方式。",
 };
 
 export default function PrivacyPage() {
@@ -26,7 +25,7 @@ export default function PrivacyPage() {
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
             <h2 className="text-base font-black text-slate-900">1. 我們收集的資料</h2>
             <p>
-              日日寵 DayDayPet 遵循香港《個人資料（私隱）條例》（第 486 章）處理用戶資料。當你登入帳戶、發佈 SOS 尋寵報料、建立毛孩電子護照、提交商戶認領申請或遞交領養／暫托申請表時，我們只會收集提供該服務所必需的資料（例如電郵地址、聯絡電話、相片及申請表內容）。
+              日日寵 DayDayPet 遵循香港《個人資料（私隱）條例》（第 486 章）處理用戶資料。當你登入帳戶、發佈 SOS 尋寵報料、建立毛孩電子護照、領取優惠券、提交商戶認領申請或遞交領養／暫托申請表時，我們只會收集提供該服務所必需的資料（例如電郵地址、聯絡電話、相片及申請表內容）。
             </p>
           </section>
 
@@ -41,20 +40,39 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
-            <h2 className="text-base font-black text-slate-900">3. 資料用途與第三方服務</h2>
-            <p>
-              我們不會出售或出租你的個人資料予第三方。平台使用 Supabase（資料庫及身份驗證）、Vercel（網站託管）及 Resend（系統通知電郵）等雲端服務維持正常運作，所有連線均經 HTTPS 加密傳輸。
-            </p>
+            <h2 className="text-base font-black text-slate-900">3. Cookies、網站分析與定位數據</h2>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li><strong>Cookies 與分析</strong>：本平台使用必要 Cookies 維持登入狀態及安全防護，並可能使用匿名流量分析以了解頁面瀏覽量及改善載入效能。你可隨時透過瀏覽器設定管理或停用 Cookies。</li>
+              <li><strong>定位數據</strong>：僅在你主動授權及點選「搜尋附近」或於 SOS 地圖落針時讀取一次座標，以協助顯示附近診所、公園或走失地點；本平台不會於背景持續追蹤你的實時行蹤。</li>
+            </ul>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
-            <h2 className="text-base font-black text-slate-900">4. 查閱、更正及刪除資料</h2>
+            <h2 className="text-base font-black text-slate-900">4. 付款處理、資料保留期限與推廣訊息</h2>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li><strong>付款處理</strong>：商戶推廣月費經香港銀行轉數快（FPS）轉帳繳付，本平台不收集亦不儲存任何信用卡號碼或網上銀行密碼；轉帳截圖只供核對收款及發出收據。</li>
+              <li><strong>資料保留期限</strong>：會員帳戶及毛孩護照資料會保留至你自行刪除或申請註銷帳戶；商戶認領證明文件於審核完成後只作防冒認合規留底，你可隨時要求刪除；系統通知記錄一般定期清理。</li>
+              <li><strong>直銷與推廣訊息</strong>：我們只會就你主動使用的服務寄出必要系統通知電郵（如個案上架、新目擊回報、認領批核）。未經你明確同意，我們不會向你發送促銷訊息；你亦隨時可透過電郵或 WhatsApp 要求停止接收任何非必要通知。</li>
+            </ul>
+          </section>
+
+          <section className="space-y-2 text-sm leading-relaxed text-slate-700">
+            <h2 className="text-base font-black text-slate-900">5. 第三方雲端服務及聯絡方式</h2>
             <p>
-              你有權隨時查閱、更正或要求刪除你在本平台提交的個人資料、尋寵案件或毛孩護照。如需協助，請透過官方 WhatsApp{" "}
+              我們不會出售或出租你的個人資料予第三方。平台使用 Supabase（資料庫及身份驗證）、Vercel（網站託管）及 Resend（系統通知電郵）維持運作，所有連線均經 HTTPS 加密傳輸。
+            </p>
+            <p>
+              如欲查閱、更正或刪除個人資料，歡迎聯絡 hkmamishop：
+              <br />
+              ✉️ 電郵：
+              <a href="mailto:info@daydaypethk.com" className="font-black text-emerald-700 underline">
+                info@daydaypethk.com
+              </a>
+              <br />
+              💬 WhatsApp：
               <a href="https://wa.me/85293597785" target="_blank" rel="noopener noreferrer" className="font-black text-emerald-700 underline">
                 +852 9359 7785
-              </a>{" "}
-              聯絡 hkmamishop。
+              </a>
             </p>
           </section>
         </article>

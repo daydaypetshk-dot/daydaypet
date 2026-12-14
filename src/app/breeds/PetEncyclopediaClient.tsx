@@ -74,6 +74,18 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
     });
   }, [selectedCategory, trimmedQuery, isGlobalSearchActive]);
 
+  // Categories relevant to show in the "🚫 絕對禁忌" box (even on All / Search views!)
+  const relevantForbiddenMetas = useMemo(() => {
+    if (activeCategoryMeta && !isGlobalSearchActive) return [activeCategoryMeta];
+    if (isGlobalSearchActive) {
+      const matchedCats = new Set(filtered.map((i) => i.category));
+      return PET_ENCYCLOPEDIA_CATEGORIES.filter((c) => matchedCats.has(c.key));
+    }
+    return PET_ENCYCLOPEDIA_CATEGORIES;
+  }, [activeCategoryMeta, isGlobalSearchActive, filtered]);
+
+  const [allForbiddenExpanded, setAllForbiddenExpanded] = useState(false);
+
   const countsByCategory = useMemo(() => {
     const map: Record<string, number> = {};
     for (const item of ALL_PET_BREEDS) {
@@ -114,10 +126,10 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
           </p>
         </section>
 
-        {/* Sticky Category & Global Search Bar */}
-        <section className="sticky top-[92px] z-20 -mx-4 mt-4 border-b border-slate-200 bg-slate-50/95 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 xl:top-28">
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="scrollbar-none flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
+        {/* Compact Sticky Category & Global Search Bar (Item 10: slim on mobile) */}
+        <section className="sticky top-[88px] z-20 -mx-4 mt-3 border-b border-slate-200 bg-slate-50/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 xl:top-28">
+          <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center lg:justify-between lg:gap-2.5">
+            <div className="scrollbar-none flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
               <Link
                 href="/breeds"
                 onClick={(e) => {
@@ -125,7 +137,7 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
                   handleSelectCategory("all");
                 }}
                 className={[
-                  "shrink-0 rounded-full px-4 py-2 text-sm font-black transition",
+                  "shrink-0 rounded-full px-3 py-1 text-xs font-black transition sm:px-3.5 sm:py-1.5 sm:text-sm",
                   selectedCategory === "all" && !isGlobalSearchActive
                     ? "bg-slate-900 text-white shadow-sm"
                     : "bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-100",
@@ -142,7 +154,7 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
                     handleSelectCategory(cat.key);
                   }}
                   className={[
-                    "shrink-0 rounded-full px-4 py-2 text-sm font-black transition",
+                    "shrink-0 rounded-full px-3 py-1 text-xs font-black transition sm:px-3.5 sm:py-1.5 sm:text-sm",
                     selectedCategory === cat.key && !isGlobalSearchActive
                       ? "bg-slate-900 text-white shadow-sm"
                       : "bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-100",
@@ -153,22 +165,22 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
               ))}
             </div>
 
-            <div className="flex items-center gap-2 lg:w-[420px] lg:shrink-0">
+            <div className="flex items-center gap-1.5 lg:w-[400px] lg:shrink-0">
               <input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜尋全圖鑑（如：邊牧、唐貓、垂耳兔）"
-                className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-500 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-500/20"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 placeholder:text-slate-500 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-500/20 sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
               />
-              <span className="shrink-0 rounded-full bg-slate-200 px-3 py-1.5 text-xs font-black text-slate-800">
+              <span className="shrink-0 rounded-full bg-slate-200 px-2.5 py-1 text-xs font-black text-slate-800">
                 共 {filtered.length} 種
               </span>
               {isGlobalSearchActive ? (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
-                  className="shrink-0 rounded-xl bg-rose-100 px-3 py-1.5 text-xs font-black text-rose-800 hover:bg-rose-200"
+                  className="shrink-0 rounded-xl bg-rose-100 px-2.5 py-1 text-xs font-black text-rose-800 hover:bg-rose-200"
                 >
                   清除
                 </button>
@@ -177,22 +189,63 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
           </div>
         </section>
 
-        {/* Category-specific Safety Banner + Fixed "🚫 絕對禁忌" Block (Item 3) */}
-        {activeCategoryMeta && !isGlobalSearchActive ? (
+        {/* Item 1: Show "🚫 絕對禁忌" on Category, Search Results, AND All views */}
+        {relevantForbiddenMetas.length > 0 ? (
           <div className="mt-4 space-y-3">
-            <section className="rounded-3xl border border-red-200 bg-red-50/85 p-5 shadow-sm">
-              <div className="text-base font-black text-red-900">{activeCategoryMeta.forbiddenTitle}</div>
-              <ul className="mt-2.5 grid grid-cols-1 gap-2 text-sm font-semibold leading-relaxed text-slate-800 sm:grid-cols-2">
-                {activeCategoryMeta.forbiddenItems.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="mt-0.5 text-red-600">•</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            {selectedCategory === "all" && !isGlobalSearchActive ? (
+              <section className="rounded-3xl border border-red-200 bg-red-50/85 p-4 shadow-sm sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-base font-black text-red-900">
+                    🚫 7 大類寵物絕對禁忌速查（切勿餵食或接觸）
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAllForbiddenExpanded((v) => !v)}
+                    className="rounded-xl bg-white px-3 py-1.5 text-xs font-black text-red-800 ring-1 ring-red-200 hover:bg-red-100"
+                  >
+                    {allForbiddenExpanded ? "收起詳細清單 ▲" : "展開全部 7 類禁忌 ▼"}
+                  </button>
+                </div>
+                {allForbiddenExpanded ? (
+                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {PET_ENCYCLOPEDIA_CATEGORIES.map((cat) => (
+                      <div key={cat.key} className="rounded-2xl bg-white/90 p-3.5 ring-1 ring-red-100">
+                        <div className="text-sm font-black text-red-900">
+                          {cat.icon} {cat.forbiddenTitle.replace("🚫 ", "")}
+                        </div>
+                        <ul className="mt-1.5 space-y-1 text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">
+                          {cat.forbiddenItems.map((fi, idx) => (
+                            <li key={idx}>• {fi}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-sm font-semibold leading-relaxed text-slate-800">
+                    🐶 狗忌朱古力／提子／木糖醇／洋蔥蒜 · 🐱 貓忌百合花（致命）／洋蔥蒜／止痛藥 · 🦜 雀忌不黏鑊煙霧／牛油果／香薰 · 🐰 兔忌薯仔／乳製品 · 🐹 倉鼠忌合籠／水洗 · 🐢 龜忌放生 · 🦎 蜥蜴忌螢火蟲／鈣沙。
+                  </p>
+                )}
+              </section>
+            ) : (
+              relevantForbiddenMetas.map((meta) => (
+                <section key={meta.key} className="rounded-3xl border border-red-200 bg-red-50/85 p-5 shadow-sm">
+                  <div className="text-base font-black text-red-900">
+                    {meta.icon} {meta.forbiddenTitle}
+                  </div>
+                  <ul className="mt-2.5 grid grid-cols-1 gap-2 text-sm font-semibold leading-relaxed text-slate-800 sm:grid-cols-2">
+                    {meta.forbiddenItems.map((item, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-0.5 text-red-600">•</span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
 
-            {activeCategoryMeta.safetyBanner ? (
+            {activeCategoryMeta?.safetyBanner && !isGlobalSearchActive ? (
               <section className="rounded-3xl border border-amber-300 bg-amber-50/90 p-5 shadow-sm">
                 <div className="text-base font-black text-amber-950">{activeCategoryMeta.safetyBanner.title}</div>
                 <p className="mt-1.5 text-sm font-semibold leading-relaxed text-amber-950/90">
@@ -224,6 +277,9 @@ export default function PetEncyclopediaClient({ initialCategory = "all" }: Props
                       />
                       <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-black text-slate-900 shadow-sm ring-1 ring-slate-200/80">
                         {catMeta?.icon} {catMeta?.label.replace("圖鑑", "")}
+                      </span>
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-slate-600 backdrop-blur-sm">
+                        🎨 AI 繪製示意圖
                       </span>
                     </div>
                   ) : null}

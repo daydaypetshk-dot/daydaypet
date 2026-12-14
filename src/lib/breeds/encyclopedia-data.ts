@@ -18,7 +18,7 @@ export type PetBreedEntry = {
   size: string;
   lifespan: string;
   dailyTime: string;
-  noiseLevel: "低" | "中" | "中高" | "高";
+  noiseLevel: "低" | "中" | "高" | "極高";
   spaceNeed: string;
   appearance: string;
   personality: string;
@@ -206,7 +206,7 @@ const DOG_ENTRIES: PetBreedEntry[] = [
     size: "中型（10–14 kg）",
     lifespan: "12–15 年",
     dailyTime: "約 45–60 分鐘",
-    noiseLevel: "中高",
+    noiseLevel: "高",
     spaceNeed: "一般香港住宅適合",
     appearance: "大豎耳、長身短腿、圓潤臀部，常見黃白及三色毛。",
     personality: "開朗親人、活潑貪食、聰明易教；本質屬牧羊犬，精力充沛且較常以吠叫表達。",
@@ -257,7 +257,7 @@ const DOG_ENTRIES: PetBreedEntry[] = [
     size: "小型（1.8–3.5 kg）",
     lifespan: "12–16 年",
     dailyTime: "約 30 分鐘",
-    noiseLevel: "中高",
+    noiseLevel: "高",
     spaceNeed: "一般香港住宅適合",
     appearance: "蓬鬆雙層長毛、小尖耳配狐狸臉，尾巴捲於背上，常見橙色、白色及黑金色。",
     personality: "警覺機靈、活潑愛撒嬌，聽到門鈴或走廊聲較容易吠叫提示。",
@@ -308,7 +308,7 @@ const DOG_ENTRIES: PetBreedEntry[] = [
     size: "超小型（2–3.5 kg）",
     lifespan: "13–16 年",
     dailyTime: "約 30 分鐘",
-    noiseLevel: "中高",
+    noiseLevel: "高",
     spaceNeed: "一般香港住宅適合",
     appearance: "絲質長直毛，成犬呈鋼藍色背部配金黃色頭部及四肢，小巧豎耳。",
     personality: "機靈勇敢、親近主人、警覺性高，充滿爹利犬嘅好奇與自信。",
@@ -325,7 +325,7 @@ const DOG_ENTRIES: PetBreedEntry[] = [
     size: "超小型（1.5–3 kg）",
     lifespan: "14–18 年",
     dailyTime: "約 25–30 分鐘",
-    noiseLevel: "中高",
+    noiseLevel: "高",
     spaceNeed: "一般香港住宅適合",
     appearance: "體型非常細小，大豎耳配大圓眼，分短毛同長毛兩種，毛色多樣。",
     personality: "忠心黏單一主人、警覺性高、有個性，冬天較怕凍。",
@@ -342,7 +342,7 @@ const DOG_ENTRIES: PetBreedEntry[] = [
     size: "小型（4–9 kg）",
     lifespan: "12–16 年",
     dailyTime: "約 30–45 分鐘",
-    noiseLevel: "中高",
+    noiseLevel: "高",
     spaceNeed: "一般香港住宅適合",
     appearance: "修長身軀配短腳、長垂耳、長吻部，分短毛、長毛及剛毛三種。",
     personality: "勇敢好奇、忠誠親人、嗅覺靈敏，喜愛鑽入被窩休息。",
@@ -532,7 +532,7 @@ const CAT_ENTRIES: PetBreedEntry[] = [
     size: "中大型（4–7 kg）",
     lifespan: "12–16 年",
     dailyTime: "約 45–60 分鐘",
-    noiseLevel: "中高",
+    noiseLevel: "高",
     spaceNeed: "建議較寬敞空間＋高身貓跳台",
     appearance: "全身清晰豹紋玫瑰斑點、修長肌肉身材、短而順滑毛質。",
     personality: "精力非常充沛、聰明好奇、愛攀爬及互動遊戲，較愛發聲交流。",
