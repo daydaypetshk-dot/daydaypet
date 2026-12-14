@@ -3156,20 +3156,20 @@ export default function Home() {
                 />
                 <Link
                   href="/reunited"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-emerald-700 bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700"
                 >
                   🎉 已尋回個案
                 </Link>
                 <button
                   type="button"
                   onClick={() => setGoldenHourOpen(true)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500 px-3.5 py-2 text-xs font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-amber-600/30 bg-amber-400 px-4 py-2.5 text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-300"
                 >
                   ⏱️ 黃金時間清單
                 </button>
                 <Link
                   href="/breeds"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-600 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-sky-700"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-sky-700 bg-sky-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700"
                 >
                   📖 寵物圖鑑
                 </Link>
