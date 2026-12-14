@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { PetArticleRow } from "@/app/api/articles/route";
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 
 const ARTICLE_CATEGORIES = [
   "全部",
@@ -55,28 +56,7 @@ export default function ArticlesListClient() {
 
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 text-base font-black text-slate-900">
-            <span>🐾</span>
-            <span>日日寵 · 寵物小知識專欄</span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/?mode=life"
-              className="rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
-            >
-              🗺️ 寵物指南地圖
-            </Link>
-            <Link
-              href="/birds"
-              className="rounded-xl bg-sky-50 px-3.5 py-2 text-xs font-black text-sky-800 ring-1 ring-sky-200 hover:bg-sky-100"
-            >
-              🦜 雀種圖鑑
-            </Link>
-          </div>
-        </div>
-      </header>
+      <UnifiedSiteHeader />
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <section className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50/70 p-6 shadow-sm sm:p-8">

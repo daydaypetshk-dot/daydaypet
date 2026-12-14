@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 
 export const metadata: Metadata = {
   title: "關於我們｜日日寵 DayDayPet",
@@ -45,28 +46,7 @@ const HIGHLIGHTS = [
 export default function AboutPage() {
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 text-base font-black text-slate-900">
-            <span>🐾</span>
-            <span>日日寵 DayDayPet</span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-200"
-            >
-              返回地圖主頁
-            </Link>
-            <Link
-              href="/merchant"
-              className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-black text-white transition hover:bg-slate-800"
-            >
-              🏪 商戶入駐
-            </Link>
-          </div>
-        </div>
-      </header>
+      <UnifiedSiteHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
         <section className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-amber-50/70 p-6 shadow-sm sm:p-10">

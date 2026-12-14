@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 
 import type { PetArticleRow } from "@/app/api/articles/route";
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 async function getArticleBySlug(slug: string): Promise<PetArticleRow | null> {
@@ -52,16 +53,7 @@ export default async function ArticleDetailPage({
 
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <Link href="/articles" className="text-xs font-black text-emerald-700 hover:underline sm:text-sm">
-            ← 返回寵物小知識專欄
-          </Link>
-          <Link href="/" className="text-xs font-black text-slate-700 hover:text-slate-900">
-            🐾 日日寵主頁
-          </Link>
-        </div>
-      </header>
+      <UnifiedSiteHeader />
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">

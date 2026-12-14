@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { HK_PET_BIRDS, type BirdSpeciesInfo } from "@/lib/birds/species-data";
 
 type CategoryFilter = "all" | BirdSpeciesInfo["category"];
@@ -31,28 +32,7 @@ export default function BirdGuideClient() {
 
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 text-base font-black text-slate-900">
-            <span>🐾</span>
-            <span>日日寵 DayDayPet</span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/?mode=sos"
-              className="rounded-xl bg-red-50 px-3.5 py-2 text-xs font-black text-red-700 ring-1 ring-red-200 transition hover:bg-red-100"
-            >
-              🚨 SOS 尋寵地圖
-            </Link>
-            <Link
-              href="/?mode=life"
-              className="rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-black text-emerald-800 ring-1 ring-emerald-200 transition hover:bg-emerald-100"
-            >
-              🏥 搵珍禽異獸獸醫
-            </Link>
-          </div>
-        </div>
-      </header>
+      <UnifiedSiteHeader />
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {/* Hero */}
