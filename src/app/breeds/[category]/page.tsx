@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import PetEncyclopediaClient from "../PetEncyclopediaClient";
 import {
@@ -34,5 +35,9 @@ export default async function BreedCategoryPage({
   const { category } = await params;
   const meta = getCategoryMeta(category);
   if (!meta) notFound();
-  return <PetEncyclopediaClient initialCategory={meta.key as PetEncyclopediaCategory} />;
+  return (
+    <Suspense fallback={null}>
+      <PetEncyclopediaClient initialCategory={meta.key as PetEncyclopediaCategory} />
+    </Suspense>
+  );
 }

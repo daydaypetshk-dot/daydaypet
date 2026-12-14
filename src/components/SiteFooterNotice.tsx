@@ -245,6 +245,18 @@ export function SiteFooter() {
               ℹ️ 資料來源與免責聲明
             </button>
             <Link
+              href="/privacy"
+              className="font-bold text-slate-600 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
+            >
+              私隱政策
+            </Link>
+            <Link
+              href="/terms"
+              className="font-bold text-slate-600 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
+            >
+              使用條款
+            </Link>
+            <Link
               href="/merchant"
               className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
             >

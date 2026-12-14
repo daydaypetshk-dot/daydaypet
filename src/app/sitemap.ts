@@ -27,6 +27,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/articles", priority: 0.85, changeFrequency: "weekly" as const },
     { path: "/merchant", priority: 0.75, changeFrequency: "monthly" as const },
     { path: "/about", priority: 0.6, changeFrequency: "monthly" as const },
+    { path: "/privacy", priority: 0.4, changeFrequency: "yearly" as const },
+    { path: "/terms", priority: 0.4, changeFrequency: "yearly" as const },
   ];
 
   return staticRoutes.map((route) => ({

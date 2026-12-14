@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import PetEncyclopediaClient from "./PetEncyclopediaClient";
 import { ALL_PET_BREEDS } from "@/lib/breeds/encyclopedia-data";
@@ -21,7 +22,9 @@ export default function BreedsEncyclopediaPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <PetEncyclopediaClient initialCategory="all" />
+      <Suspense fallback={null}>
+        <PetEncyclopediaClient initialCategory="all" />
+      </Suspense>
     </>
   );
 }
