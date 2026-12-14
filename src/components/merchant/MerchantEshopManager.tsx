@@ -219,7 +219,24 @@ export default function MerchantEshopManager({
             onSubmit={(e) => void handleCreate(e)}
             className="mt-4 space-y-3 rounded-2xl border border-orange-100 bg-orange-50/40 p-4"
           >
-            <div className="text-xs font-black text-orange-900">＋ 新增上架商品 / 服務套餐</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-black text-orange-900">＋ 新增上架商品 / 服務套餐</div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPriceHkd("0");
+                  setBadgeText("🥣 免費試食");
+                  if (!description.includes("主要成分")) {
+                    setDescription(
+                      "📋 主要成分：\n⚠️ 過敏提示：（請列明雞肉／穀物／乳製品等常見致敏原）\n🐾 適用對象與領取方式：",
+                    );
+                  }
+                }}
+                className="rounded-xl bg-amber-100 px-3 py-1 text-[11px] font-black text-amber-900 ring-1 ring-amber-300 transition hover:bg-amber-200"
+              >
+                🥣 一鍵套用「免費試食」成分／過敏範本
+              </button>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <input
                 required

@@ -16,19 +16,32 @@ type CategoryChip = {
   icon: string;
 };
 
+function isFreeSampleItem(item: ShopProductItem) {
+  const badge = String(item.badge_text || "");
+  const title = String(item.title || "");
+  if (badge.includes("免費試食") || badge.includes("試食")) return true;
+  if (Number(item.price_hkd) === 0 && (title.includes("試食") || title.includes("樣品") || title.includes("sample"))) {
+    return true;
+  }
+  return false;
+}
+
 function buildWhatsAppOrderHref(item: ShopProductItem) {
   const rawPhone = item.whatsapp_number || item.place.phone;
   const digits = rawPhone.replace(/\D/g, "");
   if (!digits) return "";
   const fullNumber = digits.length === 8 ? `852${digits}` : digits;
-  const priceLabel = `HK$${Number(item.price_hkd).toLocaleString("en-HK")}`;
+  const priceLabel =
+    Number(item.price_hkd) === 0
+      ? "免費試食"
+      : `HK$${Number(item.price_hkd).toLocaleString("en-HK")}`;
   const text = `你好！我喺「日日寵 DayDayPet 寵物市集」見到「${item.place.name}」嘅【${item.title}】（${priceLabel}），想查詢／落單，唔該晒！`;
   return `https://wa.me/${fullNumber}?text=${encodeURIComponent(text)}`;
 }
 
 export default function ShopPageClient() {
   const { effectiveLogoUrl } = useSiteLogo();
-  const [marketTab, setMarketTab] = useState<"eshop" | "secondhand">("eshop");
+  const [marketTab, setMarketTab] = useState<"eshop" | "samples" | "secondhand">("eshop");
   const [selectedProduct, setSelectedProduct] = useState<ShopProductItem | null>(null);
   const [items, setItems] = useState<ShopProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryChip[]>([]);
@@ -66,9 +79,12 @@ export default function ShopPageClient() {
     };
   }, []);
 
+  const freeSampleItems = useMemo(() => items.filter(isFreeSampleItem), [items]);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
+      if (marketTab === "samples" && !isFreeSampleItem(item)) return false;
       if (selectedCategoryId !== "all" && item.place.category_id !== selectedCategoryId) return false;
       if (selectedDistrict !== "all" && item.place.district !== selectedDistrict) return false;
       if (onlyFeatured && !item.isFeaturedPriority) return false;
@@ -88,7 +104,7 @@ export default function ShopPageClient() {
       }
       return true;
     });
-  }, [items, selectedCategoryId, selectedDistrict, onlyFeatured, searchQuery]);
+  }, [items, marketTab, selectedCategoryId, selectedDistrict, onlyFeatured, searchQuery]);
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] text-slate-900">
@@ -250,14 +266,14 @@ export default function ShopPageClient() {
           </div>
         </section>
 
-        {/* 2-Tab Market Switcher: Merchant E-Shop vs Secondhand */}
+        {/* 3-Tab Market Switcher: Merchant E-Shop / Free Samples / Secondhand */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-2xl bg-slate-100 p-1.5 shadow-inner">
+          <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1.5 shadow-inner">
             <button
               type="button"
               onClick={() => setMarketTab("eshop")}
               className={[
-                "rounded-xl px-5 py-2.5 text-sm font-black transition",
+                "rounded-xl px-4 py-2.5 text-sm font-black transition sm:px-5",
                 marketTab === "eshop"
                   ? "bg-orange-500 text-white shadow-sm"
                   : "text-slate-700 hover:bg-white/80",
@@ -267,9 +283,21 @@ export default function ShopPageClient() {
             </button>
             <button
               type="button"
+              onClick={() => setMarketTab("samples")}
+              className={[
+                "rounded-xl px-4 py-2.5 text-sm font-black transition sm:px-5",
+                marketTab === "samples"
+                  ? "bg-amber-500 text-slate-950 shadow-sm"
+                  : "text-slate-700 hover:bg-white/80",
+              ].join(" ")}
+            >
+              🥣 免費試食{freeSampleItems.length > 0 ? `（${freeSampleItems.length}）` : ""}
+            </button>
+            <button
+              type="button"
               onClick={() => setMarketTab("secondhand")}
               className={[
-                "rounded-xl px-5 py-2.5 text-sm font-black transition",
+                "rounded-xl px-4 py-2.5 text-sm font-black transition sm:px-5",
                 marketTab === "secondhand"
                   ? "bg-emerald-600 text-white shadow-sm"
                   : "text-slate-700 hover:bg-white/80",
@@ -284,6 +312,46 @@ export default function ShopPageClient() {
           <SecondhandMarketSection />
         ) : (
           <>
+            {marketTab === "samples" ? (
+              <section className="mb-6 rounded-3xl border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50/70 p-5 shadow-sm sm:p-6">
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                  <div className="max-w-3xl">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
+                      <span>🥣</span>
+                      <span>日日寵 · 品牌免費試食專區</span>
+                    </div>
+                    <h2 className="mt-2.5 text-lg font-black text-slate-900 sm:text-xl">
+                      先試岩口味先買大包！所有試食均須標明成分及過敏提示
+                    </h2>
+                    <div className="mt-2.5 rounded-2xl border border-amber-200 bg-white/90 p-3.5 text-xs font-semibold leading-relaxed text-slate-700">
+                      <span className="font-black text-amber-900">⚠️ 成分與過敏安全提示：</span>
+                      所有上架之免費試食裝均須由合作品牌清楚列明「主要成分」及「致敏原／過敏提示」。毛孩試食新糧或小食前，建議先從極少量開始並觀察腸胃及皮膚反應；如毛孩有已知食物敏感或長期病患，請先諮詢獸醫意見。
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <a
+                      href="https://wa.me/85293597785?text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E4%BF%82%E5%AF%B5%E7%89%A9%E5%93%81%E7%89%8C%EF%BC%8F%E5%95%86%E6%88%B6%EF%BC%8C%E6%83%B3%E6%9F%A5%E8%A9%A2%E6%96%BC%E6%97%A5%E6%97%A5%E5%AF%B5%E5%B8%82%E9%9B%86%E4%B8%8A%E6%9E%B6%E3%80%8C%E5%85%8D%E8%B2%BB%E8%A9%A6%E9%A3%9F%E3%80%8D%E5%90%88%E4%BD%9C%E3%80%82"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:bg-slate-800"
+                    >
+                      🤝 品牌查詢試食上架合作
+                    </a>
+                  </div>
+                </div>
+                {freeSampleItems.length === 0 && !loading ? (
+                  <div className="mt-4 rounded-2xl border border-dashed border-amber-300 bg-white/80 p-5 text-center">
+                    <div className="text-2xl">🥣✨</div>
+                    <div className="mt-1.5 text-sm font-black text-slate-900">
+                      免費試食合作品牌陸續傾談上架中！
+                    </div>
+                    <p className="mt-1 text-xs font-semibold text-slate-600">
+                      傾妥合作品牌並核實成分與過敏標示後會第一時間上架。歡迎寵物糧食／天然零食品牌 WhatsApp 9359 7785 洽談合作！
+                    </p>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
         {/* Filter bar */}
         <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-1.5">
