@@ -19,6 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly" as const,
     })),
     { path: "/birds", priority: 0.8, changeFrequency: "weekly" as const },
+    { path: "/golden-hours", priority: 0.85, changeFrequency: "monthly" as const },
     { path: "/reunited", priority: 0.8, changeFrequency: "daily" as const },
     { path: "/services", priority: 0.85, changeFrequency: "weekly" as const },
     { path: "/adopt", priority: 0.85, changeFrequency: "daily" as const },
