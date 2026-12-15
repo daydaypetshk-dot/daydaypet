@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { assertAdminServer } from "@/lib/auth/role";
+import { assertAdminServer, assertArticleContributorOrAdminServer } from "@/lib/auth/role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type PetArticleRow = {
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
   const category = String(url.searchParams.get("category") || "").trim();
 
   if (all) {
-    const guard = await assertAdminServer();
+    const guard = await assertArticleContributorOrAdminServer();
     if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const guard = await assertAdminServer();
+  const guard = await assertArticleContributorOrAdminServer();
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
@@ -99,7 +99,8 @@ export async function POST(req: NextRequest) {
   const category = String(body.category ?? "日常護理").trim() || "日常護理";
   const summary = String(body.summary ?? "").trim() || content.slice(0, 120);
   const author_name = String(body.author_name ?? "日日寵編輯部").trim() || "日日寵編輯部";
-  const is_published = body.is_published !== false;
+  // Non-admin contributors can ONLY submit drafts (is_published forced to false)
+  const is_published = guard.isAdmin ? body.is_published !== false : false;
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
@@ -119,16 +120,48 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data as PetArticleRow });
+  return NextResponse.json({ ok: true, item: data as PetArticleRow, isAdmin: guard.isAdmin });
 }
 
 export async function PATCH(req: NextRequest) {
-  const guard = await assertAdminServer();
+  const guard = await assertArticleContributorOrAdminServer();
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const id = String(body?.id ?? "").trim();
   if (!id) return NextResponse.json({ error: "缺少文章 ID" }, { status: 400 });
+
+  const admin = supabaseAdmin();
+
+  // Admin 1-click publish/unpublish toggle
+  if (guard.isAdmin && body?.togglePublishOnly === true) {
+    const nextPub = body?.is_published === true;
+    const { data, error } = await admin
+      .from("pet_articles")
+      .update({
+        is_published: nextPub,
+        ...(nextPub ? { published_at: new Date().toISOString() } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true, item: data as PetArticleRow });
+  }
+
+  // Non-admin contributors can ONLY edit unpublished drafts
+  if (!guard.isAdmin) {
+    const { data: existing } = await admin
+      .from("pet_articles")
+      .select("is_published")
+      .eq("id", id)
+      .maybeSingle();
+    if (!existing) return NextResponse.json({ error: "找不到文章" }, { status: 404 });
+    if (existing.is_published) {
+      return NextResponse.json({ error: "已公開文章只可由管理員修改" }, { status: 403 });
+    }
+  }
 
   const title = String(body?.title ?? "").trim();
   const content = String(body?.content ?? "").trim();
@@ -136,7 +169,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "文章標題與內容不能為空" }, { status: 400 });
   }
 
-  const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("pet_articles")
     .update({
@@ -147,7 +179,7 @@ export async function PATCH(req: NextRequest) {
       content,
       cover_image_url: sanitizeHttpUrl(body?.cover_image_url),
       author_name: String(body?.author_name ?? "日日寵編輯部").trim() || "日日寵編輯部",
-      is_published: body?.is_published !== false,
+      is_published: guard.isAdmin ? body?.is_published !== false : false,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)

@@ -128,6 +128,22 @@ export default function AdminArticlesClient() {
     }
   };
 
+  const handleTogglePublish = async (item: PetArticleRow, nextPub: boolean) => {
+    const res = await fetch("/api/articles", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: item.id,
+        togglePublishOnly: true,
+        is_published: nextPub,
+      }),
+    });
+    if (res.ok) {
+      setToast(nextPub ? `✅ 已批核並公開發佈「${item.title}」` : `📝 已轉回草稿「${item.title}」`);
+      void reload();
+    }
+  };
+
   const handleDelete = async (item: PetArticleRow) => {
     const res = await fetch(`/api/articles?id=${encodeURIComponent(item.id)}`, { method: "DELETE" });
     if (res.ok) {
@@ -329,7 +345,24 @@ export default function AdminArticlesClient() {
                   /articles/{item.slug} · {String(item.published_at || "").slice(0, 10)}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!item.is_published ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleTogglePublish(item, true)}
+                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    ✅ 批准發佈
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleTogglePublish(item, false)}
+                    className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100"
+                  >
+                    轉為草稿
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => loadForEdit(item)}

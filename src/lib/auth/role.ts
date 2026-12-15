@@ -146,3 +146,20 @@ export async function assertAdminServer() {
   if (role !== "admin") return { ok: false as const, status: 403 as const, error: "Not admin" };
   return { ok: true as const, user, role, source };
 }
+
+
+export async function assertArticleContributorOrAdminServer() {
+  const user = await getSignedInUserServer();
+  if (!user) return { ok: false as const, status: 401 as const, error: "請先登入撰稿員帳戶" };
+  const source = await getAdminSourceServer(user.id, user.email);
+  if (source !== "none") {
+    return { ok: true as const, user, isAdmin: true as const };
+  }
+  const appRole = String(
+    (user.app_metadata as Record<string, unknown> | undefined)?.role ?? "",
+  ).trim();
+  if (appRole === "article_editor") {
+    return { ok: true as const, user, isAdmin: false as const };
+  }
+  return { ok: false as const, status: 403 as const, error: "此帳戶沒有專欄撰稿權限" };
+}
