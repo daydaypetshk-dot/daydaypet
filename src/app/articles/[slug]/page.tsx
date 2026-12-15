@@ -51,9 +51,21 @@ export default async function ArticleDetailPage({
 
   const paragraphs = article.content.split(/\r?\n\r?\n+/).filter((p) => p.trim());
 
+  const parseImageBlock = (block: string): { alt: string; url: string } | null => {
+    const trimmed = block.trim();
+    const mdMatch = trimmed.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (mdMatch) {
+      return { alt: mdMatch[1].trim(), url: mdMatch[2].trim() };
+    }
+    if (/^https?:\/\/\S+\.(?:jpg|jpeg|png|webp|gif)(?:\?\S*)?$/i.test(trimmed)) {
+      return { alt: "", url: trimmed };
+    }
+    return null;
+  };
+
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <UnifiedSiteHeader />
+      <UnifiedSiteHeader activeNav="articles" />
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
@@ -82,12 +94,34 @@ export default async function ArticleDetailPage({
               </p>
             ) : null}
 
-            <div className="mt-6 space-y-4 text-base font-medium leading-loose text-slate-800">
-              {paragraphs.map((para, idx) => (
-                <p key={idx} className="whitespace-pre-line">
-                  {para}
-                </p>
-              ))}
+            <div className="mt-6 space-y-5 text-base font-medium leading-loose text-slate-800">
+              {paragraphs.map((para, idx) => {
+                const imgBlock = parseImageBlock(para);
+                if (imgBlock) {
+                  const caption =
+                    imgBlock.alt && imgBlock.alt !== "圖片說明" ? imgBlock.alt : "";
+                  return (
+                    <figure key={idx} className="my-4 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/60">
+                      <img
+                        src={imgBlock.url}
+                        alt={caption || article.title}
+                        className="max-h-[520px] w-full object-contain bg-slate-50"
+                        loading="lazy"
+                      />
+                      {caption ? (
+                        <figcaption className="px-4 py-2 text-center text-sm font-medium text-slate-500">
+                          {caption}
+                        </figcaption>
+                      ) : null}
+                    </figure>
+                  );
+                }
+                return (
+                  <p key={idx} className="whitespace-pre-line">
+                    {para}
+                  </p>
+                );
+              })}
             </div>
 
             <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium leading-relaxed text-slate-600">

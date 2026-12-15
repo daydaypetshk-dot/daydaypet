@@ -59,7 +59,7 @@ export default function ArticlesListClient() {
 
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <UnifiedSiteHeader />
+      <UnifiedSiteHeader activeNav="articles" />
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <section className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50/70 p-6 shadow-sm sm:p-8">

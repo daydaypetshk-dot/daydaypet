@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { PetArticleRow } from "@/app/api/articles/route";
 import { SiteFooter } from "@/components/SiteFooterNotice";
@@ -42,6 +42,9 @@ export default function ContributeArticleClient() {
   const [coverImageUrl, setCoverImageUrl] = useState("");
   const [authorName, setAuthorName] = useState("日日寵編輯部");
   const [uploading, setUploading] = useState(false);
+  const [insertingBodyImg, setInsertingBodyImg] = useState(false);
+  const [bodyImgUrlInput, setBodyImgUrlInput] = useState("");
+  const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -152,6 +155,39 @@ export default function ContributeArticleClient() {
     }
   };
 
+  const insertImageMarkdownAtCursor = (url: string, alt = "圖片說明") => {
+    const clean = url.trim();
+    if (!clean) return;
+    const snippet = `\n\n![${alt}](${clean})\n\n`;
+    const el = contentRef.current;
+    if (!el) {
+      setContent((prev) => `${prev}${snippet}`);
+      return;
+    }
+    const start = el.selectionStart ?? content.length;
+    const end = el.selectionEnd ?? content.length;
+    setContent((prev) => prev.slice(0, start) + snippet + prev.slice(end));
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleBodyImageUpload = async (file: File | null) => {
+    if (!file) return;
+    setInsertingBodyImg(true);
+    try {
+      const url = await uploadPetImage(supabaseBrowser(), file, { folder: "articles" });
+      if (url) {
+        insertImageMarkdownAtCursor(url);
+        setToast("✅ 已將圖片插入文章正文！");
+      }
+    } finally {
+      setInsertingBodyImg(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
@@ -193,7 +229,7 @@ export default function ContributeArticleClient() {
 
   return (
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
-      <UnifiedSiteHeader />
+      <UnifiedSiteHeader activeNav="articles" />
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <section className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50/70 p-6 shadow-sm">
@@ -377,13 +413,46 @@ export default function ContributeArticleClient() {
                 <label className="block text-sm font-black text-slate-700">
                   文章內文 *（空一行自動分段；請保持客觀中性、唔寫無來源百分比）
                 </label>
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <label className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-white px-3.5 py-1.5 text-xs font-black text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50">
+                    {insertingBodyImg ? "上載圖片中…" : "🖼️ 上載並插入正文圖片"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleBodyImageUpload(e.target.files?.[0] ?? null);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="url"
+                    value={bodyImgUrlInput}
+                    onChange={(e) => setBodyImgUrlInput(e.target.value)}
+                    placeholder="或貼上圖片網址 https://..."
+                    className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!bodyImgUrlInput.trim()) return;
+                      insertImageMarkdownAtCursor(bodyImgUrlInput);
+                      setBodyImgUrlInput("");
+                    }}
+                    className="min-h-[40px] rounded-xl bg-slate-800 px-3.5 py-1.5 text-xs font-black text-white hover:bg-slate-900"
+                  >
+                    ＋ 插入圖片
+                  </button>
+                </div>
                 <textarea
+                  ref={contentRef}
                   required
                   rows={12}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  placeholder="輸入完整文章內容…"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-medium leading-relaxed"
+                  placeholder="輸入完整文章內容…（點擊上方「上載並插入正文圖片」即可喺游標位置加圖）"
+                  className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-medium leading-relaxed"
                 />
               </div>
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSiteLogo } from "@/lib/site-logo/client";
 
 type Props = {
-  activeNav?: "sos" | "life" | "services" | "adopt" | "shop" | "none";
+  activeNav?: "sos" | "life" | "services" | "adopt" | "shop" | "articles" | "none";
 };
 
 export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
@@ -58,6 +58,9 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
             <Link href="/shop" className={desktopTabClass("shop")}>
               🛍️ 寵物市集
             </Link>
+            <Link href="/articles" className={desktopTabClass("articles")}>
+              📚 寵物小知識
+            </Link>
           </div>
         </div>
 
@@ -91,7 +94,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           </Link>
         </div>
 
-        <div className="grid w-full grid-cols-5 gap-1">
+        <div className="grid w-full grid-cols-3 gap-1.5 sm:grid-cols-6">
           <Link href="/?mode=sos" className={mobileTabClass("sos")}>
             <span className="sm:hidden">🚨 尋寵</span>
             <span className="hidden sm:inline">🚨 走失尋寵</span>
@@ -111,6 +114,10 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           <Link href="/shop" className={mobileTabClass("shop")}>
             <span className="sm:hidden">🛍️ 市集</span>
             <span className="hidden sm:inline">🛍️ 寵物市集</span>
+          </Link>
+          <Link href="/articles" className={mobileTabClass("articles")}>
+            <span className="sm:hidden">📚 小知識</span>
+            <span className="hidden sm:inline">📚 寵物小知識</span>
           </Link>
         </div>
       </div>

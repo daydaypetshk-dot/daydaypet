@@ -2670,6 +2670,12 @@ export default function Home() {
                 >
                   🛍️ 寵物市集
                 </Link>
+                <Link
+                  href="/articles"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                >
+                  📚 寵物小知識
+                </Link>
               </div>
             </div>
 
@@ -2903,7 +2909,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className={["grid w-full gap-1", SOS_ENABLED ? "grid-cols-5" : "grid-cols-4"].join(" ")}>
+            <div className={["grid w-full gap-1", SOS_ENABLED ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-3 sm:grid-cols-5"].join(" ")}>
               <button
                 type="button"
                 onClick={() => setMode("sos")}
@@ -2948,6 +2954,13 @@ export default function Home() {
               >
                 <span className="sm:hidden">🛍️ 市集</span>
                 <span className="hidden sm:inline">🛍️ 寵物市集</span>
+              </Link>
+              <Link
+                href="/articles"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-2 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+              >
+                <span className="sm:hidden">📚 小知識</span>
+                <span className="hidden sm:inline">📚 寵物小知識</span>
               </Link>
             </div>
           </header>
