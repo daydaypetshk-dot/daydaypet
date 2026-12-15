@@ -77,12 +77,12 @@ export default async function ArticleDetailPage({
             </h1>
 
             {article.summary ? (
-              <p className="mt-4 rounded-2xl bg-emerald-50/70 p-4 text-sm font-semibold leading-relaxed text-emerald-950">
+              <p className="mt-4 rounded-2xl bg-emerald-50/70 p-4 text-base font-semibold leading-relaxed text-emerald-950">
                 {article.summary}
               </p>
             ) : null}
 
-            <div className="mt-6 space-y-4 text-sm font-medium leading-loose text-slate-700 sm:text-base">
+            <div className="mt-6 space-y-4 text-base font-medium leading-loose text-slate-800">
               {paragraphs.map((para, idx) => (
                 <p key={idx} className="whitespace-pre-line">
                   {para}
@@ -90,16 +90,20 @@ export default async function ArticleDetailPage({
               ))}
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6">
+            <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium leading-relaxed text-slate-600">
+              ⚠️ 溫馨提示：本專欄文章僅供一般資訊參考，並不構成獸醫醫療診斷或專業治療建議。如毛孩身體不適或遇上緊急情況，請盡快聯絡香港註冊獸醫診所。
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6">
               <Link
                 href="/articles"
-                className="rounded-2xl bg-slate-100 px-4 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-200"
+                className="inline-flex min-h-[44px] items-center rounded-2xl bg-slate-100 px-5 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-200"
               >
                 ← 睇更多寵物小知識
               </Link>
               <Link
                 href="/?mode=life"
-                className="rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
+                className="inline-flex min-h-[44px] items-center rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
               >
                 🗺️ 探索全港寵物指南地圖
               </Link>

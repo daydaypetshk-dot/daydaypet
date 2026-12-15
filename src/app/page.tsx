@@ -2413,37 +2413,36 @@ export default function Home() {
   };
 
   const validateReportForm = () => {
+    const missing: string[] = [];
+    if (!reportForm.petName.trim()) missing.push("寵物名字");
+    if (!reportForm.petType) missing.push("寵物種類");
     if (
-      !reportForm.petName ||
-      !reportForm.phone ||
-      (!reportForm.location.trim() && !reportForm.manualAddress.trim()) ||
-      !reportForm.lostTime
+      (reportForm.petType === "cat" || reportForm.petType === "dog" || reportForm.petType === "bird") &&
+      !reportForm.breed.trim()
     ) {
-      throw new Error("請先填寫：寵物名字、聯絡電話、地點或手動地址、時間。");
+      missing.push("詳細品種");
     }
-    if (!reportForm.features) {
-      throw new Error("請填寫毛孩特徵。");
+    if (!reportForm.features.trim()) missing.push("毛孩外觀特徵");
+    if (!reportForm.lostTime) missing.push("走失或發現時間");
+    if (!reportForm.location.trim() && !reportForm.manualAddress.trim()) {
+      missing.push("走失地點或詳細地址");
     }
-    if (!reportForm.petType) {
-      throw new Error("請選擇寵物種類。");
-    }
-    if ((reportForm.petType === "cat" || reportForm.petType === "dog" || reportForm.petType === "bird") && !reportForm.breed.trim()) {
-      throw new Error("請選擇詳細品種。");
-    }
-    if (!reportForm.sourceType) {
-      throw new Error("請選擇聯絡人身份。");
-    }
+    if (!reportForm.sourceType) missing.push("聯絡人身份");
+    if (!reportForm.phone.trim()) missing.push("聯絡電話");
     if (needsSourceLink(reportForm.sourceType) && !reportForm.sourceLink.trim()) {
-      throw new Error("社交媒體轉貼案件請輸入原帖連結。");
+      missing.push("原帖連結");
+    }
+    if (!isLoggedIn && !reportForm.email.trim()) {
+      missing.push("聯絡電郵（用來收取通知）");
+    }
+    if (missing.length > 0) {
+      throw new Error(`仲漏填咗以下資料：${missing.join("、")}。請補填後再提交。`);
     }
     if (
       (!Number.isFinite(reportForm.latitude) || !Number.isFinite(reportForm.longitude)) &&
       !reportForm.manualAddress.trim()
     ) {
-      throw new Error("請先提供座標，或填寫手動地址作後備。");
-    }
-    if (!isLoggedIn && !reportForm.email.trim()) {
-      throw new Error("未登入市民請先填寫電郵，以便傳送安全登入連結到電郵。");
+      throw new Error("請喺地圖上點選走失位置，或者喺地址欄輸入街名／大廈名。");
     }
   };
 
@@ -2639,7 +2638,7 @@ export default function Home() {
                     mode === "sos" ? "bg-red-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                   ].join(" ")}
                 >
-                  🚨 SOS 尋寵地圖
+                  🚨 走失尋寵地圖
                 </button>
                 {SOS_ENABLED ? (
                   <button
@@ -2909,19 +2908,19 @@ export default function Home() {
                 type="button"
                 onClick={() => setMode("sos")}
                 className={[
-                  "inline-flex items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-[11px] font-bold shadow-sm transition sm:text-xs",
+                  "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-2 text-xs font-bold shadow-sm transition",
                   mode === "sos" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 ring-1 ring-slate-200",
                 ].join(" ")}
               >
-                <span className="sm:hidden">🚨 SOS</span>
-                <span className="hidden sm:inline">🚨 SOS 尋寵</span>
+                <span className="sm:hidden">🚨 尋寵</span>
+                <span className="hidden sm:inline">🚨 走失尋寵</span>
               </button>
               {SOS_ENABLED ? (
                 <button
                   type="button"
                   onClick={() => setMode("life")}
                   className={[
-                    "inline-flex items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-[11px] font-bold shadow-sm transition sm:text-xs",
+                    "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-2 text-xs font-bold shadow-sm transition",
                     mode === "life" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 ring-1 ring-slate-200",
                   ].join(" ")}
                 >
@@ -2931,21 +2930,21 @@ export default function Home() {
               ) : null}
               <Link
                 href="/services"
-                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80 sm:text-xs"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-2 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80"
               >
                 <span className="sm:hidden">🚗 上門</span>
                 <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
               </Link>
               <Link
                 href="/adopt"
-                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80 sm:text-xs"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-2 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80"
               >
                 <span className="sm:hidden">❤️ 領養</span>
                 <span className="hidden sm:inline">❤️ 寵物領養</span>
               </Link>
               <Link
                 href="/shop"
-                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80 sm:text-xs"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-2 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80"
               >
                 <span className="sm:hidden">🛍️ 市集</span>
                 <span className="hidden sm:inline">🛍️ 寵物市集</span>

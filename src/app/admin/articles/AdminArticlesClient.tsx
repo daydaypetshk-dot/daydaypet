@@ -8,13 +8,16 @@ import { uploadPetImage } from "@/lib/pets/image-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 const CATEGORIES = [
-  "狗狗照顧",
-  "貓咪照顧",
-  "雀鳥護理",
-  "飲食健康",
-  "急救常識",
-  "香港帶寵攻略",
-  "養寵貼士",
+  "寵物食譜",
+  "寵物急救",
+  "日常護理",
+  "行為訓練",
+  "健康知識",
+  "新手小貼士",
+  "季節護理",
+  "領養日",
+  "毛孩冷知識",
+  "寵物頻道推介",
 ];
 
 export default function AdminArticlesClient() {
@@ -24,7 +27,7 @@ export default function AdminArticlesClient() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
-  const [category, setCategory] = useState("養寵貼士");
+  const [category, setCategory] = useState("日常護理");
   const [summary, setSummary] = useState("");
   const [content, setContent] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState("");
@@ -60,7 +63,7 @@ export default function AdminArticlesClient() {
     setEditingId(null);
     setTitle("");
     setSlug("");
-    setCategory("養寵貼士");
+    setCategory("日常護理");
     setSummary("");
     setContent("");
     setCoverImageUrl("");
@@ -221,23 +224,32 @@ export default function AdminArticlesClient() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer rounded-xl bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-200">
-            {uploading ? "上載封面中…" : "📷 上載封面相片"}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer rounded-xl bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-200">
+              {uploading ? "上載封面中…" : "📷 上載封面相片"}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleCoverUpload(e.target.files?.[0] ?? null)}
+              />
+            </label>
             <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => void handleCoverUpload(e.target.files?.[0] ?? null)}
+              type="url"
+              value={coverImageUrl}
+              onChange={(e) => setCoverImageUrl(e.target.value)}
+              placeholder="或貼上封面圖片網址 https://..."
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
             />
-          </label>
-          <input
-            type="url"
-            value={coverImageUrl}
-            onChange={(e) => setCoverImageUrl(e.target.value)}
-            placeholder="或貼上封面圖片網址 https://..."
-            className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
-          />
+          </div>
+          {coverImageUrl ? (
+            <img
+              src={coverImageUrl}
+              alt="封面預覽"
+              className="h-32 w-56 rounded-xl border border-slate-200 object-cover"
+            />
+          ) : null}
         </div>
 
         <div>

@@ -9,13 +9,16 @@ import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 
 const ARTICLE_CATEGORIES = [
   "全部",
-  "狗狗照顧",
-  "貓咪照顧",
-  "雀鳥護理",
-  "飲食健康",
-  "急救常識",
-  "香港帶寵攻略",
-  "養寵貼士",
+  "寵物食譜",
+  "寵物急救",
+  "日常護理",
+  "行為訓練",
+  "健康知識",
+  "新手小貼士",
+  "季節護理",
+  "領養日",
+  "毛孩冷知識",
+  "寵物頻道推介",
 ];
 
 export default function ArticlesListClient() {
@@ -65,28 +68,28 @@ export default function ArticlesListClient() {
             <span>日日寵編輯部 · 寵物小知識專欄</span>
           </div>
           <h1 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">
-            香港毛孩家長必讀：實用照顧、飲食與急救攻略
+            寵物小知識專欄
           </h1>
-          <p className="mt-2 max-w-2xl text-xs font-semibold leading-relaxed text-slate-600 sm:text-sm">
-            涵蓋貓狗日常護理、雀鳥照顧、飲食禁忌、走失預防與香港帶寵好去處，幫你輕鬆照顧屋企毛孩。
+          <p className="mt-2 max-w-2xl text-base font-medium leading-relaxed text-slate-700">
+            收錄寵物食譜、寵物急救、日常護理、行為訓練、健康知識、季節護理、領養日資訊及寵物頻道推介，內容以實用參考為主，供毛孩家長查閱。
           </p>
         </section>
 
         {migrationPending ? (
-          <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs font-bold text-amber-900">
+          <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900">
             專欄資料表尚未建立，請先執行 `supabase/migrations/057_pet_articles.sql`。
           </div>
         ) : null}
 
         <section className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {ARTICLE_CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
                 className={[
-                  "rounded-full px-3.5 py-1.5 text-xs font-black transition",
+                  "min-h-[44px] rounded-full px-4 py-2 text-sm font-black transition",
                   category === cat
                     ? "bg-emerald-600 text-white shadow-sm"
                     : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100",
@@ -101,7 +104,7 @@ export default function ArticlesListClient() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜尋文章關鍵字…"
-            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 shadow-sm outline-none focus:border-emerald-500 sm:w-64"
+            className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-base font-medium text-slate-800 shadow-sm outline-none focus:border-emerald-500 sm:w-64"
           />
         </section>
 
@@ -114,9 +117,9 @@ export default function ArticlesListClient() {
         ) : filtered.length === 0 ? (
           <div className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
             <div className="text-4xl">📚🐾</div>
-            <h2 className="mt-3 text-lg font-black text-slate-900">專欄文章陸續發佈中！</h2>
-            <p className="mt-1.5 text-xs font-semibold text-slate-600">
-              日日寵編輯部正準備緊一系列香港毛孩家長必讀攻略，敬請期待！
+            <h2 className="mt-3 text-lg font-black text-slate-900">專欄文章陸續整理發佈中</h2>
+            <p className="mt-1.5 text-base font-medium text-slate-600">
+              現時此分類暫未有文章，你可以切換其他分類或稍後再返嚟睇。
             </p>
           </div>
         ) : (
@@ -140,21 +143,21 @@ export default function ArticlesListClient() {
                   </div>
                 )}
                 <div className="flex flex-1 flex-col p-5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-800 ring-1 ring-emerald-200">
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800 ring-1 ring-emerald-200">
                       {article.category}
                     </span>
-                    <span className="text-slate-400">{String(article.published_at || "").slice(0, 10)}</span>
+                    <span className="text-slate-500">{String(article.published_at || "").slice(0, 10)}</span>
                   </div>
-                  <h2 className="mt-2.5 text-base font-black text-slate-900 group-hover:text-emerald-700">
+                  <h2 className="mt-2.5 text-lg font-black text-slate-900 group-hover:text-emerald-700">
                     {article.title}
                   </h2>
                   {article.summary ? (
-                    <p className="mt-2 line-clamp-3 text-xs font-medium leading-relaxed text-slate-600">
+                    <p className="mt-2 line-clamp-3 text-base font-medium leading-relaxed text-slate-700">
                       {article.summary}
                     </p>
                   ) : null}
-                  <div className="mt-auto pt-4 text-xs font-black text-emerald-700">閱讀全文 →</div>
+                  <div className="mt-auto pt-4 text-sm font-black text-emerald-700">閱讀全文 →</div>
                 </div>
               </Link>
             ))}

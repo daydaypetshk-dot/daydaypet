@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
   if (!content) return NextResponse.json({ error: "請填寫文章內容" }, { status: 400 });
 
   const slug = makeSlug(String(body.slug ?? ""), title);
-  const category = String(body.category ?? "養寵貼士").trim() || "養寵貼士";
+  const category = String(body.category ?? "日常護理").trim() || "日常護理";
   const summary = String(body.summary ?? "").trim() || content.slice(0, 120);
   const author_name = String(body.author_name ?? "日日寵編輯部").trim() || "日日寵編輯部";
   const is_published = body.is_published !== false;
@@ -142,7 +142,7 @@ export async function PATCH(req: NextRequest) {
     .update({
       title,
       slug: makeSlug(String(body?.slug ?? ""), title),
-      category: String(body?.category ?? "養寵貼士").trim() || "養寵貼士",
+      category: String(body?.category ?? "日常護理").trim() || "日常護理",
       summary: String(body?.summary ?? "").trim() || content.slice(0, 120),
       content,
       cover_image_url: sanitizeHttpUrl(body?.cover_image_url),

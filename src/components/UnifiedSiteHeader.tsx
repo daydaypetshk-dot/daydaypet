@@ -13,7 +13,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   const desktopTabClass = (key: NonNullable<Props["activeNav"]>) =>
     [
-      "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
+      "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
       activeNav === key
         ? "bg-orange-500 text-white shadow"
         : "bg-transparent text-slate-700 hover:bg-white/80",
@@ -21,7 +21,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   const mobileTabClass = (key: NonNullable<Props["activeNav"]>) =>
     [
-      "inline-flex items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-[11px] font-bold shadow-sm transition sm:text-xs",
+      "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-2 text-xs font-bold shadow-sm transition",
       activeNav === key
         ? "bg-orange-500 text-white"
         : "bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200/80",
@@ -44,7 +44,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
         <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
           <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
             <Link href="/?mode=sos" className={desktopTabClass("sos")}>
-              🚨 SOS 尋寵地圖
+              🚨 走失尋寵地圖
             </Link>
             <Link href="/?mode=life" className={desktopTabClass("life")}>
               🐾 寵物指南地圖
@@ -93,8 +93,8 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
         <div className="grid w-full grid-cols-5 gap-1">
           <Link href="/?mode=sos" className={mobileTabClass("sos")}>
-            <span className="sm:hidden">🚨 SOS</span>
-            <span className="hidden sm:inline">🚨 SOS 尋寵</span>
+            <span className="sm:hidden">🚨 尋寵</span>
+            <span className="hidden sm:inline">🚨 走失尋寵</span>
           </Link>
           <Link href="/?mode=life" className={mobileTabClass("life")}>
             <span className="sm:hidden">🐾 地圖</span>
