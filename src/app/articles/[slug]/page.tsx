@@ -9,6 +9,7 @@ import type { PetArticleRow } from "@/app/api/articles/route";
 import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import ArticleZoomableImage from "./ArticleZoomableImage";
 
 async function getArticleBySlug(slug: string): Promise<PetArticleRow | null> {
   const admin = supabaseAdmin();
@@ -101,19 +102,12 @@ export default async function ArticleDetailPage({
                   const caption =
                     imgBlock.alt && imgBlock.alt !== "圖片說明" ? imgBlock.alt : "";
                   return (
-                    <figure key={idx} className="my-4 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/60">
-                      <img
-                        src={imgBlock.url}
-                        alt={caption || article.title}
-                        className="max-h-[520px] w-full object-contain bg-slate-50"
-                        loading="lazy"
-                      />
-                      {caption ? (
-                        <figcaption className="px-4 py-2 text-center text-sm font-medium text-slate-500">
-                          {caption}
-                        </figcaption>
-                      ) : null}
-                    </figure>
+                    <ArticleZoomableImage
+                      key={idx}
+                      src={imgBlock.url}
+                      alt={caption || article.title}
+                      caption={caption}
+                    />
                   );
                 }
                 return (
