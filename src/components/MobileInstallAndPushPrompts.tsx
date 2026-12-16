@@ -35,14 +35,34 @@ export default function MobileInstallAndPushPrompts() {
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [browserKind, setBrowserKind] = useState<"ios" | "firefox" | "chromium" | "other">("other");
   const [showManualSteps, setShowManualSteps] = useState(false);
+  const [appScope, setAppScope] = useState<"main" | "admin" | "merchant">("main");
 
   const [showPushPrompt, setShowPushPrompt] = useState(false);
   const [requestingPush, setRequestingPush] = useState(false);
 
+  const installDismissKey =
+    appScope === "admin"
+      ? `${INSTALL_DISMISS_KEY}_admin`
+      : appScope === "merchant"
+        ? `${INSTALL_DISMISS_KEY}_merchant`
+        : INSTALL_DISMISS_KEY;
+
   useEffect(() => {
     if (typeof window === "undefined") return;
-    // Skip prompts on /admin routes
-    if (window.location.pathname.startsWith("/admin")) return;
+    const pathname = window.location.pathname;
+    const scope: "main" | "admin" | "merchant" = pathname.startsWith("/admin")
+      ? "admin"
+      : pathname.startsWith("/merchant")
+        ? "merchant"
+        : "main";
+    setAppScope(scope);
+
+    const dismissKey =
+      scope === "admin"
+        ? `${INSTALL_DISMISS_KEY}_admin`
+        : scope === "merchant"
+          ? `${INSTALL_DISMISS_KEY}_merchant`
+          : INSTALL_DISMISS_KEY;
 
     // Register service worker so Android Chrome fires native beforeinstallprompt
     if ("serviceWorker" in navigator) {
@@ -64,8 +84,9 @@ export default function MobileInstallAndPushPrompts() {
       window.matchMedia?.("(display-mode: standalone)").matches ||
       Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
 
-    // Push notification prompt if supported & default & not dismissed in 7 days
+    // Push notification prompt on public site only (skip on /admin)
     const canAskPush =
+      scope !== "admin" &&
       "Notification" in window &&
       window.Notification.permission === "default" &&
       !isDismissedRecently(PUSH_DISMISS_KEY);
@@ -81,7 +102,7 @@ export default function MobileInstallAndPushPrompts() {
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      if (!standalone && !isDismissedRecently(INSTALL_DISMISS_KEY)) {
+      if (!standalone && !isDismissedRecently(dismissKey)) {
         setShowInstallBanner(true);
       }
     };
@@ -89,10 +110,10 @@ export default function MobileInstallAndPushPrompts() {
     const onAppInstalled = () => {
       setShowInstallBanner(false);
       setDeferredPrompt(null);
-      markDismissed(INSTALL_DISMISS_KEY);
+      markDismissed(dismissKey);
     };
 
-    if (mobileDevice && !standalone && !isDismissedRecently(INSTALL_DISMISS_KEY)) {
+    if (mobileDevice && !standalone && !isDismissedRecently(dismissKey)) {
       window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
       window.addEventListener("appinstalled", onAppInstalled);
 
@@ -120,7 +141,7 @@ export default function MobileInstallAndPushPrompts() {
       const choice = await deferredPrompt.userChoice;
       if (choice.outcome === "accepted") {
         setShowInstallBanner(false);
-        markDismissed(INSTALL_DISMISS_KEY);
+        markDismissed(installDismissKey);
       }
     } catch {
       // ignore
@@ -130,7 +151,7 @@ export default function MobileInstallAndPushPrompts() {
   };
 
   const handleDismissInstall = () => {
-    markDismissed(INSTALL_DISMISS_KEY);
+    markDismissed(installDismissKey);
     setShowInstallBanner(false);
     setShowManualSteps(false);
   };
@@ -193,6 +214,12 @@ export default function MobileInstallAndPushPrompts() {
 
   if (showInstallBanner) {
     const hasOneTap = Boolean(deferredPrompt);
+    const appTitle =
+      appScope === "admin"
+        ? "「日日寵後台」"
+        : appScope === "merchant"
+          ? "「日日寵商戶」"
+          : "「日日寵」";
 
     return (
       <div className="fixed inset-x-3 bottom-4 z-[9990] mx-auto max-w-md rounded-3xl border border-emerald-200 bg-white p-5 shadow-2xl ring-1 ring-black/10">
@@ -201,7 +228,9 @@ export default function MobileInstallAndPushPrompts() {
             📲
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-base font-black text-slate-900">放上電話桌面，一撳即用</div>
+            <div className="text-base font-black text-slate-900">
+              將{appTitle}放上電話桌面，一撳即用
+            </div>
             <p className="mt-1 text-sm font-medium leading-relaxed text-slate-600">
               免下載 App、唔佔手機容量，10 秒放上電話桌面即刻用。
             </p>
