@@ -8,6 +8,7 @@ import AppProviders from "./providers";
 export const metadata: Metadata = {
   title: "日日寵 DayDayPet｜香港 SOS 尋寵地圖・寵物指南・領養與市集",
   description: "香港一站式免費毛孩平台：1 分鐘生成 SOS 尋寵海報、209 個康文署公園與暫閉通告、24 小時急症獸醫、寵物友善商場守則、持牌酒店、領養牆與寵物市集。",
+  manifest: "/manifest-main.webmanifest",
   appleWebApp: {
     capable: true,
     title: "日日寵",
