@@ -14,6 +14,7 @@ import {
   type GuidePlaceMetadata,
 } from "@/lib/pets/guide-utils";
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import { shareWithNativeFallback } from "@/lib/share/native-share";
 import { useSiteLogo } from "@/lib/site-logo/client";
 
 export type SeoGuidePlace = {
@@ -115,13 +116,20 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
     }
   };
 
+  const isExoticVet =
+    /珍禽異獸|異寵|非貓犬/.test(
+      `${place.category_name} ${place.subcategory_names.join(" ")} ${place.name}`,
+    );
+
   const handleCopyShare = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
+    const result = await shareWithNativeFallback({
+      title: place.name,
+      text: `${place.name}｜日日寵 DayDayPet`,
+      url: window.location.href,
+    });
+    if (result === "copied") {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // ignore
     }
   };
 
@@ -479,6 +487,31 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                   </a>
                 ) : null}
               </div>
+
+              {isExoticVet ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs font-bold leading-relaxed text-amber-950">
+                  🩺 溫馨提示：各診所應診動物類別或有更新，<strong>去之前請先致電確認睇邊類動物</strong>。
+                </div>
+              ) : null}
+
+              {!claimed && !isPublicPark ? (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-semibold leading-relaxed text-slate-600">
+                  ℹ️ 資料由公開來源整理，如有錯誤或想下架，請聯絡我們：{" "}
+                  <a
+                    href={`https://wa.me/85293597785?text=${encodeURIComponent(`你好，我係「${place.name}」負責人，想查詢資料更正或下架事宜。`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-black text-emerald-700 underline"
+                  >
+                    WhatsApp 9359 7785
+                  </a>{" "}
+                  或{" "}
+                  <a href="mailto:info@daydaypethk.com" className="font-black text-emerald-700 underline">
+                    info@daydaypethk.com
+                  </a>
+                  。
+                </div>
+              ) : null}
             </div>
 
             <div>
@@ -491,6 +524,11 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                       className="aspect-[4/3] w-full object-cover"
                     />
                   </div>
+                  {!claimed && !isPublicPark ? (
+                    <div className="text-[11px] font-medium text-slate-500">
+                      相片整理自公開來源；商戶如欲更換或刪除相片，歡迎 WhatsApp 9359 7785 聯絡我們。
+                    </div>
+                  ) : null}
                   {place.image_urls.length > 1 ? (
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {place.image_urls.map((img, idx) => (

@@ -30,8 +30,8 @@ export const DEFAULT_SYSTEM_SETTINGS: Record<SystemSettingKey, SystemSettingReco
   template_citizen_approved: {
     key: "template_citizen_approved",
     value:
-      "【日日寵】好消息！您提交的報料（${pet_name}）已通過審核並正式上架！感謝您的熱心幫忙。查看連結：${pet_url}",
-    description: "案件成功上架後發送給市民的通知範本",
+      "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。我哋見到你喺 Facebook 群組嘅走失帖，已經幫你將個案放上尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏",
+    description: "案件成功上架後發送給市民／原帖聯絡人的萬用通知範本",
   },
   site_logo_url: {
     key: "site_logo_url",

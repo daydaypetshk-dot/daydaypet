@@ -330,8 +330,51 @@ export async function DELETE(req: NextRequest) {
   if (ids.length === 0) return NextResponse.json({ error: "Missing id(s)" }, { status: 400 });
 
   const admin = supabaseAdmin();
+
+  // Record delisted places in system_settings ("delisted_guide_places") so they are never auto-reimported
+  const { data: toDeleteRows } = await admin
+    .from("guide_places")
+    .select("id,name,address")
+    .in("id", ids);
+
   const { error } = await admin.from("guide_places").delete().in("id", ids);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  if (Array.isArray(toDeleteRows) && toDeleteRows.length > 0) {
+    try {
+      const { data: existingLogRow } = await admin
+        .from("system_settings")
+        .select("value")
+        .eq("key", "delisted_guide_places")
+        .maybeSingle();
+      const prevList = (() => {
+        try {
+          const parsed = JSON.parse(String(existingLogRow?.value || "[]"));
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })();
+      const nowIso = new Date().toISOString();
+      const added = toDeleteRows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        address: r.address || "",
+        delisted_at: nowIso,
+        by: guard.user.email || guard.user.id,
+      }));
+      await admin.from("system_settings").upsert(
+        {
+          key: "delisted_guide_places",
+          value: JSON.stringify([...added, ...prevList].slice(0, 500)),
+          description: "已下架商戶紀錄（防止日後自動匯入重複上架）",
+        },
+        { onConflict: "key" },
+      );
+    } catch {
+      // non-blocking audit log
+    }
+  }
 
   return NextResponse.json({ ok: true, deleted: ids.length });
 }

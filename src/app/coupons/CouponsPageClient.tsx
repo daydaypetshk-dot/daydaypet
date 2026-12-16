@@ -237,6 +237,15 @@ export default function CouponsPageClient() {
             })}
           </div>
         )}
+
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 text-xs font-medium leading-relaxed text-slate-600 shadow-sm sm:text-sm">
+          <div className="font-black text-slate-800">📋 優惠券使用條款及聲明</div>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>每張優惠券均列明有效期、使用條件及名額，請於有效期內到店向店員出示優惠碼使用。</li>
+            <li>所有優惠內容、適用範圍及最終決定權均歸發佈商戶所有；優惠碼不可兌換現金或與其他優惠同時使用（除商戶另行註明外）。</li>
+            <li>日日寵 DayDayPet 僅提供優惠資訊展示及領券工具，並不負責實際兌現或交易糾紛。</li>
+          </ul>
+        </section>
       </main>
 
       {/* Claim Modal */}

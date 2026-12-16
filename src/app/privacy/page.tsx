@@ -25,17 +25,17 @@ export default function PrivacyPage() {
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
             <h2 className="text-base font-black text-slate-900">1. 我們收集的資料</h2>
             <p>
-              日日寵 DayDayPet 遵循香港《個人資料（私隱）條例》（第 486 章）處理用戶資料。當你登入帳戶、發佈 SOS 尋寵報料、建立毛孩電子護照、領取優惠券、提交商戶認領申請或遞交領養／暫托申請表時，我們只會收集提供該服務所必需的資料（例如電郵地址、聯絡電話、相片及申請表內容）。
+              日日寵 DayDayPet 遵循香港《個人資料（私隱）條例》（第 486 章）處理用戶資料。當你登入帳戶、發佈走失尋寵報料、建立毛孩電子護照、領取優惠券或提交商戶認領申請時，我們只會收集提供該服務所必需的資料（例如電郵地址、聯絡電話、相片及核實文件）。本平台不收取亦不儲存領養或暫托實名申請表，市民申請領養／暫托須直接聯絡相關負責機構。
             </p>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
-            <h2 className="text-base font-black text-slate-900">2. 敏感文件與私隱保護措施</h2>
+            <h2 className="text-base font-black text-slate-900">2. 敏感文件、公開商戶資料與私隱保護措施</h2>
             <ul className="list-disc space-y-1.5 pl-5">
               <li><strong>商戶認領證明文件</strong>（如商業登記證副本）僅儲存於加密私人儲存桶，只供管理員核實身份，絕不公開顯示。</li>
+              <li><strong>未認領商戶公開資料與下架權利</strong>：本平台指南地圖及 Call 車・上門服務所列之未認領商戶基本資訊整理自公開來源。商戶負責人可隨時聯絡我們核實身份並要求免費認領、更正資料、更換／刪除相片，或要求將該商戶資料立即下架；核實下架後我們會作後台紀錄，不會再次自動匯入。</li>
               <li><strong>毛孩護照晶片／腳環號碼</strong>僅供會員本人私人備忘，不會公開或提供第三方查詢。</li>
-              <li><strong>領養／暫托實名申請表</strong>（姓名、居住地址、電話、養寵經驗）只會傳送予負責該動物之領養機構或義工作審核用途，絕不向公眾公開。</li>
-              <li><strong>SOS 尋寵防騙保護</strong>：預設隱藏報料人電話號碼並設防騙倒數提示，保障毛孩家長免受滋擾。</li>
+              <li><strong>走失尋寵防騙保護</strong>：報料人可選擇隱藏聯絡電話，點擊聯絡掣先可聯絡，地圖亦僅顯示大概範圍，保障毛孩家長免受滋擾。</li>
             </ul>
           </section>
 

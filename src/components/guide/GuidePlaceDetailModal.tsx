@@ -8,6 +8,7 @@ import GuidePlaceShopSection from "@/components/guide/GuidePlaceShopSection";
 import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
 import MerchantClaimSection from "@/components/guide/MerchantClaimSection";
 import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
+import { shareWithNativeFallback } from "@/lib/share/native-share";
 import {
   buildGoogleMapsPlaceUrl,
   buildTelHref,
@@ -33,6 +34,7 @@ export default function GuidePlaceDetailModal({
   onRequestLogin,
 }: GuidePlaceDetailModalProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [shareCopied, setShareCopied] = useState(false);
   const [platformSummary, setPlatformSummary] = useState<{ count: number; averageRating: number | null } | null>(null);
   const [claimOpen, setClaimOpen] = useState(false);
   const [claimName, setClaimName] = useState("");
@@ -399,15 +401,51 @@ export default function GuidePlaceDetailModal({
                         🌐 官方網站
                       </a>
                     ) : null}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const origin =
+                          typeof window !== "undefined" ? window.location.origin : "https://www.daydaypethk.com";
+                        const res = await shareWithNativeFallback({
+                          title: place.title,
+                          text: `${place.title}｜日日寵 DayDayPet`,
+                          url: `${origin}/guide/${encodeURIComponent(place.id)}`,
+                        });
+                        if (res === "copied") {
+                          setShareCopied(true);
+                          window.setTimeout(() => setShareCopied(false), 2400);
+                        }
+                      }}
+                      className="flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
+                    >
+                      {shareCopied ? "✅ 已複製連結" : "📤 分享商戶"}
+                    </button>
                     <Link
                       href={`/guide/${encodeURIComponent(place.id)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-100 sm:col-span-2"
+                      className="flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-100"
                     >
-                      🔗 開啟完整獨立專頁 / 分享連結 ↗
+                      🔗 開啟完整專頁 ↗
                     </Link>
                   </div>
+                  {!claimed && !isPublicPark ? (
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-slate-600">
+                      ℹ️ 資料由公開來源整理，如有錯誤或想下架，請聯絡我們：{" "}
+                      <a
+                        href={`https://wa.me/85293597785?text=${encodeURIComponent(`你好，我係「${place.title}」負責人，想查詢資料更正或下架事宜。`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-black text-emerald-700 underline"
+                      >
+                        WhatsApp 9359 7785
+                      </a>{" "}
+                      /{" "}
+                      <a href="mailto:info@daydaypethk.com" className="font-black text-emerald-700 underline">
+                        info@daydaypethk.com
+                      </a>
+                    </div>
+                  ) : null}
                   <GuideSubmissionModal
                     open={correctionOpen}
                     onClose={() => setCorrectionOpen(false)}

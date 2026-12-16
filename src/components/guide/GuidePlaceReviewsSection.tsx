@@ -446,6 +446,17 @@ export default function GuidePlaceReviewsSection({
                         🏥 {review.merchant_reply ? "修改官方回覆" : "以診所名義回覆"}
                       </button>
                     ) : null}
+                    <a
+                      href={`https://wa.me/85293597785?text=${encodeURIComponent(
+                        `你好，我想舉報日日寵「${placeName}」一則疑涉假評論／粗口／人身攻擊嘅評論（評論 ID：${review.id}）。`,
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
+                      title="舉報假評論、粗口或人身攻擊（平台核實後可隱藏違規評論）"
+                    >
+                      🚩 舉報
+                    </a>
                     {viewer.isAdmin ? (
                       <>
                         <button

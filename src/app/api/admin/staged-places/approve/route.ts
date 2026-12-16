@@ -90,6 +90,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "沒有可批准的待審核記錄（只可批准 pending 狀態）" }, { status: 400 });
   }
 
+  // Prevent accidentally re-importing previously delisted merchants
+  const { data: delistedSetting } = await admin
+    .from("system_settings")
+    .select("value")
+    .eq("key", "delisted_guide_places")
+    .maybeSingle();
+  const delistedNames = new Set<string>(
+    (() => {
+      try {
+        const parsed = JSON.parse(String(delistedSetting?.value || "[]"));
+        return Array.isArray(parsed)
+          ? parsed.map((x: { name?: string }) => String(x?.name || "").trim().toLowerCase()).filter(Boolean)
+          : [];
+      } catch {
+        return [];
+      }
+    })(),
+  );
+  const blocked = rows.filter((r) => delistedNames.has(String(r.name || "").trim().toLowerCase()));
+  if (blocked.length > 0) {
+    return NextResponse.json(
+      {
+        error: `以下商戶曾要求下架並記錄在案，系統已自動攔截避免重新上架：${blocked.map((b) => b.name).join("、")}`,
+      },
+      { status: 409 },
+    );
+  }
+
   const payloads = rows.map(toGuidePlacePayload);
   const inserted = await admin
     .from("guide_places")

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "leaflet/dist/leaflet.css";
 
+import MobileInstallAndPushPrompts from "@/components/MobileInstallAndPushPrompts";
 import AppProviders from "./providers";
 
 export const metadata: Metadata = {
@@ -31,7 +32,10 @@ export default function RootLayout({
   return (
     <html lang="zh-HK" suppressHydrationWarning className="h-full antialiased">
       <body suppressHydrationWarning className="min-h-full flex flex-col">
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          {children}
+          <MobileInstallAndPushPrompts />
+        </AppProviders>
       </body>
     </html>
   );

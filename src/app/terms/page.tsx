@@ -54,17 +54,17 @@ export default function TermsPage() {
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
             <h2 className="text-base font-black text-slate-900">4. 優惠券使用規則</h2>
             <ul className="list-disc space-y-1.5 pl-5">
-              <li>所有優惠券均由相關認證商戶自行發佈，優惠內容、名額、有效期及使用條款（例如需預約、最低消費或每人限用次數）均由該商戶決定及負責解釋。</li>
-              <li>用戶領取優惠券後會獲得專屬優惠碼，須於有效期內到店向店員出示並完成兌換；已使用或逾期之優惠碼不可重複使用或兌換現金。</li>
+              <li>所有優惠券均由相關認證商戶自行發佈，優惠內容、名額、有效期及使用條款（例如需預約、最低消費或每人限用次數）均由該商戶決定及負責解釋；日日寵平台僅提供資訊展示，不負責實際兌現。</li>
+              <li>用戶領取優惠券後會獲得專屬優惠碼，須於有效期內到店向店員出示並完成使用；已使用或逾期之優惠碼不可重複使用或兌換現金。</li>
             </ul>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">
-            <h2 className="text-base font-black text-slate-900">5. 第三方商品、領養及指南資訊免責</h2>
+            <h2 className="text-base font-black text-slate-900">5. 第三方商品、領養及指南／服務公開資料免責</h2>
             <ul className="list-disc space-y-1.5 pl-5">
-              <li><strong>領養牆與機構工具</strong>：本平台僅提供資訊及申請表工具，所有領養及暫托批核權完全歸屬相關領養機構或義工，嚴禁任何形式之動物買賣或變相收費。</li>
+              <li><strong>領養牆與機構上架</strong>：本平台僅提供待領養動物資訊展示，不經手收集實名領養／暫托申請表；市民須直接聯絡負責領養機構或義工，嚴禁任何形式之動物買賣或變相收費。負責機構應定期更新資料，毛孩獲領養後應即時下架。</li>
               <li><strong>市集商品與二手轉贈</strong>：除上述商戶自願訂閱之平台推廣月費外，用戶與商戶或市民之間的商品買賣、免費試食領取及二手交收均由雙方直接進行，本平台不參與該等金錢交易、不抽佣，亦不對個別商品品質或交收作擔保。</li>
-              <li><strong>指南地圖資料</strong>：商戶營業時間、地址及收費僅供參考，請以商戶或政府部門最新公佈為準。</li>
+              <li><strong>公開整理之商戶資料與下架權利</strong>：未認領之指南商戶及上門／Call 車服務資料由公開來源整理，營業時間、地址及收費僅供參考。如商戶負責人發現資料錯誤、相片版權疑問或希望將資料下架，請透過 WhatsApp（9359 7785）或電郵（info@daydaypethk.com）聯絡我們，核實負責人身份後我們會立即處理更正、換相或下架，並作後台紀錄避免日後重複自動入庫。</li>
             </ul>
           </section>
 

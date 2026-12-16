@@ -91,5 +91,5 @@ export function getContactActionTarget(identity: ContactIdentityType) {
   if (identity === "owner") return "主人";
   if (identity === "passerby") return "目擊者";
   if (identity === "rescued_finder") return "救起人";
-  return "轉貼人";
+  return "聯絡";
 }

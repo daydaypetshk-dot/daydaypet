@@ -179,7 +179,7 @@ const DEFAULT_SYSTEM_SETTINGS: SystemSettingsForm = {
   template_admin_notification:
     "【日日寵】有新報料喇！毛孩：${pet_name}，特徵：${description}。請即入後台審批：${admin_url}",
   template_citizen_approved:
-    "【日日寵】好消息！您提交的報料（${pet_name}）已通過審核並正式上架！感謝您的熱心幫忙。查看連結：${pet_url}",
+    "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。我哋見到你喺 Facebook 群組嘅走失帖，已經幫你將個案放上尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏",
   site_logo_url: "",
 };
 
@@ -6460,9 +6460,16 @@ export default function AdminDashboardPage() {
                 <input
                   id="admin-pet-image"
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) => void handleAdminImageUpload(e.target.files?.[0])}
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const input = e.currentTarget;
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    void handleAdminImageUpload(file).finally(() => {
+                      input.value = "";
+                    });
+                  }}
                 />
                 {uploadingImage ? (
                   <div className="mt-2 text-sm font-bold text-sky-700">圖片上傳中…</div>
@@ -6874,11 +6881,15 @@ export default function AdminDashboardPage() {
                             <input
                               type="file"
                               accept="image/*"
-                              className="hidden"
+                              className="sr-only"
                               disabled={uploadingCardImageId === p.id}
                               onChange={(e) => {
-                                void handleQuickCardPhotoUpload(p, e.target.files?.[0]);
-                                e.target.value = "";
+                                const input = e.currentTarget;
+                                const file = input.files?.[0];
+                                if (!file) return;
+                                void handleQuickCardPhotoUpload(p, file).finally(() => {
+                                  input.value = "";
+                                });
                               }}
                             />
                           </label>
@@ -6929,11 +6940,12 @@ export default function AdminDashboardPage() {
                             const digits = String(p.phone || "").replace(/\D/g, "");
                             if (digits.length < 8) return null;
                             const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
-                            const origin = typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                            const origin = "https://www.daydaypethk.com";
                             const caseUrl = `${origin}/sos/${p.id}`;
-                            const rawTpl = (systemSettings.template_citizen_approved || "").trim() || "【日日寵】感謝你的愛心報料！「${pet_name}」的尋寵案件已通過審核並上線地圖！你可隨時點擊此連結分享或追蹤進度：${case_url}";
+                            const rawTpl = (systemSettings.template_citizen_approved || "").trim() || "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。我哋見到你喺 Facebook 群組嘅走失帖，已經幫你將個案放上尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏";
                             const msg = rawTpl
                               .replaceAll("${pet_name}", p.pet_name || "毛孩")
+                              .replaceAll("${pet_url}", caseUrl)
                               .replaceAll("${case_url}", caseUrl);
                             const waHref = `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
                             return (
@@ -7850,9 +7862,16 @@ export default function AdminDashboardPage() {
                     <input
                       id="admin-edit-image"
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => void handleEditingImageUpload(e.target.files?.[0])}
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const input = e.currentTarget;
+                        const file = input.files?.[0];
+                        if (!file) return;
+                        void handleEditingImageUpload(file).finally(() => {
+                          input.value = "";
+                        });
+                      }}
                     />
                     {editingUploadingImage ? (
                       <div className="mt-2 text-sm font-bold text-sky-700">圖片替換中…</div>

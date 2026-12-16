@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import type { AdoptionRow } from "@/app/api/adoptions/route";
-import AdoptionApplicationModal from "@/components/adopt/AdoptionApplicationModal";
 import { DISTRICTS_HK } from "@/lib/pets/district";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { SiteFooter } from "@/components/SiteFooterNotice";
@@ -95,11 +94,6 @@ export default function AdoptPageClient() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
-  const [applyTarget, setApplyTarget] = useState<{
-    adoptionId: string | null;
-    petName: string;
-    type: "adopt" | "foster";
-  } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [toast, setToast] = useState<string | null>(null);
@@ -473,29 +467,23 @@ export default function AdoptPageClient() {
                 給等待中的毛孩，一個溫暖的家
               </h2>
               <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-600 sm:text-base">
-                整理香港主要動保機構的官方領養連結，同時歡迎會員與暫托家庭免費發佈待領養毛孩資訊，一起幫牠們尋找新家。
+                整理香港主要動保機構官方領養連結，亦歡迎機構及義工免費上架待領養毛孩。本平台不收取領養／暫托申請表，申請人請直接聯絡負責機構了解詳情。
+              </p>
+              <p className="mt-1.5 text-xs font-semibold text-amber-800">
+                🔄 機構資料定期更新；如毛孩已獲領養，負責機構應即時於後台標記「已獲領養」下架。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className="rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-md shadow-orange-200/70 transition hover:-translate-y-0.5 hover:bg-orange-600"
+                className="min-h-[44px] rounded-2xl bg-orange-500 px-5 py-3 text-sm font-black text-white shadow-md shadow-orange-200/70 transition hover:-translate-y-0.5 hover:bg-orange-600"
               >
-                ＋ 免費發佈領養 POST
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setApplyTarget({ adoptionId: null, petName: "全港待領養毛孩", type: "foster" })
-                }
-                className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-black text-sky-800 shadow-sm transition hover:bg-sky-100"
-              >
-                🤝 登記成為暫托家庭
+                ＋ 免費發佈待領養毛孩
               </button>
               <Link
                 href="/adopt/agency"
-                className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
               >
                 🏛️ 領養機構後台
               </Link>
@@ -812,59 +800,53 @@ export default function AdoptPageClient() {
                 ) : null}
               </div>
 
-              {selectedPet.status === "approved" ? (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setApplyTarget({
-                        adoptionId: selectedPet.id,
-                        petName: selectedPet.pet_name,
-                        type: "adopt",
-                      })
-                    }
-                    className="flex-1 rounded-2xl bg-rose-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:bg-rose-700"
-                  >
-                    📝 遞交領養申請表（實名）
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setApplyTarget({
-                        adoptionId: selectedPet.id,
-                        petName: selectedPet.pet_name,
-                        type: "foster",
-                      })
-                    }
-                    className="flex-1 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-black text-sky-800 shadow-sm transition hover:bg-sky-100"
-                  >
-                    🤝 申請暫托配對
-                  </button>
-                </div>
-              ) : null}
-
-              <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm font-medium leading-relaxed whitespace-pre-wrap text-slate-800">
+              <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-base font-medium leading-relaxed whitespace-pre-wrap text-slate-800">
                 {selectedPet.story}
               </div>
 
-              {selectedPet.contact_info ? (
-                <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-                  <div className="text-xs font-black text-emerald-900">📞 領養聯絡方式</div>
-                  <div className="mt-1 text-sm font-bold text-slate-900">{selectedPet.contact_info}</div>
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
+                <div className="text-sm font-black text-emerald-950">
+                  📞 直接聯絡負責機構：{selectedPet.organization_name || "發佈機構／義工"}
                 </div>
-              ) : null}
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-900">
+                  日日寵不經手收集實名領養／暫托申請表，請直接聯絡以上負責機構了解領養或暫托安排：
+                </p>
+                {selectedPet.contact_info ? (
+                  <div className="mt-2 text-sm font-bold text-slate-900">{selectedPet.contact_info}</div>
+                ) : null}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(() => {
+                    const digits = String(selectedPet.contact_info || "").replace(/\D/g, "");
+                    const hkMatch = digits.match(/(?:852)?([456789]\d{7})/);
+                    if (!hkMatch) return null;
+                    const waPhone = `852${hkMatch[1]}`;
+                    const orgLabel = selectedPet.organization_name || "你";
+                    const msg = `你好 ${orgLabel}，我喺日日寵 DayDayPet 見到待領養毛孩「${selectedPet.pet_name}」，想向貴機構查詢領養／暫托詳情。`;
+                    return (
+                      <a
+                        href={`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-[#25D366] px-4 py-2.5 text-center text-sm font-black text-white shadow-sm hover:bg-[#1fb858]"
+                      >
+                        💬 WhatsApp 聯絡「{selectedPet.organization_name || "負責機構"}」
+                      </a>
+                    );
+                  })()}
+                  {selectedPet.external_apply_url ? (
+                    <a
+                      href={selectedPet.external_apply_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-rose-600 px-4 py-2.5 text-center text-sm font-black text-white shadow-sm hover:bg-rose-700"
+                    >
+                      🔗 前往「{selectedPet.organization_name || "負責機構"}」官方聯絡頁 ↗
+                    </a>
+                  ) : null}
+                </div>
+              </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {selectedPet.external_apply_url ? (
-                  <a
-                    href={selectedPet.external_apply_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 rounded-2xl bg-rose-600 px-5 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-rose-700"
-                  >
-                    🔗 前往機構官方網頁申請領養 ↗
-                  </a>
-                ) : null}
 
                 {viewerUserId && selectedPet.user_id === viewerUserId ? (
                   <button
@@ -1150,14 +1132,6 @@ export default function AdoptPageClient() {
           </div>
         </div>
       ) : null}
-      <AdoptionApplicationModal
-        open={Boolean(applyTarget)}
-        adoptionId={applyTarget?.adoptionId ?? null}
-        petName={applyTarget?.petName ?? ""}
-        initialType={applyTarget?.type ?? "adopt"}
-        onClose={() => setApplyTarget(null)}
-        onSuccess={(msg) => showToast(msg)}
-      />
 
       <SiteFooter />
     </div>

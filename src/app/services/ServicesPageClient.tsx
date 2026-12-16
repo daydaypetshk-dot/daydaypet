@@ -12,11 +12,12 @@ import {
 } from "@/lib/services/constants";
 import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
 import { SiteFooter } from "@/components/SiteFooterNotice";
-import { useSiteLogo } from "@/lib/site-logo/client";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
+import { shareWithNativeFallback } from "@/lib/share/native-share";
 
 export default function ServicesPageClient() {
-  const { effectiveLogoUrl } = useSiteLogo();
   const [items, setItems] = useState<PetServiceItem[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [migrationPending, setMigrationPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -86,132 +87,7 @@ export default function ServicesPageClient() {
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-slate-900">
-      {/* 統一頂部導覽列 */}
-      <header className="sticky top-0 z-40 border-b border-gray-100 bg-white">
-        {/* 桌面版 (>=1280px) */}
-        <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
-          <Link href="/" className="flex shrink-0 items-center">
-            <img
-              key={effectiveLogoUrl}
-              src={effectiveLogoUrl}
-              alt="日日寵"
-              className="h-24 w-auto object-contain"
-              loading="eager"
-              onLoad={(e) => {
-                e.currentTarget.style.display = "";
-              }}
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
-          </Link>
-
-          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
-            <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
-              <Link
-                href="/?mode=sos"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                🚨 SOS 尋寵地圖
-              </Link>
-              <Link
-                href="/?mode=life"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                🐾 寵物指南地圖
-              </Link>
-              <span className="whitespace-nowrap rounded-2xl bg-sky-600 px-3.5 py-2.5 text-center text-sm font-black text-white shadow">
-                🚗 保險・Call車・上門
-              </span>
-              <Link
-                href="/adopt"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                ❤️ 寵物領養
-              </Link>
-              <Link
-                href="/shop"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                🛍️ 寵物市集
-              </Link>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSubmitModalOpen(true)}
-              className="whitespace-nowrap rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800"
-            >
-              🏪 商戶入駐
-            </button>
-          </div>
-        </div>
-
-        {/* 手機及平板版 (<1280px) */}
-        <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
-          <div className="flex w-full items-center justify-between">
-            <Link href="/" className="flex shrink-0 items-center">
-              <img
-                key={effectiveLogoUrl}
-                src={effectiveLogoUrl}
-                alt="日日寵"
-                className="h-12 w-auto object-contain sm:h-14"
-                loading="eager"
-                onLoad={(e) => {
-                  e.currentTarget.style.display = "";
-                }}
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-              />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setSubmitModalOpen(true)}
-              className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-black text-white shadow-sm sm:px-4 sm:py-2"
-            >
-              🏪 上架合作
-            </button>
-          </div>
-
-          <div className="grid w-full grid-cols-5 gap-1">
-            <Link
-              href="/?mode=sos"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🚨 SOS</span>
-              <span className="hidden sm:inline">🚨 SOS 尋寵</span>
-            </Link>
-            <Link
-              href="/?mode=life"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🐾 地圖</span>
-              <span className="hidden sm:inline">🐾 寵物指南地圖</span>
-            </Link>
-            <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-sky-600 px-1.5 py-1.5 text-[11px] font-bold text-white shadow-sm sm:text-xs">
-              <span className="sm:hidden">🚗 上門</span>
-              <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
-            </span>
-            <Link
-              href="/adopt"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">❤️ 領養</span>
-              <span className="hidden sm:inline">❤️ 寵物領養</span>
-            </Link>
-            <Link
-              href="/shop"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🛍️ 市集</span>
-              <span className="hidden sm:inline">🛍️ 寵物市集</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+      <UnifiedSiteHeader activeNav="services" />
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
         {/* Hero */}
@@ -418,7 +294,12 @@ export default function ServicesPageClient() {
                         )}
                       </div>
 
-                      <h3 className="mt-3 text-lg font-black text-slate-900">{item.name}</h3>
+                      <Link
+                        href={`/services/${encodeURIComponent(item.id)}`}
+                        className="mt-3 block text-lg font-black text-slate-900 transition hover:text-sky-700"
+                      >
+                        {item.name}
+                      </Link>
                       {item.tagline && (
                         <p className="mt-1 text-xs font-bold text-sky-700">{item.tagline}</p>
                       )}
@@ -492,13 +373,40 @@ export default function ServicesPageClient() {
                               <a
                                 href={`tel:${item.phone.replace(/[^\d+]/g, "")}`}
                                 className={[
-                                  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200",
+                                  "inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200",
                                   hasAllThree || singleBtn ? "col-span-2" : "",
                                 ].join(" ")}
                               >
                                 📞 {item.phone}
                               </a>
                             )}
+                            <Link
+                              href={`/services/${encodeURIComponent(item.id)}`}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
+                            >
+                              {item.category === "insurance" ? "📄 查看詳情" : "🏪 專頁／評論／認領"}
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const origin =
+                                  typeof window !== "undefined"
+                                    ? window.location.origin
+                                    : "https://www.daydaypethk.com";
+                                const res = await shareWithNativeFallback({
+                                  title: item.name,
+                                  text: `${item.name}（${cat.shortLabel}）｜日日寵 DayDayPet`,
+                                  url: `${origin}/services/${encodeURIComponent(item.id)}`,
+                                });
+                                if (res === "copied") {
+                                  setCopiedId(item.id);
+                                  window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2200);
+                                }
+                              }}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+                            >
+                              {copiedId === item.id ? "✅ 已複製連結" : "📤 分享"}
+                            </button>
                           </div>
                         );
                       })()}
