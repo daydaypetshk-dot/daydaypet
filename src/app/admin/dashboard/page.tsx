@@ -6942,7 +6942,14 @@ export default function AdminDashboardPage() {
                             const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
                             const origin = "https://www.daydaypethk.com";
                             const caseUrl = `${origin}/sos/${p.id}`;
-                            const rawTpl = (systemSettings.template_citizen_approved || "").trim() || "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。我哋見到你喺 Facebook 群組嘅走失帖，已經幫你將個案放上尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏";
+                            const isRepostCase =
+                              /^repost_/i.test(String(p.source_type || "")) ||
+                              /^https?:\/\//i.test(String(p.source_link || p.source_url || "").trim());
+                            const repostTpl =
+                              "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。我哋見到你喺 Facebook 群組嘅走失帖，已經幫你將個案放上尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏";
+                            const directMemberTpl =
+                              "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。你嘅走失個案已經上架尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏";
+                            const rawTpl = isRepostCase ? repostTpl : directMemberTpl;
                             const msg = rawTpl
                               .replaceAll("${pet_name}", p.pet_name || "毛孩")
                               .replaceAll("${pet_url}", caseUrl)
@@ -6953,6 +6960,7 @@ export default function AdminDashboardPage() {
                                 href={waHref}
                                 target="_blank"
                                 rel="noreferrer"
+                                title={isRepostCase ? "自動選用：轉貼個案版本（提及 Facebook 群組）" : "自動選用：會員平台報失版本（不提 Facebook）"}
                                 className="rounded-xl bg-[#25D366] px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-[#1fb858]"
                               >
                                 💬 WhatsApp 通知報料人

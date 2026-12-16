@@ -29,6 +29,14 @@ export default function ArticlesListClient() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const catParam = new URLSearchParams(window.location.search).get("category");
+    if (catParam && ARTICLE_CATEGORIES.includes(catParam)) {
+      setCategory(catParam);
+    }
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     fetch("/api/articles", { cache: "no-store" })
       .then((r) => r.json())

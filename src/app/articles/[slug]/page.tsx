@@ -11,6 +11,20 @@ import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import ArticleZoomableImage from "./ArticleZoomableImage";
 
+const ARTICLE_CATEGORIES = [
+  "全部",
+  "寵物食譜",
+  "寵物急救",
+  "日常護理",
+  "行為訓練",
+  "健康知識",
+  "新手小貼士",
+  "季節護理",
+  "領養日",
+  "毛孩冷知識",
+  "寵物頻道推介",
+];
+
 async function getArticleBySlug(slug: string): Promise<PetArticleRow | null> {
   const admin = supabaseAdmin();
   const { data } = await admin
@@ -68,7 +82,44 @@ export default async function ArticleDetailPage({
     <div className="min-h-[100svh] bg-slate-50 text-slate-900">
       <UnifiedSiteHeader activeNav="articles" />
 
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+        {/* Column Header + Category Switcher */}
+        <section className="mb-5 rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50/70 p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-lg">📚</span>
+              <span className="text-base font-black text-slate-900 sm:text-lg">寵物小知識專欄</span>
+            </div>
+            <Link
+              href="/articles"
+              className="inline-flex min-h-[40px] items-center rounded-xl bg-white px-3.5 py-1.5 text-xs font-black text-emerald-800 shadow-sm ring-1 ring-emerald-200 transition hover:bg-emerald-50"
+            >
+              ← 返回小知識
+            </Link>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {ARTICLE_CATEGORIES.map((cat) => {
+              const isCurrent = cat === article.category;
+              const href =
+                cat === "全部" ? "/articles" : `/articles?category=${encodeURIComponent(cat)}`;
+              return (
+                <Link
+                  key={cat}
+                  href={href}
+                  className={[
+                    "inline-flex min-h-[40px] items-center rounded-full px-3.5 py-1.5 text-xs font-black transition sm:text-sm",
+                    isCurrent
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100",
+                  ].join(" ")}
+                >
+                  {cat}
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
         <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           {article.cover_image_url ? (
             <img

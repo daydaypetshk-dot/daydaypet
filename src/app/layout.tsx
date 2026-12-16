@@ -8,6 +8,13 @@ import AppProviders from "./providers";
 export const metadata: Metadata = {
   title: "日日寵 DayDayPet｜香港 SOS 尋寵地圖・寵物指南・領養與市集",
   description: "香港一站式免費毛孩平台：1 分鐘生成 SOS 尋寵海報、209 個康文署公園與暫閉通告、24 小時急症獸醫、寵物友善商場守則、持牌酒店、領養牆與寵物市集。",
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   openGraph: {
     title: "日日寵 DayDayPet｜香港 SOS 尋寵地圖・寵物指南・領養與市集",
     description: "1 分鐘免費整尋寵海報，查全港 520+ 公園、24 小時獸醫、寵物友善商場入場守則、持牌酒店與上門服務。",
