@@ -383,6 +383,7 @@ export default function Home() {
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const [mobileDrawerDragY, setMobileDrawerDragY] = useState(0);
   const mobileDrawerTouchStartYRef = useRef<number | null>(null);
+  const mobileDrawerLastDeltaYRef = useRef<number>(0);
   const mobileDrawerTouchHandledAtRef = useRef<number>(0);
   const [isMdUp, setIsMdUp] = useState(false);
   const [selectedDistrict, setSelectedDistrict] = useState("全部");
@@ -3995,21 +3996,29 @@ export default function Home() {
                 setIsMobileExpanded((prev) => !prev);
               }}
               onTouchStart={(e) => {
-                const touch = e.touches[0];
+                const touch = e.touches?.[0];
                 if (!touch) return;
                 mobileDrawerTouchStartYRef.current = touch.clientY;
+                mobileDrawerLastDeltaYRef.current = 0;
                 setMobileDrawerDragY(0);
               }}
               onTouchMove={(e) => {
                 const startY = mobileDrawerTouchStartYRef.current;
-                const touch = e.touches[0];
+                const touch = e.touches?.[0];
                 if (startY === null || !touch) return;
                 const dy = touch.clientY - startY;
+                mobileDrawerLastDeltaYRef.current = dy;
                 setMobileDrawerDragY(dy);
               }}
-              onTouchEnd={() => {
-                const dy = mobileDrawerDragY;
+              onTouchEnd={(e) => {
+                const startY = mobileDrawerTouchStartYRef.current;
+                const endTouch = e.changedTouches?.[0];
+                const dy =
+                  startY !== null && endTouch
+                    ? endTouch.clientY - startY
+                    : mobileDrawerLastDeltaYRef.current;
                 mobileDrawerTouchStartYRef.current = null;
+                mobileDrawerLastDeltaYRef.current = 0;
                 setMobileDrawerDragY(0);
                 mobileDrawerTouchHandledAtRef.current = Date.now();
                 if (!isMobileExpanded && dy < -28) {
@@ -4026,6 +4035,7 @@ export default function Home() {
               }}
               onTouchCancel={() => {
                 mobileDrawerTouchStartYRef.current = null;
+                mobileDrawerLastDeltaYRef.current = 0;
                 setMobileDrawerDragY(0);
               }}
               className="flex h-[70px] w-full cursor-pointer select-none touch-none flex-col items-stretch justify-center px-4 text-left active:bg-slate-50"
