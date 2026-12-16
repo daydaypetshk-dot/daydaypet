@@ -328,7 +328,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
             <span className="hidden sm:inline">🐾 寵物指南地圖</span>
           </Link>
           <Link href="/services" className={mobileTabClass("services")}>
-            <span className="sm:hidden">🚗 上門</span>
+            <span className="sm:hidden">🚗 服務</span>
             <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
           </Link>
           <Link href="/adopt" className={mobileTabClass("adopt")}>
