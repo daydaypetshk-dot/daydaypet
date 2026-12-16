@@ -8,6 +8,7 @@ import SecondhandMarketSection from "@/components/shop/SecondhandMarketSection";
 import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
 import { DISTRICTS_HK } from "@/lib/pets/district";
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { useSiteLogo } from "@/lib/site-logo/client";
 
 type CategoryChip = {
@@ -108,129 +109,7 @@ export default function ShopPageClient() {
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white">
-        {/* 電腦版統一頁頂 (≥1280px) */}
-        <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
-          <Link href="/" className="flex shrink-0 items-center justify-start">
-            <img
-              key={effectiveLogoUrl}
-              src={effectiveLogoUrl}
-              alt="日日寵"
-              className="h-24 w-auto object-contain"
-              loading="eager"
-              onLoad={(e) => {
-                e.currentTarget.style.display = "";
-              }}
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
-          </Link>
-
-          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
-            <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
-              <Link
-                href="/?mode=sos"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                🚨 SOS 尋寵地圖
-              </Link>
-              <Link
-                href="/?mode=life"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                🐾 寵物指南地圖
-              </Link>
-              <Link
-                href="/services"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                🚗 保險・Call車・上門
-              </Link>
-              <Link
-                href="/adopt"
-                className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
-              >
-                ❤️ 寵物領養
-              </Link>
-              <span className="whitespace-nowrap rounded-2xl bg-orange-500 px-3.5 py-2.5 text-center text-sm font-black text-white shadow">
-                🛍️ 寵物市集
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/merchant"
-              className="rounded-2xl bg-orange-500 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600"
-            >
-              🏪 商戶入駐
-            </Link>
-          </div>
-        </div>
-
-        {/* 手機及平板版統一頁頂 (<1280px) */}
-        <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
-          <div className="flex w-full items-center justify-between">
-            <Link href="/" className="flex shrink-0 items-center">
-              <img
-                key={effectiveLogoUrl}
-                src={effectiveLogoUrl}
-                alt="日日寵"
-                className="h-12 w-auto object-contain sm:h-14"
-                loading="eager"
-                onLoad={(e) => {
-                  e.currentTarget.style.display = "";
-                }}
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-              />
-            </Link>
-            <Link
-              href="/merchant"
-              className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-black text-white shadow-sm sm:px-4 sm:py-2"
-            >
-              🏪 商戶入駐
-            </Link>
-          </div>
-
-          <div className="grid w-full grid-cols-5 gap-1">
-            <Link
-              href="/?mode=sos"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🚨 SOS</span>
-              <span className="hidden sm:inline">🚨 SOS 尋寵</span>
-            </Link>
-            <Link
-              href="/?mode=life"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🐾 地圖</span>
-              <span className="hidden sm:inline">🐾 寵物指南地圖</span>
-            </Link>
-            <Link
-              href="/services"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🚗 上門</span>
-              <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
-            </Link>
-            <Link
-              href="/adopt"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">❤️ 領養</span>
-              <span className="hidden sm:inline">❤️ 寵物領養</span>
-            </Link>
-            <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-orange-500 px-1.5 py-1.5 text-[11px] font-bold text-white shadow-sm sm:text-xs">
-              <span className="sm:hidden">🛍️ 市集</span>
-              <span className="hidden sm:inline">🛍️ 寵物市集</span>
-            </span>
-          </div>
-        </div>
-      </header>
+      <UnifiedSiteHeader activeNav="shop" />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {migrationPending ? (

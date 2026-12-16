@@ -1,47 +1,129 @@
 "use client";
 
+import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 import { useSiteLogo } from "@/lib/site-logo/client";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+
+type NavKey = "sos" | "life" | "services" | "adopt" | "shop" | "articles" | "none";
 
 type Props = {
-  activeNav?: "sos" | "life" | "services" | "adopt" | "shop" | "articles" | "none";
+  activeNav?: NavKey;
+};
+
+const ACTIVE_BG: Record<Exclude<NavKey, "none">, string> = {
+  sos: "bg-red-600 text-white shadow",
+  life: "bg-emerald-600 text-white shadow",
+  services: "bg-sky-600 text-white shadow",
+  adopt: "bg-rose-600 text-white shadow",
+  shop: "bg-orange-500 text-white shadow",
+  articles: "bg-emerald-600 text-white shadow",
 };
 
 export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
   const { effectiveLogoUrl } = useSiteLogo();
+  const [user, setUser] = useState<User | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [pushLabel, setPushLabel] = useState("推播通知");
 
-  const desktopTabClass = (key: NonNullable<Props["activeNav"]>) =>
+  useEffect(() => {
+    let active = true;
+    const supabase = supabaseBrowser();
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) setUser(data.user ?? null);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setUser(session?.user ?? null);
+    });
+
+    if (typeof window !== "undefined" && "Notification" in window) {
+      if (window.Notification.permission === "granted") {
+        setPushLabel("通知：已開啟");
+      } else if (window.Notification.permission === "denied") {
+        setPushLabel("通知：已關閉");
+      }
+    }
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleNotificationClick = async () => {
+    if (typeof window === "undefined") return;
+    const notifApi = (window as unknown as { Notification?: typeof Notification }).Notification;
+    if (!notifApi) {
+      window.location.assign("/?mode=sos");
+      return;
+    }
+    if (notifApi.permission === "default") {
+      try {
+        const res = await notifApi.requestPermission();
+        setPushLabel(res === "granted" ? "通知：已開啟" : "通知：已關閉");
+      } catch {
+        window.location.assign("/?mode=sos");
+      }
+      return;
+    }
+    window.location.assign("/?mode=sos");
+  };
+
+  const handleSignOut = async () => {
+    const supabase = supabaseBrowser();
+    await supabase.auth.signOut();
+    setAccountMenuOpen(false);
+    setUser(null);
+  };
+
+  const currentUserLabel =
+    String(
+      (user?.user_metadata as Record<string, unknown> | undefined)?.full_name ||
+        (user?.user_metadata as Record<string, unknown> | undefined)?.name ||
+        user?.email?.split("@")[0] ||
+        "會員",
+    ).trim() || "會員";
+  const currentUserAvatar = String(
+    (user?.user_metadata as Record<string, unknown> | undefined)?.avatar_url ||
+      (user?.user_metadata as Record<string, unknown> | undefined)?.picture ||
+      "",
+  ).trim();
+
+  const desktopTabClass = (key: Exclude<NavKey, "none">) =>
     [
-      "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
+      "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
       activeNav === key
-        ? "bg-orange-500 text-white shadow"
+        ? ACTIVE_BG[key]
         : "bg-transparent text-slate-700 hover:bg-white/80",
     ].join(" ");
 
-  const mobileTabClass = (key: NonNullable<Props["activeNav"]>) =>
+  const mobileTabClass = (key: Exclude<NavKey, "none">) =>
     [
       "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-2 text-xs font-bold shadow-sm transition",
       activeNav === key
-        ? "bg-orange-500 text-white"
+        ? ACTIVE_BG[key]
         : "bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200/80",
     ].join(" ");
 
   return (
-    <header className="sticky top-0 z-30 border-b border-gray-100 bg-white">
-      {/* Desktop Header (>=1280px) */}
+    <header className="sticky top-0 z-40 border-b border-gray-100 bg-white">
+      {/* 電腦版 Header (>=1280px)：與主頁完全一致嘅單行三欄佈局 */}
       <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
         <Link href="/" className="flex shrink-0 items-center justify-start">
           <img
             key={effectiveLogoUrl}
             src={effectiveLogoUrl}
-            alt="日日寵 DayDayPet"
+            alt="日日寵"
             className="h-24 w-auto object-contain"
             loading="eager"
           />
         </Link>
 
-        <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+        <div className="absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3">
           <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
             <Link href="/?mode=sos" className={desktopTabClass("sos")}>
               🚨 走失尋寵地圖
@@ -64,48 +146,190 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void handleNotificationClick()}
+            className="relative inline-flex items-center gap-2 rounded-2xl bg-slate-100 px-3 py-2.5 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+          >
+            <span className="text-base">🔔</span>
+            <span className="truncate text-xs font-black">{pushLabel}</span>
+          </button>
+
           <Link
             href="/merchant"
-            className="rounded-2xl bg-orange-500 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600"
+            className="whitespace-nowrap rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
           >
             🏪 商戶入駐
           </Link>
+
+          {!user ? (
+            <Link
+              href="/?mode=sos"
+              className="rounded-2xl bg-slate-900 px-3 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10 hover:bg-slate-800"
+              aria-label="登入或註冊"
+            >
+              👤 帳號
+            </Link>
+          ) : (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                className="flex items-center gap-2 rounded-2xl bg-slate-100 px-2.5 py-2 text-sm font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+              >
+                {currentUserAvatar ? (
+                  <img
+                    src={currentUserAvatar}
+                    alt={currentUserLabel}
+                    className="h-8 w-8 rounded-full object-cover ring-2 ring-white"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-black text-slate-700">
+                    {currentUserLabel.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <span className="max-w-[96px] truncate text-xs font-black text-slate-800">
+                  {currentUserLabel}
+                </span>
+              </button>
+              {accountMenuOpen ? (
+                <div className="absolute right-0 top-12 z-[1500] w-48 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                  <div className="border-b border-slate-100 px-4 py-3">
+                    <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
+                    <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
+                      {user.email || "已登入會員"}
+                    </div>
+                  </div>
+                  <Link
+                    href="/?mode=sos"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                  >
+                    🪪 我的毛孩護照
+                  </Link>
+                  <Link
+                    href="/merchant"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
+                  >
+                    🏪 商戶管理中心
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="w-full px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                  >
+                    🚪 登出帳號
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Mobile & Tablet Header (<1280px) */}
+      {/* 手機及平板版 Header (<1280px)：與主頁完全一致 */}
       <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
         <div className="flex w-full items-center justify-between">
-          <Link href="/" className="flex shrink-0 items-center">
+          <Link href="/" className="flex shrink-0 items-center justify-start">
             <img
               key={`m-${effectiveLogoUrl}`}
               src={effectiveLogoUrl}
-              alt="日日寵 DayDayPet"
+              alt="日日寵"
               className="h-12 w-auto object-contain"
               loading="eager"
             />
           </Link>
-          <Link
-            href="/merchant"
-            className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-black text-white shadow-sm hover:bg-orange-600"
-          >
-            🏪 商戶入駐
-          </Link>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleNotificationClick()}
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+              aria-label="推播通知"
+            >
+              <span className="text-base">🔔</span>
+            </button>
+
+            <Link
+              href="/merchant"
+              className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-amber-50 px-2.5 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+            >
+              <span>🏪</span>
+              <span>商戶入駐</span>
+            </Link>
+
+            {!user ? (
+              <Link
+                href="/?mode=sos"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-900 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
+                aria-label="登入或註冊"
+              >
+                👤
+              </Link>
+            ) : (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                >
+                  {currentUserAvatar ? (
+                    <img
+                      src={currentUserAvatar}
+                      alt={currentUserLabel}
+                      className="h-7 w-7 rounded-full object-cover ring-2 ring-white"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-xs font-black text-slate-700">
+                      {currentUserLabel.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                </button>
+                {accountMenuOpen ? (
+                  <div className="absolute right-0 top-11 z-[1500] w-48 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                    <div className="border-b border-slate-100 px-4 py-3">
+                      <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
+                      <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
+                        {user.email || "已登入會員"}
+                      </div>
+                    </div>
+                    <Link
+                      href="/merchant"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
+                    >
+                      🏪 商戶管理中心
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      className="w-full px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                    >
+                      🚪 登出帳號
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="grid w-full grid-cols-3 gap-1.5 sm:grid-cols-6">
+        <div className="grid w-full grid-cols-3 gap-1 sm:grid-cols-6">
           <Link href="/?mode=sos" className={mobileTabClass("sos")}>
             <span className="sm:hidden">🚨 尋寵</span>
             <span className="hidden sm:inline">🚨 走失尋寵</span>
           </Link>
           <Link href="/?mode=life" className={mobileTabClass("life")}>
             <span className="sm:hidden">🐾 地圖</span>
-            <span className="hidden sm:inline">🐾 寵物指南</span>
+            <span className="hidden sm:inline">🐾 寵物指南地圖</span>
           </Link>
           <Link href="/services" className={mobileTabClass("services")}>
             <span className="sm:hidden">🚗 上門</span>
-            <span className="hidden sm:inline">🚗 保險・上門</span>
+            <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
           </Link>
           <Link href="/adopt" className={mobileTabClass("adopt")}>
             <span className="sm:hidden">❤️ 領養</span>

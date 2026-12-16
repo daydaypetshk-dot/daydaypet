@@ -1,5 +1,7 @@
 "use client";
 
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -275,38 +277,7 @@ export default function MerchantPortalClient() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm">
-              🏪 日日寵 商戶中心
-            </div>
-            <div className="hidden text-xs font-semibold text-slate-500 sm:block">
-              診所、寵物店、美容、保險、善終及寵物交通商戶專屬後台
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {signedInEmail ? (
-              <span className="hidden rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 md:inline">
-                {signedInEmail}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setNewStoreOpen(true)}
-              className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
-            >
-              ＋ 免費申請商戶入駐
-            </button>
-            <Link
-              href="/"
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
-            >
-              ← 返回日日寵地圖
-            </Link>
-          </div>
-        </div>
-      </header>
+      <UnifiedSiteHeader activeNav="none" />
       <GuideSubmissionModal
         open={newStoreOpen}
         onClose={() => setNewStoreOpen(false)}

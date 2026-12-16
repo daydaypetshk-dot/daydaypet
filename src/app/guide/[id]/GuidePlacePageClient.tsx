@@ -14,6 +14,7 @@ import {
   type GuidePlaceMetadata,
 } from "@/lib/pets/guide-utils";
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { shareWithNativeFallback } from "@/lib/share/native-share";
 import { useSiteLogo } from "@/lib/site-logo/client";
 
@@ -135,146 +136,30 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white">
-        <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
-          <Link href="/" className="flex shrink-0 items-center">
-            <img
-              key={effectiveLogoUrl}
-              src={effectiveLogoUrl}
-              alt="日日寵"
-              className="h-24 w-auto object-contain"
-              loading="eager"
-              onLoad={(e) => {
-                e.currentTarget.style.display = "";
-              }}
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
-          </Link>
+      <UnifiedSiteHeader activeNav="life" />
 
-          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
-            <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
-              <Link
-                href="/?mode=sos"
-                className="whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black text-slate-700 hover:bg-white/80"
-              >
-                🚨 SOS 尋寵地圖
-              </Link>
-              <Link
-                href="/?mode=life"
-                className="whitespace-nowrap rounded-2xl bg-emerald-600 px-3.5 py-2.5 text-center text-sm font-black text-white shadow"
-              >
-                🐾 寵物指南地圖
-              </Link>
-              <Link
-                href="/services"
-                className="whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black text-slate-700 hover:bg-white/80"
-              >
-                🚗 保險・Call車・上門
-              </Link>
-              <Link
-                href="/adopt"
-                className="whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black text-slate-700 hover:bg-white/80"
-              >
-                ❤️ 寵物領養
-              </Link>
-              <Link
-                href="/shop"
-                className="whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black text-slate-700 hover:bg-white/80"
-              >
-                🛍️ 寵物市集
-              </Link>
-            </div>
-          </div>
-
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        {/* Breadcrumb + Share */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <nav className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-500">
+            <Link href="/?mode=life" className="hover:text-emerald-700">
+              🐾 香港寵物指南
+            </Link>
+            <span>/</span>
+            <span>
+              {place.category_icon} {place.category_name}
+            </span>
+            <span>/</span>
+            <span>{place.district}</span>
+          </nav>
           <button
             type="button"
             onClick={() => void handleCopyShare()}
-            className="rounded-2xl bg-slate-100 px-4 py-2.5 text-sm font-black text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200/80"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white px-4 py-2 text-sm font-black text-slate-800 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50"
           >
-            {copied ? "✅ 已複製分享連結" : "🔗 複製分享連結"}
+            {copied ? "✅ 已複製連結" : "📤 分享專頁"}
           </button>
         </div>
-
-        <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
-          <div className="flex w-full items-center justify-between">
-            <Link href="/" className="flex shrink-0 items-center">
-              <img
-                key={effectiveLogoUrl}
-                src={effectiveLogoUrl}
-                alt="日日寵"
-                className="h-12 w-auto object-contain sm:h-14"
-                loading="eager"
-                onLoad={(e) => {
-                  e.currentTarget.style.display = "";
-                }}
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-              />
-            </Link>
-            <button
-              type="button"
-              onClick={() => void handleCopyShare()}
-              className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 ring-1 ring-slate-200"
-            >
-              {copied ? "✅ 已複製" : "🔗 分享"}
-            </button>
-          </div>
-          <div className="grid w-full grid-cols-5 gap-1">
-            <Link
-              href="/?mode=sos"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🚨 SOS</span>
-              <span className="hidden sm:inline">🚨 SOS 尋寵</span>
-            </Link>
-            <Link
-              href="/?mode=life"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-emerald-600 px-1.5 py-1.5 text-[11px] font-bold text-white shadow-sm sm:text-xs"
-            >
-              <span className="sm:hidden">🐾 地圖</span>
-              <span className="hidden sm:inline">🐾 寵物指南地圖</span>
-            </Link>
-            <Link
-              href="/services"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🚗 上門</span>
-              <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
-            </Link>
-            <Link
-              href="/adopt"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">❤️ 領養</span>
-              <span className="hidden sm:inline">❤️ 寵物領養</span>
-            </Link>
-            <Link
-              href="/shop"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 sm:text-xs"
-            >
-              <span className="sm:hidden">🛍️ 市集</span>
-              <span className="hidden sm:inline">🛍️ 寵物市集</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        {/* Breadcrumb */}
-        <nav className="mb-4 flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-500">
-          <Link href="/?mode=life" className="hover:text-emerald-700">
-            🐾 香港寵物指南
-          </Link>
-          <span>/</span>
-          <span>
-            {place.category_icon} {place.category_name}
-          </span>
-          <span>/</span>
-          <span>{place.district}</span>
-        </nav>
 
         <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
           <h1 className="text-2xl font-black leading-tight text-slate-900 sm:text-3xl">
