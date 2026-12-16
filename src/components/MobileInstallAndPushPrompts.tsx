@@ -1,6 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+
+import { supabaseBrowser } from "@/lib/supabase/browser";
 
 const INSTALL_DISMISS_KEY = "ddp_install_prompt_dismissed_at";
 const PUSH_DISMISS_KEY = "ddp_push_prompt_dismissed_at";
@@ -10,6 +13,20 @@ type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
+
+type AppScope = "main" | "admin" | "merchant";
+
+function getAppScope(pathname: string): AppScope {
+  if (pathname.startsWith("/admin")) return "admin";
+  if (pathname.startsWith("/merchant")) return "merchant";
+  return "main";
+}
+
+function getDismissKey(scope: AppScope): string {
+  if (scope === "admin") return `${INSTALL_DISMISS_KEY}_admin`;
+  if (scope === "merchant") return `${INSTALL_DISMISS_KEY}_merchant`;
+  return INSTALL_DISMISS_KEY;
+}
 
 function isDismissedRecently(key: string): boolean {
   try {
@@ -31,38 +48,66 @@ function markDismissed(key: string) {
 }
 
 export default function MobileInstallAndPushPrompts() {
+  const pathname = usePathname() || "/";
+  const appScope = getAppScope(pathname);
+  const isAdminLogin = pathname.startsWith("/admin/login");
+  const installDismissKey = getDismissKey(appScope);
+
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [browserKind, setBrowserKind] = useState<"ios" | "firefox" | "chromium" | "other">("other");
   const [showManualSteps, setShowManualSteps] = useState(false);
-  const [appScope, setAppScope] = useState<"main" | "admin" | "merchant">("main");
 
   const [showPushPrompt, setShowPushPrompt] = useState(false);
   const [requestingPush, setRequestingPush] = useState(false);
 
-  const installDismissKey =
-    appScope === "admin"
-      ? `${INSTALL_DISMISS_KEY}_admin`
-      : appScope === "merchant"
-        ? `${INSTALL_DISMISS_KEY}_merchant`
-        : INSTALL_DISMISS_KEY;
+  // Track real login state so /admin & /merchant install prompts appear ONLY AFTER login
+  useEffect(() => {
+    let active = true;
+    const supabase = supabaseBrowser();
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (active) {
+          setIsSignedIn(Boolean(data.user));
+          setAuthChecked(true);
+        }
+      })
+      .catch(() => {
+        if (active) setAuthChecked(true);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) {
+        setIsSignedIn(Boolean(session?.user));
+        setAuthChecked(true);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const pathname = window.location.pathname;
-    const scope: "main" | "admin" | "merchant" = pathname.startsWith("/admin")
-      ? "admin"
-      : pathname.startsWith("/merchant")
-        ? "merchant"
-        : "main";
-    setAppScope(scope);
+    if (isAdminLogin) {
+      setShowInstallBanner(false);
+      setShowPushPrompt(false);
+      return;
+    }
 
-    const dismissKey =
-      scope === "admin"
-        ? `${INSTALL_DISMISS_KEY}_admin`
-        : scope === "merchant"
-          ? `${INSTALL_DISMISS_KEY}_merchant`
-          : INSTALL_DISMISS_KEY;
+    // For /admin and /merchant, wait until auth check confirms user is logged in
+    if ((appScope === "admin" || appScope === "merchant") && (!authChecked || !isSignedIn)) {
+      setShowInstallBanner(false);
+      return;
+    }
 
     // Register service worker so Android Chrome fires native beforeinstallprompt
     if ("serviceWorker" in navigator) {
@@ -74,7 +119,8 @@ export default function MobileInstallAndPushPrompts() {
     const isFirefox = /Firefox|FxiOS/i.test(ua);
     const isAndroid = /Android/i.test(ua);
     const mobileDevice = iosDevice || isAndroid || /Mobile/i.test(ua);
-    const supportsNativeInstall = isAndroid && !isFirefox && /Chrome|EdgA|SamsungBrowser|CriOS/i.test(ua);
+    const supportsNativeInstall =
+      isAndroid && !isFirefox && /Chrome|EdgA|SamsungBrowser|CriOS/i.test(ua);
 
     setBrowserKind(
       iosDevice ? "ios" : isFirefox ? "firefox" : supportsNativeInstall ? "chromium" : "other",
@@ -84,9 +130,9 @@ export default function MobileInstallAndPushPrompts() {
       window.matchMedia?.("(display-mode: standalone)").matches ||
       Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
 
-    // Push notification prompt on public site only (skip on /admin)
+    // Push notification prompt on public site only (skip on /admin & /merchant)
     const canAskPush =
-      scope !== "admin" &&
+      appScope === "main" &&
       "Notification" in window &&
       window.Notification.permission === "default" &&
       !isDismissedRecently(PUSH_DISMISS_KEY);
@@ -96,13 +142,15 @@ export default function MobileInstallAndPushPrompts() {
       pushTimer = window.setTimeout(() => {
         setShowPushPrompt(true);
       }, 2800);
+    } else {
+      setShowPushPrompt(false);
     }
 
     let installTimer: number | null = null;
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      if (!standalone && !isDismissedRecently(dismissKey)) {
+      if (!standalone && !isDismissedRecently(installDismissKey)) {
         setShowInstallBanner(true);
       }
     };
@@ -110,10 +158,10 @@ export default function MobileInstallAndPushPrompts() {
     const onAppInstalled = () => {
       setShowInstallBanner(false);
       setDeferredPrompt(null);
-      markDismissed(dismissKey);
+      markDismissed(installDismissKey);
     };
 
-    if (mobileDevice && !standalone && !isDismissedRecently(dismissKey)) {
+    if (mobileDevice && !standalone && !isDismissedRecently(installDismissKey)) {
       window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
       window.addEventListener("appinstalled", onAppInstalled);
 
@@ -122,8 +170,12 @@ export default function MobileInstallAndPushPrompts() {
       if (!supportsNativeInstall) {
         installTimer = window.setTimeout(() => {
           setShowInstallBanner(true);
-        }, canAskPush ? 6000 : 2200);
+        }, canAskPush ? 6000 : 1800);
+      } else if (deferredPrompt) {
+        setShowInstallBanner(true);
       }
+    } else {
+      setShowInstallBanner(false);
     }
 
     return () => {
@@ -132,7 +184,7 @@ export default function MobileInstallAndPushPrompts() {
       if (pushTimer) window.clearTimeout(pushTimer);
       if (installTimer) window.clearTimeout(installTimer);
     };
-  }, []);
+  }, [appScope, authChecked, deferredPrompt, installDismissKey, isAdminLogin, isSignedIn]);
 
   const handleNativeOneTapInstall = async () => {
     if (!deferredPrompt) return;
@@ -214,32 +266,64 @@ export default function MobileInstallAndPushPrompts() {
 
   if (showInstallBanner) {
     const hasOneTap = Boolean(deferredPrompt);
-    const appTitle =
+    const isPortal = appScope === "admin" || appScope === "merchant";
+    const appName =
       appScope === "admin"
-        ? "「日日寵後台」"
+        ? "日日寵後台"
         : appScope === "merchant"
-          ? "「日日寵商戶」"
-          : "「日日寵」";
+          ? "日日寵商戶"
+          : "日日寵";
+
+    const accentBorder =
+      appScope === "admin"
+        ? "border-slate-300"
+        : appScope === "merchant"
+          ? "border-orange-200"
+          : "border-emerald-200";
+    const accentBadge =
+      appScope === "admin"
+        ? "bg-slate-900 text-white"
+        : appScope === "merchant"
+          ? "bg-orange-100 text-orange-700"
+          : "bg-emerald-100 text-emerald-700";
+    const accentBtn =
+      appScope === "admin"
+        ? "bg-slate-900 hover:bg-slate-800"
+        : appScope === "merchant"
+          ? "bg-orange-600 hover:bg-orange-700"
+          : "bg-emerald-600 hover:bg-emerald-700";
 
     return (
-      <div className="fixed inset-x-3 bottom-4 z-[9990] mx-auto max-w-md rounded-3xl border border-emerald-200 bg-white p-5 shadow-2xl ring-1 ring-black/10">
+      <div
+        className={[
+          "fixed inset-x-3 bottom-4 z-[9990] mx-auto max-w-md rounded-3xl border bg-white p-5 shadow-2xl ring-1 ring-black/10",
+          accentBorder,
+        ].join(" ")}
+      >
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-2xl">
-            📲
+          <div
+            className={[
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-2xl",
+              accentBadge,
+            ].join(" ")}
+          >
+            {appScope === "admin" ? "🛠️" : appScope === "merchant" ? "🏪" : "📲"}
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-base font-black text-slate-900">
-              將{appTitle}放上電話桌面，一撳即用
+              {isPortal ? `將「${appName}」加入主畫面` : `將「${appName}」放上電話桌面，一撳即用`}
             </div>
             <p className="mt-1 text-sm font-medium leading-relaxed text-slate-600">
-              免下載 App、唔佔手機容量，10 秒放上電話桌面即刻用。
+              {isPortal
+                ? `加入主畫面，之後一㩒就入到「${appName}」（獨立圖示，唔會同主站撈亂）。`
+                : "免下載 App、唔佔手機容量，10 秒放上電話桌面即刻用。"}
             </p>
           </div>
         </div>
 
         {/* Manual steps ONLY for browsers that do not support 1-tap install (iPhone Safari / Firefox) */}
         {!hasOneTap && showManualSteps ? (
-          <div className="mt-3 rounded-2xl bg-emerald-50/80 p-3.5 text-sm font-semibold leading-relaxed text-slate-800">
+          <div className="mt-3 rounded-2xl bg-slate-50 p-3.5 text-sm font-semibold leading-relaxed text-slate-800 ring-1 ring-slate-200/70">
             {browserKind === "ios" ? (
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
@@ -249,7 +333,7 @@ export default function MobileInstallAndPushPrompts() {
                   向下滑揀選 <strong>「加入主畫面」</strong>
                 </li>
                 <li>
-                  按右上角 <strong>「加入」</strong> 就放好上電話桌面！
+                  確認名稱為 <strong>「{appName}」</strong>，按右上角 <strong>「加入」</strong> 即完成！
                 </li>
               </ol>
             ) : (
@@ -261,7 +345,7 @@ export default function MobileInstallAndPushPrompts() {
                   揀選 <strong>「加入主畫面」</strong>（Add to Home screen）
                 </li>
                 <li>
-                  按 <strong>「新增」</strong> 就放好上電話桌面！
+                  確認名稱為 <strong>「{appName}」</strong>，按 <strong>「新增」</strong> 即完成！
                 </li>
               </ol>
             )}
@@ -280,7 +364,10 @@ export default function MobileInstallAndPushPrompts() {
             <button
               type="button"
               onClick={() => void handleNativeOneTapInstall()}
-              className="min-h-[44px] flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+              className={[
+                "min-h-[44px] flex-1 rounded-2xl px-4 py-2.5 text-sm font-black text-white shadow-sm",
+                accentBtn,
+              ].join(" ")}
             >
               📲 立即加入主畫面
             </button>
@@ -288,7 +375,10 @@ export default function MobileInstallAndPushPrompts() {
             <button
               type="button"
               onClick={() => setShowManualSteps((prev) => !prev)}
-              className="min-h-[44px] flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+              className={[
+                "min-h-[44px] flex-1 rounded-2xl px-4 py-2.5 text-sm font-black text-white shadow-sm",
+                accentBtn,
+              ].join(" ")}
             >
               {showManualSteps ? "收起步驟" : "📲 睇 3 步加入方法"}
             </button>
