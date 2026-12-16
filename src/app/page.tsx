@@ -381,6 +381,9 @@ export default function Home() {
   const [focusedPetId, setFocusedPetId] = useState<string>("");
   const [isListCollapsed, setIsListCollapsed] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
+  const [mobileDrawerDragY, setMobileDrawerDragY] = useState(0);
+  const mobileDrawerTouchStartYRef = useRef<number | null>(null);
+  const mobileDrawerTouchHandledAtRef = useRef<number>(0);
   const [isMdUp, setIsMdUp] = useState(false);
   const [selectedDistrict, setSelectedDistrict] = useState("全部");
   const [myLocation, setMyLocation] = useState<{ lat: number; lng: number; accuracy: number | null } | null>(null);
@@ -3965,21 +3968,72 @@ export default function Home() {
       {mode === "sos" || mode === "life" ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[1320] pb-[env(safe-area-inset-bottom)] md:hidden">
           <div
+            style={
+              mobileDrawerDragY !== 0
+                ? {
+                    transform: isMobileExpanded
+                      ? `translateY(${Math.max(0, mobileDrawerDragY)}px)`
+                      : `translateY(calc(75svh - 70px + ${Math.min(0, mobileDrawerDragY)}px))`,
+                  }
+                : undefined
+            }
             className={[
-              "pointer-events-auto mx-auto h-[75svh] w-full overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-black/10",
-              "transition-all duration-300 ease-in-out transform-gpu",
-              isMobileExpanded ? "translate-y-0" : "translate-y-[calc(75svh-70px)]",
+              "pointer-events-auto mx-auto h-[75svh] w-full overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-black/10 transform-gpu",
+              mobileDrawerDragY === 0 ? "transition-transform duration-300 ease-in-out" : "",
+              mobileDrawerDragY === 0
+                ? isMobileExpanded
+                  ? "translate-y-0"
+                  : "translate-y-[calc(75svh-70px)]"
+                : "",
             ].join(" ")}
           >
             <button
               type="button"
-              onClick={() => setIsMobileExpanded((p) => !p)}
-              className="flex h-[70px] w-full flex-col justify-center px-4"
+              aria-expanded={isMobileExpanded}
+              onClick={() => {
+                if (Date.now() - mobileDrawerTouchHandledAtRef.current < 350) return;
+                setIsMobileExpanded((prev) => !prev);
+              }}
+              onTouchStart={(e) => {
+                const touch = e.touches[0];
+                if (!touch) return;
+                mobileDrawerTouchStartYRef.current = touch.clientY;
+                setMobileDrawerDragY(0);
+              }}
+              onTouchMove={(e) => {
+                const startY = mobileDrawerTouchStartYRef.current;
+                const touch = e.touches[0];
+                if (startY === null || !touch) return;
+                const dy = touch.clientY - startY;
+                setMobileDrawerDragY(dy);
+              }}
+              onTouchEnd={() => {
+                const dy = mobileDrawerDragY;
+                mobileDrawerTouchStartYRef.current = null;
+                setMobileDrawerDragY(0);
+                mobileDrawerTouchHandledAtRef.current = Date.now();
+                if (!isMobileExpanded && dy < -28) {
+                  setIsMobileExpanded(true);
+                  return;
+                }
+                if (isMobileExpanded && dy > 28) {
+                  setIsMobileExpanded(false);
+                  return;
+                }
+                if (Math.abs(dy) < 12) {
+                  setIsMobileExpanded((prev) => !prev);
+                }
+              }}
+              onTouchCancel={() => {
+                mobileDrawerTouchStartYRef.current = null;
+                setMobileDrawerDragY(0);
+              }}
+              className="flex h-[70px] w-full cursor-pointer select-none touch-none flex-col items-stretch justify-center px-4 text-left active:bg-slate-50"
             >
-              <div className="mx-auto h-1 w-12 rounded-full bg-slate-300" />
-              <div className="mt-2 flex items-center justify-between gap-3">
+              <div className="mx-auto h-1.5 w-12 rounded-full bg-slate-300" />
+              <div className="mt-2 flex w-full items-center justify-between gap-3">
                 <div className="truncate text-sm font-black text-slate-900">{mobileListHintLabel}</div>
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-700">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700">
                   {isMobileExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
                 </div>
               </div>
