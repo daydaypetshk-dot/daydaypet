@@ -2613,7 +2613,7 @@ export default function Home() {
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[1400] border-b border-gray-100 bg-white pt-[env(safe-area-inset-top)] md:pt-0">
         <div ref={mobileHeaderRef} className="pointer-events-auto">
           {/* 電腦版 Header (≥1280px)：單行三欄大氣佈局 */}
-          <header className="hidden xl:flex items-center justify-between w-full h-28 px-6 bg-white border-b border-gray-100 relative">
+          <header className="hidden xl:flex items-center justify-between gap-3 w-full h-28 px-4 2xl:px-6 bg-white border-b border-gray-100">
             <div className="flex items-center justify-start">
               <div className="relative flex shrink-0 items-center justify-center overflow-visible">
                 <img
@@ -2628,13 +2628,13 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 z-10">
-              <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
+            <div className="flex min-w-0 items-center justify-center">
+              <div className="flex items-center gap-0.5 rounded-2xl bg-slate-100 p-1 2xl:gap-1">
                 <button
                   type="button"
                   onClick={() => setMode("sos")}
                   className={[
-                    "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
+                    "whitespace-nowrap rounded-2xl px-2.5 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
                     mode === "sos" ? "bg-red-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                   ].join(" ")}
                 >
@@ -2645,7 +2645,7 @@ export default function Home() {
                     type="button"
                     onClick={() => setMode("life")}
                     className={[
-                      "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
+                      "whitespace-nowrap rounded-2xl px-2.5 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
                       mode === "life" ? "bg-emerald-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                     ].join(" ")}
                   >
@@ -2654,25 +2654,25 @@ export default function Home() {
                 ) : null}
                 <Link
                   href="/services"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
                   🚗 保險・Call車・上門
                 </Link>
                 <Link
                   href="/adopt"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
                   ❤️ 寵物領養
                 </Link>
                 <Link
                   href="/shop"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
                   🛍️ 寵物市集
                 </Link>
                 <Link
                   href="/articles"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
                   📚 寵物小知識
                 </Link>

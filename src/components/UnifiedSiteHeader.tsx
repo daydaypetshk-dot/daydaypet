@@ -95,7 +95,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   const desktopTabClass = (key: Exclude<NavKey, "none">) =>
     [
-      "whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-center text-sm font-black transition",
+      "whitespace-nowrap rounded-2xl px-2.5 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
       activeNav === key
         ? ACTIVE_BG[key]
         : "bg-transparent text-slate-700 hover:bg-white/80",
@@ -111,8 +111,8 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-gray-100 bg-white">
-      {/* 電腦版 Header (>=1280px)：與主頁完全一致嘅單行三欄佈局 */}
-      <div className="relative hidden h-28 w-full items-center justify-between px-6 xl:flex">
+      {/* 電腦版 Header (>=1280px)：與主頁完全一致嘅單行三欄佈局（零重疊） */}
+      <div className="hidden h-28 w-full items-center justify-between gap-3 px-4 xl:flex 2xl:px-6">
         <Link href="/" className="flex shrink-0 items-center justify-start">
           <img
             key={effectiveLogoUrl}
@@ -123,8 +123,8 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           />
         </Link>
 
-        <div className="absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3">
-          <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
+        <div className="flex min-w-0 items-center justify-center">
+          <div className="flex items-center gap-0.5 rounded-2xl bg-slate-100 p-1 2xl:gap-1">
             <Link href="/?mode=sos" className={desktopTabClass("sos")}>
               🚨 走失尋寵地圖
             </Link>

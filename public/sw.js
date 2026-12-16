@@ -44,3 +44,16 @@ self.addEventListener("notificationclick", (event) => {
     })(),
   );
 });
+
+
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("fetch", () => {
+  // Pass-through fetch listener so Android Chrome recognizes native 1-tap installability
+});

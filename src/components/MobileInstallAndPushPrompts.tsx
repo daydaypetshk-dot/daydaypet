@@ -33,8 +33,8 @@ function markDismissed(key: string) {
 export default function MobileInstallAndPushPrompts() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
-  const [isIos, setIsIos] = useState(false);
-  const [showIosSteps, setShowIosSteps] = useState(false);
+  const [browserKind, setBrowserKind] = useState<"ios" | "firefox" | "chromium" | "other">("other");
+  const [showManualSteps, setShowManualSteps] = useState(false);
 
   const [showPushPrompt, setShowPushPrompt] = useState(false);
   const [requestingPush, setRequestingPush] = useState(false);
@@ -44,16 +44,27 @@ export default function MobileInstallAndPushPrompts() {
     // Skip prompts on /admin routes
     if (window.location.pathname.startsWith("/admin")) return;
 
+    // Register service worker so Android Chrome fires native beforeinstallprompt
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
     const ua = window.navigator.userAgent || "";
     const iosDevice = /iPhone|iPad|iPod/i.test(ua);
-    const mobileDevice = iosDevice || /Android|Mobile/i.test(ua);
+    const isFirefox = /Firefox|FxiOS/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const mobileDevice = iosDevice || isAndroid || /Mobile/i.test(ua);
+    const supportsNativeInstall = isAndroid && !isFirefox && /Chrome|EdgA|SamsungBrowser|CriOS/i.test(ua);
+
+    setBrowserKind(
+      iosDevice ? "ios" : isFirefox ? "firefox" : supportsNativeInstall ? "chromium" : "other",
+    );
+
     const standalone =
       window.matchMedia?.("(display-mode: standalone)").matches ||
       Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
 
-    setIsIos(iosDevice);
-
-    // Item 11: Push notification prompt if supported & not yet granted/denied & not dismissed
+    // Push notification prompt if supported & default & not dismissed in 7 days
     const canAskPush =
       "Notification" in window &&
       window.Notification.permission === "default" &&
@@ -66,7 +77,6 @@ export default function MobileInstallAndPushPrompts() {
       }, 2800);
     }
 
-    // Item 1: Mobile Add-to-Home-Screen prompt (never show if already standalone or dismissed)
     let installTimer: number | null = null;
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -76,44 +86,53 @@ export default function MobileInstallAndPushPrompts() {
       }
     };
 
+    const onAppInstalled = () => {
+      setShowInstallBanner(false);
+      setDeferredPrompt(null);
+      markDismissed(INSTALL_DISMISS_KEY);
+    };
+
     if (mobileDevice && !standalone && !isDismissedRecently(INSTALL_DISMISS_KEY)) {
       window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-      // On iOS Safari (no beforeinstallprompt) or Android browsers without event yet, show gentle banner
-      installTimer = window.setTimeout(() => {
-        setShowInstallBanner(true);
-      }, canAskPush ? 6000 : 2200);
+      window.addEventListener("appinstalled", onAppInstalled);
+
+      // ONLY browsers that do NOT support 1-tap native install (iPhone Safari / Firefox Mobile)
+      // show the manual steps banner on a timer. Android Chrome waits strictly for beforeinstallprompt!
+      if (!supportsNativeInstall) {
+        installTimer = window.setTimeout(() => {
+          setShowInstallBanner(true);
+        }, canAskPush ? 6000 : 2200);
+      }
     }
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
       if (pushTimer) window.clearTimeout(pushTimer);
       if (installTimer) window.clearTimeout(installTimer);
     };
   }, []);
 
-  const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === "accepted") {
-          setShowInstallBanner(false);
-          markDismissed(INSTALL_DISMISS_KEY);
-        }
-      } catch {
-        // fallback to instructions
-        setShowIosSteps(true);
+  const handleNativeOneTapInstall = async () => {
+    if (!deferredPrompt) return;
+    try {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === "accepted") {
+        setShowInstallBanner(false);
+        markDismissed(INSTALL_DISMISS_KEY);
       }
+    } catch {
+      // ignore
+    } finally {
       setDeferredPrompt(null);
-      return;
     }
-    setShowIosSteps((prev) => !prev);
   };
 
   const handleDismissInstall = () => {
     markDismissed(INSTALL_DISMISS_KEY);
     setShowInstallBanner(false);
-    setShowIosSteps(false);
+    setShowManualSteps(false);
   };
 
   const handleEnablePush = async () => {
@@ -136,7 +155,7 @@ export default function MobileInstallAndPushPrompts() {
     setShowPushPrompt(false);
   };
 
-  // Never overlap both cards simultaneously; prioritize Push prompt first, then Install banner
+  // Prioritize Push prompt first so banners never stack on top of each other
   if (showPushPrompt) {
     return (
       <div className="fixed inset-x-3 bottom-4 z-[9990] mx-auto max-w-md rounded-3xl border border-amber-200 bg-white p-5 shadow-2xl ring-1 ring-black/10">
@@ -173,6 +192,8 @@ export default function MobileInstallAndPushPrompts() {
   }
 
   if (showInstallBanner) {
+    const hasOneTap = Boolean(deferredPrompt);
+
     return (
       <div className="fixed inset-x-3 bottom-4 z-[9990] mx-auto max-w-md rounded-3xl border border-emerald-200 bg-white p-5 shadow-2xl ring-1 ring-black/10">
         <div className="flex items-start gap-3">
@@ -187,9 +208,10 @@ export default function MobileInstallAndPushPrompts() {
           </div>
         </div>
 
-        {showIosSteps ? (
+        {/* Manual steps ONLY for browsers that do not support 1-tap install (iPhone Safari / Firefox) */}
+        {!hasOneTap && showManualSteps ? (
           <div className="mt-3 rounded-2xl bg-emerald-50/80 p-3.5 text-sm font-semibold leading-relaxed text-slate-800">
-            {isIos ? (
+            {browserKind === "ios" ? (
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
                   點選畫面下方中間嘅 <strong>「分享」圖示（方格加向上箭嘴 ⬆️）</strong>
@@ -204,13 +226,13 @@ export default function MobileInstallAndPushPrompts() {
             ) : (
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
-                  點選瀏覽器右上角 <strong>「⋮」選單</strong>
+                  點選 Firefox 瀏覽器右上角／右下角 <strong>「⋮」選單</strong>
                 </li>
                 <li>
-                  揀選 <strong>「加至主畫面」</strong> 或 <strong>「安裝應用程式」</strong>
+                  揀選 <strong>「加入主畫面」</strong>（Add to Home screen）
                 </li>
                 <li>
-                  按 <strong>「新增」</strong> 就完成！
+                  按 <strong>「新增」</strong> 就放好上電話桌面！
                 </li>
               </ol>
             )}
@@ -225,17 +247,23 @@ export default function MobileInstallAndPushPrompts() {
           >
             唔使啦／稍後
           </button>
-          <button
-            type="button"
-            onClick={() => void handleInstallClick()}
-            className="min-h-[44px] flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
-          >
-            {deferredPrompt
-              ? "📲 立即加入主畫面"
-              : showIosSteps
-                ? "收起步驟"
-                : "📲 睇 3 步加入方法"}
-          </button>
+          {hasOneTap ? (
+            <button
+              type="button"
+              onClick={() => void handleNativeOneTapInstall()}
+              className="min-h-[44px] flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+            >
+              📲 立即加入主畫面
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowManualSteps((prev) => !prev)}
+              className="min-h-[44px] flex-1 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+            >
+              {showManualSteps ? "收起步驟" : "📲 睇 3 步加入方法"}
+            </button>
+          )}
         </div>
       </div>
     );
