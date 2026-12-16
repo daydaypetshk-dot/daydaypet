@@ -3030,39 +3030,108 @@ export default function Home() {
                 !(
                   filteredGuideSubcategories.length === 1 &&
                   filteredGuideSubcategories[0].name === lifeGuideCategory
-                ) ? (
-                <div className="pointer-events-auto scrollbar-none mt-1.5 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:mt-2 md:flex-wrap md:gap-2 md:overflow-visible">
-                  <button
-                    type="button"
-                    onClick={() => setLifeGuideSubcategory("all")}
-                    className={[
-                      "shrink-0 rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
-                      lifeGuideSubcategory === "all"
-                        ? "bg-white text-orange-700 ring-orange-200"
-                        : "bg-white/90 text-slate-700 ring-black/10 hover:bg-white",
-                    ].join(" ")}
-                  >
-                    全部
-                  </button>
-                  {filteredGuideSubcategories.map((subcategory) => (
-                    <button
-                      key={subcategory.id}
-                      type="button"
-                      onClick={() => setLifeGuideSubcategory(subcategory.name)}
-                      className={[
-                        "shrink-0 rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
-                        lifeGuideSubcategory === subcategory.name
-                          ? subcategory.name.includes("24小時")
-                            ? "bg-red-600 text-white ring-red-700"
-                            : "bg-white text-orange-700 ring-orange-200"
-                          : "bg-white/90 text-slate-700 ring-black/10 hover:bg-white",
-                      ].join(" ")}
-                    >
-                      {subcategory.name.includes("24小時") ? `🚑 ${subcategory.name}` : subcategory.name}
-                    </button>
-                  ))}
-                </div>
-              ) : guideCategories.length === 0 ? (
+                ) ? (() => {
+                  const EXOTIC_ORDER = ["雀鳥", "兔", "龜", "倉鼠小動物", "蜥蜴爬蟲"];
+                  const EXOTIC_ICONS: Record<string, string> = {
+                    雀鳥: "🦜",
+                    兔: "🐰",
+                    龜: "🐢",
+                    倉鼠小動物: "🐹",
+                    蜥蜴爬蟲: "🦎",
+                  };
+                  const primarySubcategories = filteredGuideSubcategories.filter(
+                    (sub) => !sub.name.startsWith("珍禽異獸・"),
+                  );
+                  const exoticChildSubcategories = filteredGuideSubcategories
+                    .filter((sub) => sub.name.startsWith("珍禽異獸・"))
+                    .sort((a, b) => {
+                      const la = a.name.replace("珍禽異獸・", "");
+                      const lb = b.name.replace("珍禽異獸・", "");
+                      const ia = EXOTIC_ORDER.indexOf(la);
+                      const ib = EXOTIC_ORDER.indexOf(lb);
+                      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                    });
+                  const isExoticActive =
+                    lifeGuideSubcategory === "珍禽異獸" ||
+                    lifeGuideSubcategory.startsWith("珍禽異獸・");
+
+                  return (
+                    <>
+                      <div className="pointer-events-auto scrollbar-none mt-1.5 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:mt-2 md:flex-wrap md:gap-2 md:overflow-visible">
+                        <button
+                          type="button"
+                          onClick={() => setLifeGuideSubcategory("all")}
+                          className={[
+                            "shrink-0 rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
+                            lifeGuideSubcategory === "all"
+                              ? "bg-white text-orange-700 ring-orange-200"
+                              : "bg-white/90 text-slate-700 ring-black/10 hover:bg-white",
+                          ].join(" ")}
+                        >
+                          全部
+                        </button>
+                        {primarySubcategories.map((subcategory) => {
+                          const isSelected =
+                            subcategory.name === "珍禽異獸"
+                              ? isExoticActive
+                              : lifeGuideSubcategory === subcategory.name;
+                          return (
+                            <button
+                              key={subcategory.id}
+                              type="button"
+                              onClick={() => setLifeGuideSubcategory(subcategory.name)}
+                              className={[
+                                "shrink-0 rounded-full px-3 py-2 text-xs font-black shadow-lg ring-1 transition",
+                                isSelected
+                                  ? subcategory.name.includes("24小時")
+                                    ? "bg-red-600 text-white ring-red-700"
+                                    : "bg-white text-orange-700 ring-orange-200"
+                                  : "bg-white/90 text-slate-700 ring-black/10 hover:bg-white",
+                              ].join(" ")}
+                            >
+                              {subcategory.name.includes("24小時")
+                                ? `🚑 ${subcategory.name}`
+                                : subcategory.name === "珍禽異獸" && exoticChildSubcategories.length > 0
+                                  ? `${subcategory.name} ${isExoticActive ? "▾" : "▸"}`
+                                  : subcategory.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {isExoticActive && exoticChildSubcategories.length > 0 ? (
+                        <div className="pointer-events-auto scrollbar-none mt-1.5 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:mt-2 md:flex-wrap md:gap-2 md:overflow-visible">
+                          <span className="shrink-0 rounded-full bg-amber-100/95 px-2.5 py-1.5 text-[11px] font-black text-amber-900 shadow-sm">
+                            珍禽異獸細分：
+                          </span>
+                          {exoticChildSubcategories.map((sub) => {
+                            const shortLabel = sub.name.replace("珍禽異獸・", "");
+                            const icon = EXOTIC_ICONS[shortLabel] || "🐾";
+                            const selected = lifeGuideSubcategory === sub.name;
+                            return (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={() =>
+                                  setLifeGuideSubcategory(selected ? "珍禽異獸" : sub.name)
+                                }
+                                className={[
+                                  "shrink-0 rounded-full px-3 py-1.5 text-xs font-black shadow-md ring-1 transition",
+                                  selected
+                                    ? "bg-amber-600 text-white ring-amber-700"
+                                    : "bg-white/95 text-slate-800 ring-amber-200 hover:bg-amber-50",
+                                ].join(" ")}
+                              >
+                                {icon} {shortLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </>
+                  );
+                })()
+              : guideCategories.length === 0 ? (
                 <div className="pointer-events-auto inline-flex rounded-2xl bg-white/90 px-3 py-2 text-xs font-black text-slate-700 shadow-lg ring-1 ring-black/10 backdrop-blur">
                   暫時未有指南分類，請先到後台新增。
                 </div>
