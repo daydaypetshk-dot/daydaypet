@@ -268,17 +268,20 @@ export default function MerchantPortalClient() {
     setSendingMagicLink(true);
     setMagicLinkNotice(null);
     try {
-      const supabase = supabaseBrowser();
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/merchant`,
-        },
+      const res = await fetch("/api/auth/magic-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          redirectTo: `${window.location.origin}/merchant`,
+          context: "merchant",
+        }),
       });
-      if (error) throw new Error(error.message);
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "寄送登入連結失敗，請稍後再試");
       setMagicLinkNotice({
         tone: "success",
-        text: `✅ 登入驗證連結已寄去 ${email}！請打開收件匣（如未見到請檢查垃圾郵件）點擊連結即可直接進入商戶中心。`,
+        text: `✅ 登入驗證連結已由「日日寵 DayDayPet」寄去 ${email}！請打開收件匣（如未見到請檢查垃圾郵件）點擊連結即可直接進入商戶中心。`,
       });
     } catch (err) {
       setMagicLinkNotice({

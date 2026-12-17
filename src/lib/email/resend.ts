@@ -69,6 +69,8 @@ export async function sendDayDayPetEmail(params: {
   bodyLines: string[];
   ctaLabel?: string;
   ctaUrl?: string;
+  from?: string;
+  replyTo?: string;
 }): Promise<{ ok: boolean; id?: string; reason?: string }> {
   const to = String(params.to || "").trim().toLowerCase();
   if (!to || !to.includes("@")) {
@@ -81,14 +83,18 @@ export async function sendDayDayPetEmail(params: {
   }
 
   const from =
+    String(params.from || "").trim() ||
     String(process.env.RESEND_FROM_EMAIL || "").trim() ||
-    "日日寵 DayDayPet <noreply@daydaypethk.com>";
+    "日日寵 DayDayPet <info@daydaypethk.com>";
+
+  const replyTo = String(params.replyTo || "").trim() || "info@daydaypethk.com";
 
   try {
     const resend = new Resend(apiKey);
     const { data, error } = await resend.emails.send({
       from,
       to: [to],
+      replyTo,
       subject: params.subject,
       html: buildBrandedHtml({
         heading: params.heading,

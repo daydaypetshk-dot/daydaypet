@@ -2587,14 +2587,20 @@ export default function Home() {
         return;
       }
 
-      const { error } = await supabase.auth.signInWithOtp({
-        email: reportForm.email.trim().toLowerCase(),
-        options: {
-          emailRedirectTo: window.location.origin,
-        },
+      const magicRes = await fetch("/api/auth/magic-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: reportForm.email.trim().toLowerCase(),
+          redirectTo: window.location.origin,
+          context: "sos",
+        }),
       });
-      if (error) throw error;
-      showToast("✉️ 安全登入連結已寄出，完成登入後會自動綁定並提交這筆報料。", "success");
+      const magicJson = (await magicRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!magicRes.ok || !magicJson?.ok) {
+        throw new Error(magicJson?.error || "寄送安全登入連結失敗");
+      }
+      showToast("✉️ 安全登入連結已由「日日寵 DayDayPet」寄出，完成登入後會自動綁定並提交這筆報料。", "success");
       setIsSubmittingReport(false);
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : "啟動登入失敗";
@@ -4801,15 +4807,20 @@ export default function Home() {
                 setIsSendingAuthEmail(true);
                 setAuthEmailNotice(null);
                 try {
-                  const supabase = supabaseBrowser();
-                  const { error } = await supabase.auth.signInWithOtp({
-                    email,
-                    options: { emailRedirectTo: window.location.href },
+                  const res = await fetch("/api/auth/magic-link", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      email,
+                      redirectTo: window.location.href,
+                      context: "member",
+                    }),
                   });
-                  if (error) throw new Error(error.message);
+                  const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+                  if (!res.ok || !json?.ok) throw new Error(json?.error || "寄送驗證連結失敗，請稍後再試");
                   setAuthEmailNotice({
                     tone: "success",
-                    text: `✅ 登入／註冊驗證連結已寄到 ${email}！請打開收件匣（或檢查垃圾郵件）點擊連結即可完成登入。`,
+                    text: `✅ 登入／註冊驗證連結已由「日日寵 DayDayPet」寄到 ${email}！請打開收件匣（或檢查垃圾郵件）點擊連結即可完成登入。`,
                   });
                 } catch (err) {
                   setAuthEmailNotice({
