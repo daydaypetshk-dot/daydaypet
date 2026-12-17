@@ -92,14 +92,31 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (error || !data?.properties?.action_link) {
+    const hashedToken = data?.properties?.hashed_token;
+    if (error || !hashedToken) {
       return NextResponse.json(
         { ok: false, error: error?.message || "無法產生登入驗證連結，請稍後再試。" },
         { status: 500 },
       );
     }
 
-    const actionLink = data.properties.action_link;
+    // Build a same-domain confirmation URL so Yahoo/Outlook link scanners do NOT consume the 1-time OTP token
+    // AND the link domain matches From: info@daydaypethk.com for better inbox deliverability.
+    let targetOrigin = getCanonicalSiteUrl(req.nextUrl.origin);
+    let nextPath = "/";
+    try {
+      const parsedRedirect = new URL(redirectTo);
+      targetOrigin = parsedRedirect.origin;
+      nextPath = `${parsedRedirect.pathname}${parsedRedirect.search}` || "/";
+    } catch {
+      // keep fallback
+    }
+
+    const confirmUrl = new URL("/auth/confirm", targetOrigin);
+    confirmUrl.searchParams.set("token_hash", hashedToken);
+    confirmUrl.searchParams.set("type", "magiclink");
+    confirmUrl.searchParams.set("next", nextPath);
+
     const isMerchant = context === "merchant";
 
     const sendRes = await sendDayDayPetEmail({
@@ -107,18 +124,18 @@ export async function POST(req: NextRequest) {
       from: "日日寵 DayDayPet <info@daydaypethk.com>",
       replyTo: "info@daydaypethk.com",
       subject: isMerchant
-        ? "🐾 日日寵 DayDayPet — 商戶中心登入連結"
-        : "🐾 日日寵 DayDayPet — 你的免密碼登入連結",
+        ? "日日寵 DayDayPet — 商戶中心登入連結"
+        : "日日寵 DayDayPet — 你的登入驗證連結",
       heading: isMerchant ? "日日寵商戶中心登入連結" : "日日寵 DayDayPet 登入連結",
       bodyLines: [
         isMerchant
           ? "你好！我們收到你透過此電郵申請登入「日日寵 DayDayPet 商戶中心」。"
           : "你好！我們收到你透過此電郵申請登入「日日寵 DayDayPet」。",
-        "請點擊下方按鈕即可免密碼安全登入（連結於 1 小時內有效，僅限使用一次）：",
+        "請點擊下方按鈕前往日日寵確認頁面完成登入（連結於 1 小時內有效，僅限使用一次）：",
         "如非你本人操作，請忽略此電郵，你的帳戶資料不會受任何影響。",
       ],
-      ctaLabel: isMerchant ? "🏪 立即登入日日寵商戶中心" : "🐾 立即登入日日寵 DayDayPet",
-      ctaUrl: actionLink,
+      ctaLabel: isMerchant ? "前往日日寵商戶中心登入" : "前往日日寵 DayDayPet 登入",
+      ctaUrl: confirmUrl.toString(),
     });
 
     if (!sendRes.ok) {

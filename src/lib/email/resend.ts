@@ -91,11 +91,22 @@ export async function sendDayDayPetEmail(params: {
 
   try {
     const resend = new Resend(apiKey);
+    const plainText = [
+      `日日寵 DayDayPet — ${params.heading}`,
+      "",
+      ...params.bodyLines.filter(Boolean),
+      ...(params.ctaLabel && params.ctaUrl ? ["", `${params.ctaLabel}: ${params.ctaUrl}`] : []),
+      "",
+      "日日寵 DayDayPet（hkmamishop）｜屯門澤豐花園商場地庫 LG30 號舖",
+      "聯絡電郵：info@daydaypethk.com｜WhatsApp：9359 7785",
+    ].join("\n");
+
     const { data, error } = await resend.emails.send({
       from,
       to: [to],
       replyTo,
       subject: params.subject,
+      text: plainText,
       html: buildBrandedHtml({
         heading: params.heading,
         bodyLines: params.bodyLines,
