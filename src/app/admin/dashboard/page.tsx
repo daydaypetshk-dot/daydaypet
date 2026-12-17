@@ -415,6 +415,7 @@ export default function AdminDashboardPage() {
   const [savingQuickSos, setSavingQuickSos] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [selectedPetIds, setSelectedPetIds] = useState<string[]>([]);
+  const [adminSosSearch, setAdminSosSearch] = useState("");
   const [bulkDeletingPets, setBulkDeletingPets] = useState(false);
   const [bulkApprovingPets, setBulkApprovingPets] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItems>({
@@ -6665,6 +6666,25 @@ export default function AdminDashboardPage() {
               </div>
             ) : null}
 
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={adminSosSearch}
+                onChange={(e) => setAdminSosSearch(e.target.value)}
+                placeholder="🔍 搜尋毛孩名（例：Lucy）、地點、品種或關鍵字…"
+                className="min-h-[44px] min-w-[200px] flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm outline-none focus:border-slate-400"
+              />
+              {adminSosSearch.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setAdminSosSearch("")}
+                  className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
+                >
+                  清除搜尋
+                </button>
+              ) : null}
+            </div>
+
             <div className="mt-4 space-y-3">
               {loadingList ? (
                 <div className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-600">
@@ -6672,22 +6692,45 @@ export default function AdminDashboardPage() {
                 </div>
               ) : (
                 <>
-                  {items.length === 0 ? (
-                    <div className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-600">
-                      暫時沒有資料
-                    </div>
-                  ) : (
-                    items.map((p) => {
+                  {(() => {
+                    const q = adminSosSearch.trim().toLowerCase();
+                    const visibleItems = q
+                      ? items.filter((p) => {
+                          const hay = [
+                            p.pet_name,
+                            p.breed,
+                            p.location,
+                            p.manual_address,
+                            p.district,
+                            p.features,
+                            p.phone,
+                          ]
+                            .filter(Boolean)
+                            .join(" ")
+                            .toLowerCase();
+                          return hay.includes(q);
+                        })
+                      : items;
+
+                    if (visibleItems.length === 0) {
+                      return (
+                        <div className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-600">
+                          {q ? `搵唔到符合「${adminSosSearch.trim()}」嘅個案（可試切換「已發佈／待審批／已尋回」分頁）。` : "暫時沒有資料"}
+                        </div>
+                      );
+                    }
+
+                    return visibleItems.map((p) => {
                       const checked = selectedPetIds.includes(p.id);
                       return (
                       <div
                         key={p.id}
                         className={[
-                          "flex items-start justify-between gap-3 rounded-2xl border p-4 transition",
+                          "flex flex-col gap-3 rounded-2xl border p-4 transition sm:flex-row sm:items-start sm:justify-between",
                           checked ? "border-red-300 bg-red-50/40" : "border-slate-200 bg-white",
                         ].join(" ")}
                       >
-                        <div className="flex min-w-0 items-start gap-3">
+                        <div className="flex w-full min-w-0 items-start gap-3">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -6707,11 +6750,11 @@ export default function AdminDashboardPage() {
                               />
                             ) : null}
                           </div>
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-black text-slate-900">
+                          <div className="min-w-0 flex-1">
+                            <div className="break-words text-base font-black text-slate-900">
                               {p.pet_name}
                             </div>
-                            <div className="mt-0.5 truncate text-xs font-bold text-slate-600">
+                            <div className="mt-1 break-words text-xs font-bold text-slate-600">
                               {p.pet_type === "dog"
                                 ? "🐶 狗狗"
                                 : p.pet_type === "bird"
@@ -6726,10 +6769,10 @@ export default function AdminDashboardPage() {
                                   ? "發現（救起）"
                                   : "發現（未救起）"}
                             </div>
-                            <div className="mt-0.5 truncate text-xs font-semibold text-slate-600">
+                            <div className="mt-1 break-words text-xs font-semibold text-slate-600">
                               📍 {getDisplayAddress(p.location, p.manual_address) || "未提供位置"}
                             </div>
-                            <div className="mt-0.5 truncate text-xs font-semibold text-slate-600">
+                            <div className="mt-1 break-words text-xs font-semibold text-slate-600">
                               👤 {getContactIdentityLabel(normalizeContactIdentity(p.source_type, p.case_type))} ·{" "}
                               {getCaseIdentityCategoryLabel(normalizeContactIdentity(p.source_type, p.case_type))}
                             </div>
@@ -6738,7 +6781,7 @@ export default function AdminDashboardPage() {
                                 已改用手動地址作顯示（地點描述疑似無效）
                               </div>
                             ) : null}
-                            <div className="mt-0.5 truncate text-xs font-semibold text-slate-600">
+                            <div className="mt-1 break-words text-xs font-semibold text-slate-600">
                               ⏰ {formatHongKongDateTime(p.lost_time)}
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -6811,7 +6854,7 @@ export default function AdminDashboardPage() {
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 flex-col gap-2">
+                        <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:flex sm:w-48 sm:shrink-0 sm:flex-col sm:border-t-0 sm:pt-0">
                           <label className="cursor-pointer rounded-xl bg-sky-600 px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-sky-700">
                             {uploadingCardImageId === p.id
                               ? "⏳ 上載中…"
@@ -6924,8 +6967,8 @@ export default function AdminDashboardPage() {
                         </div>
                       </div>
                       );
-                    })
-                  )}
+                    });
+                  })()}
                 </>
               )}
             </div>

@@ -49,7 +49,7 @@ export async function GET() {
       .select(
         "id,pet_name,pet_type,breed,district,location,manual_address,lost_time,created_at,image_url,features,case_type,timeline",
       )
-      .eq("status", "reunited")
+      .in("status", ["resolved", "reunited"])
       .order("created_at", { ascending: false })
       .limit(80);
 
