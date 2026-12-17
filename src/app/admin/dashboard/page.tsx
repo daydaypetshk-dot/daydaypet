@@ -57,7 +57,7 @@ type SystemSettingsForm = {
   site_logo_url: string;
 };
 
-type BreedPetType = "cat" | "dog" | "bird";
+type BreedPetType = "cat" | "dog" | "bird" | "other";
 type PetBreedAdminRow = {
   id: string;
   pet_type: BreedPetType;
@@ -681,7 +681,7 @@ export default function AdminDashboardPage() {
       try {
         if (!PUBLIC_WHATSAPP_BRIDGE_URL) {
           console.log("[AdminDashboard][WhatsApp] 未讀取到 NEXT_PUBLIC_WHATSAPP_BRIDGE_URL");
-          throw new Error("未設定 NEXT_PUBLIC_WHATSAPP_BRIDGE_URL，前端無法直接連線 Railway WhatsApp Bridge");
+          return;
         }
 
         const statusUrl = `${PUBLIC_WHATSAPP_BRIDGE_URL}/api/status`;
@@ -3701,66 +3701,6 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div
-            className={[
-              activeDashboardTab === "system" ? "" : "hidden",
-              "mb-4 rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5",
-            ].join(" ")}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-base font-black text-slate-900">WhatsApp 免費通知橋接器</div>
-                <div className="mt-1 text-xs font-semibold text-slate-500">
-                  用備用 WhatsApp 號碼掃描 QR Code 後，系統可免費自動通知主人。
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => router.refresh()}
-                className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-900"
-              >
-                重新整理
-              </button>
-            </div>
-
-            <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-              <div className="text-sm font-black text-slate-900">
-                狀態：{whatsappStatus?.enabled ? whatsappStatus.state : "disabled"}
-              </div>
-              <div className="mt-1 text-xs font-semibold text-slate-500">
-                {!whatsappStatus?.enabled
-                  ? "請先在 .env.local 設定 WHATSAPP_WEB_ENABLED=true，系統才會初始化 QR 綁定。"
-                  : whatsappStatus.state === "cloud_deployed" && whatsappStatus.notice
-                    ? whatsappStatus.notice
-                  : whatsappStatus.accountLabel
-                    ? `目前已綁定：${whatsappStatus.accountLabel}`
-                    : "若狀態為 qr_ready，請用備用 WhatsApp 掃描下方 QR。"}
-              </div>
-              {whatsappStatus?.notice && whatsappStatus.state === "cloud_deployed" ? (
-                <div className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-                  {whatsappStatus.notice}
-                </div>
-              ) : null}
-              {whatsappStatus?.lastError ? (
-                <div className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 ring-1 ring-red-200">
-                  {whatsappStatus.lastError}
-                </div>
-              ) : null}
-              {whatsappStatus?.qrDataUrl ? (
-                <div className="mt-4 flex justify-center">
-                  <Image
-                    src={whatsappStatus.qrDataUrl}
-                    alt="WhatsApp QR Code"
-                    width={220}
-                    height={220}
-                    className="rounded-2xl bg-white p-3 ring-1 ring-slate-200"
-                    unoptimized
-                  />
-                </div>
-              ) : null}
             </div>
           </div>
 
@@ -6946,25 +6886,32 @@ export default function AdminDashboardPage() {
                               /^repost_/i.test(String(p.source_type || "")) ||
                               /^https?:\/\//i.test(String(p.source_link || p.source_url || "").trim());
                             const repostTpl =
-                              "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。我哋見到你喺 Facebook 群組嘅走失帖，已經幫你將個案放上尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏";
+                              "你好，我哋係日日寵 DayDayPet。我哋喺 Facebook 走失群組見到你嘅走失帖，已經幫你將個案放上日日寵尋寵地圖，等附近街坊可以一齊留意：{個案連結}。如果毛孩已經尋回，或者資料有錯，請回覆我哋更新。日日寵唔會收費，亦唔會問你攞驗證碼或銀行資料。";
                             const directMemberTpl =
-                              "你好，我哋係日日寵 DayDayPet（香港寵物平台 www.daydaypethk.com）。你嘅走失個案已經上架尋寵地圖，方便附近街坊幫手留意：${pet_url}。如果資料有錯、已經搵返，或者想下架，覆返呢個訊息話我哋知就得。希望毛孩快啲返屋企 🙏";
-                            const rawTpl = isRepostCase ? repostTpl : directMemberTpl;
-                            const msg = rawTpl
-                              .replaceAll("${pet_name}", p.pet_name || "毛孩")
-                              .replaceAll("${pet_url}", caseUrl)
-                              .replaceAll("${case_url}", caseUrl);
+                              "你好，我哋係日日寵 DayDayPet。你喺日日寵提交嘅走失個案已經上架喺尋寵地圖：{個案連結}。如果毛孩已經尋回，請登入日日寵將個案結案，或者回覆我哋幫你更新。日日寵唔會收費，亦唔會問你攞驗證碼或銀行資料。";
+                            const versionLabel = isRepostCase ? "版本一：FB 轉貼" : "版本二：前台報料";
+                            const msg = (isRepostCase ? repostTpl : directMemberTpl).replaceAll("{個案連結}", caseUrl);
                             const waHref = `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
                             return (
-                              <a
-                                href={waHref}
-                                target="_blank"
-                                rel="noreferrer"
-                                title={isRepostCase ? "自動選用：轉貼個案版本（提及 Facebook 群組）" : "自動選用：會員平台報失版本（不提 Facebook）"}
-                                className="rounded-xl bg-[#25D366] px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-[#1fb858]"
-                              >
-                                💬 WhatsApp 通知報料人
-                              </a>
+                              <div className="flex flex-col gap-1">
+                                <a
+                                  href={waHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title={msg}
+                                  className="rounded-xl bg-[#25D366] px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-[#1fb858]"
+                                >
+                                  💬 WhatsApp 通知（{versionLabel}）
+                                </a>
+                                <details className="rounded-lg bg-emerald-50/80 px-2 py-1 text-[10px] text-emerald-950 ring-1 ring-emerald-200">
+                                  <summary className="cursor-pointer font-black select-none">
+                                    👁️ 預覽將發送訊息（{versionLabel}）
+                                  </summary>
+                                  <p className="mt-1 whitespace-pre-wrap break-all font-medium leading-relaxed text-slate-700">
+                                    {msg}
+                                  </p>
+                                </details>
+                              </div>
                             );
                           })()}
                           <button

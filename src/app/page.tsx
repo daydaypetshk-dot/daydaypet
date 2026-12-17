@@ -1,5 +1,7 @@
 "use client";
 
+import { inferCanonicalBreed, matchesSosBreedFilter } from "@/lib/pets/breed-match";
+
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { createPortal } from "react-dom";
@@ -120,7 +122,7 @@ type AddressSuggestion = GeocodeResult & {
 
 type PetBreedOption = {
   id: string;
-  pet_type: "cat" | "dog" | "bird";
+  pet_type: "cat" | "dog" | "bird" | "other";
   breed_name: string;
   sort_order: number;
 };
@@ -481,12 +483,12 @@ export default function Home() {
   }, [reportForm.lostTime]);
 
   const filteredPetBreedOptions = useMemo(() => {
-    if (reportForm.petType !== "cat" && reportForm.petType !== "dog" && reportForm.petType !== "bird") return [];
+    if (reportForm.petType !== "cat" && reportForm.petType !== "dog" && reportForm.petType !== "bird" && reportForm.petType !== "other") return [];
     return petBreedOptions.filter((item) => item.pet_type === reportForm.petType);
   }, [petBreedOptions, reportForm.petType]);
 
   const filteredSosBreedOptions = useMemo(() => {
-    if (sosSpeciesFilter !== "cat" && sosSpeciesFilter !== "dog" && sosSpeciesFilter !== "bird") return [];
+    if (sosSpeciesFilter !== "cat" && sosSpeciesFilter !== "dog" && sosSpeciesFilter !== "bird" && sosSpeciesFilter !== "other") return [];
     return petBreedOptions.filter((item) => item.pet_type === sosSpeciesFilter);
   }, [petBreedOptions, sosSpeciesFilter]);
 
@@ -1918,8 +1920,7 @@ export default function Home() {
     return sosCases.filter((c) => {
       const matchesSpecies = sosSpeciesFilter === "all" || c.species === sosSpeciesFilter;
       const matchesBreed =
-        sosBreedFilter === "all" ||
-        (typeof c.breed === "string" && c.breed.trim() && c.breed.trim() === sosBreedFilter);
+        sosBreedFilter === "all" || matchesSosBreedFilter(c, sosBreedFilter);
       const category = getCaseIdentityCategory(c.contactIdentityType);
       const matchesLegend = mapLegendFilters[category];
       const matchesKeyword = sosCaseMatchesKeyword(c, sosSearchQuery);
@@ -4348,21 +4349,11 @@ export default function Home() {
                       <select
                         value={reportForm.breed}
                         onChange={(e) => updateReportForm("breed", e.target.value)}
-                        disabled={reportForm.petType !== "cat" && reportForm.petType !== "dog" && reportForm.petType !== "bird"}
-                        className={[
-                          "mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900",
-                          reportForm.petType !== "cat" && reportForm.petType !== "dog" && reportForm.petType !== "bird"
-                            ? "cursor-not-allowed opacity-60"
-                            : "",
-                        ].join(" ")}
+                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
                       >
-                        {reportForm.petType !== "cat" && reportForm.petType !== "dog" && reportForm.petType !== "bird" ? (
-                          <option value="其他 / 不確定品種">其他 / 不確定品種</option>
-                        ) : (
-                          <option value="">
-                            {isLoadingPetBreeds ? "載入品種中..." : "請選擇詳細品種"}
-                          </option>
-                        )}
+                        <option value="">
+                          {isLoadingPetBreeds ? "載入品種中..." : "請選擇詳細品種"}
+                        </option>
                         {filteredPetBreedOptions.map((breed) => (
                           <option key={breed.id} value={breed.breed_name}>
                             {breed.breed_name}
@@ -4370,9 +4361,7 @@ export default function Home() {
                         ))}
                       </select>
                       <div className="mt-1 text-xs font-semibold text-slate-500">
-                        {reportForm.petType === "cat" || reportForm.petType === "dog" || reportForm.petType === "bird"
-                          ? "如無法判斷，請選擇「其他 / 不確定品種」。"
-                          : "其他類型會先以「其他 / 不確定品種」提交，後台可再補充。"}
+                        如無法判斷，請選擇「其他 / 不確定品種」。
                       </div>
                     </label>
 

@@ -4,9 +4,10 @@ export const dynamic = "force-dynamic";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
+import { OTHER_ENCYCLOPEDIA_BREEDS } from "@/lib/pets/breed-match";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-type PetType = "cat" | "dog" | "bird";
+type PetType = "cat" | "dog" | "bird" | "other";
 
 type PetBreedRow = {
   id: string;
@@ -22,7 +23,18 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const petType = url.searchParams.get("pet_type");
   const filter: PetType | null =
-    petType === "cat" || petType === "dog" || petType === "bird" ? petType : null;
+    petType === "cat" || petType === "dog" || petType === "bird" || petType === "other" ? petType : null;
+
+  const otherItems: PetBreedRow[] = OTHER_ENCYCLOPEDIA_BREEDS.map((name, idx) => ({
+    id: `other-encyclopedia-${idx + 1}`,
+    pet_type: "other",
+    breed_name: name,
+    sort_order: name.includes("其他") ? 99 : idx + 1,
+  }));
+
+  if (filter === "other") {
+    return NextResponse.json({ items: otherItems });
+  }
 
   const admin = supabaseAdmin();
   let query = admin
@@ -36,7 +48,8 @@ export async function GET(req: NextRequest) {
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ items: (data ?? []) as PetBreedRow[] });
+  const dbItems = (data ?? []) as PetBreedRow[];
+  return NextResponse.json({ items: filter ? dbItems : [...dbItems, ...otherItems] });
 }
 
 type CreateBody = {

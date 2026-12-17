@@ -3,11 +3,12 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 
+import { OTHER_ENCYCLOPEDIA_BREEDS } from "@/lib/pets/breed-match";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 type PetBreedRow = {
   id: string;
-  pet_type: "cat" | "dog" | "bird";
+  pet_type: "cat" | "dog" | "bird" | "other";
   breed_name: string;
   sort_order: number;
 };
@@ -25,5 +26,13 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ items: (data ?? []) as PetBreedRow[] });
+  const dbItems = (data ?? []) as PetBreedRow[];
+  const otherItems: PetBreedRow[] = OTHER_ENCYCLOPEDIA_BREEDS.map((name, idx) => ({
+    id: `other-encyclopedia-${idx + 1}`,
+    pet_type: "other",
+    breed_name: name,
+    sort_order: name.includes("其他") ? 99 : idx + 1,
+  }));
+
+  return NextResponse.json({ items: [...dbItems, ...otherItems] });
 }

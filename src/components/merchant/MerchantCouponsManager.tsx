@@ -109,15 +109,15 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
         error?: string;
         couponTitle?: string;
       } | null;
-      if (!res.ok || !json?.ok) throw new Error(json?.error || "核銷失敗");
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "確認使用失敗");
       setFeedback({
         tone: "success",
-        text: `✅ 兌換成功！優惠碼 ${redeemCode.trim().toUpperCase()}（${json.couponTitle || "優惠券"}）已標記為已到店使用。`,
+        text: `✅ 已確認使用！優惠碼 ${redeemCode.trim().toUpperCase()}（${json.couponTitle || "優惠券"}）已標記為已使用，不可重複使用。`,
       });
       setRedeemCode("");
       void reload();
     } catch (err) {
-      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "核銷失敗" });
+      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "確認使用失敗" });
     } finally {
       setRedeeming(false);
     }
@@ -178,13 +178,13 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
           disabled={redeeming}
           className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
         >
-          {redeeming ? "核銷中…" : "✅ 確認到店核銷"}
+          {redeeming ? "處理中…" : "✅ 確認到店使用"}
         </button>
       </form>
 
       {/* Issue New Coupon Form */}
       <form onSubmit={(e) => void handleCreate(e)} className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-        <div className="text-xs font-black text-slate-800">＋ 發佈新優惠券（免費版可用）</div>
+        <div className="text-xs font-black text-slate-800">＋ 發佈新優惠券（免費版可用 · 可設派發總數，派完自動停）</div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <input
             required
@@ -205,7 +205,7 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
             min="1"
             value={totalQuota}
             onChange={(e) => setTotalQuota(e.target.value)}
-            placeholder="限量名額（留空代表不限）"
+            placeholder="派發總數量（例：100，派完自動停發；留空不限）"
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
           />
           <input
@@ -238,37 +238,81 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
         </div>
       </form>
 
-      {/* Active Coupons & Redemption Logs */}
+      {/* Active Coupons & Stats */}
       {!loading && coupons.length > 0 ? (
-        <div className="mt-4 space-y-2">
-          <div className="text-xs font-black text-slate-700">已發佈優惠券</div>
-          {coupons.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs">
-              <div>
-                <span className="font-black text-slate-900">{c.title}</span>{" "}
-                <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-black text-orange-800">
-                  {c.discount_label}
-                </span>
-                <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                  已領 {c.claimed_count} 張 · 已核銷 {c.redeemed_count} 張
-                  {c.expires_at ? ` · 有效期至 ${c.expires_at}` : ""}
+        <div className="mt-4 space-y-2.5">
+          <div className="text-xs font-black text-slate-700">已發佈優惠券及數據</div>
+          {coupons.map((c) => {
+            const claimed = Number(c.claimed_count || 0);
+            const redeemed = Number(c.redeemed_count || 0);
+            const remaining = c.total_quota != null ? Math.max(0, c.total_quota - claimed) : null;
+            const soldOut = remaining !== null && remaining <= 0;
+            return (
+              <div key={c.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-black text-slate-900">{c.title}</span>
+                    <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-black text-orange-800">
+                      {c.discount_label}
+                    </span>
+                    {soldOut ? (
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-black text-rose-800">
+                        已派完（自動停發）
+                      </span>
+                    ) : !c.is_active ? (
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-black text-slate-700">
+                        已暫停
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-black text-emerald-800">
+                        派發中
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={soldOut && !c.is_active}
+                    onClick={() => void toggleActive(c)}
+                    className="rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-black text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+                  >
+                    {soldOut ? "名額已滿" : c.is_active ? "暫停派發" : "重新上架"}
+                  </button>
                 </div>
+                <div className="mt-2 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-center">
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-500">已領取</div>
+                    <div className="text-sm font-black text-slate-900">{claimed} 張</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-500">已使用</div>
+                    <div className="text-sm font-black text-emerald-700">{redeemed} 張</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-500">剩餘名額</div>
+                    <div className="text-sm font-black text-amber-700">
+                      {remaining !== null ? `${remaining} 張` : "不限"}
+                    </div>
+                  </div>
+                </div>
+                {c.expires_at ? (
+                  <div className="mt-1.5 text-[11px] font-semibold text-slate-500">
+                    有效期至：{c.expires_at}
+                    {c.total_quota != null ? ` · 總派發上限：${c.total_quota} 張` : ""}
+                  </div>
+                ) : c.total_quota != null ? (
+                  <div className="mt-1.5 text-[11px] font-semibold text-slate-500">
+                    總派發上限：{c.total_quota} 張
+                  </div>
+                ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => void toggleActive(c)}
-                className="rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-black text-slate-700 hover:bg-slate-200"
-              >
-                {c.is_active ? "暫停派發" : "重新上架"}
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
 
       {claims.length > 0 ? (
         <div className="mt-4 space-y-1.5">
-          <div className="text-xs font-black text-slate-700">最近領券與核銷記錄（最新 20 筆）</div>
+          <div className="text-xs font-black text-slate-700">最近領券及使用記錄（最新 20 筆）</div>
           <div className="max-h-48 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-100">
             {claims.slice(0, 20).map((cl) => (
               <div key={cl.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[11px]">
@@ -286,7 +330,7 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
                       : "bg-amber-100 text-amber-900",
                   ].join(" ")}
                 >
-                  {cl.status === "redeemed" ? `✅ 已核銷` : "🎟️ 待到店使用"}
+                  {cl.status === "redeemed" ? `✅ 已使用` : "🎟️ 待到店使用"}
                 </span>
               </div>
             ))}

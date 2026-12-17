@@ -62,17 +62,23 @@ export async function POST(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  const nextClaimedCount = (coupon.claimed_count || 0) + 1;
+  const reachedQuota = coupon.total_quota != null && nextClaimedCount >= coupon.total_quota;
+
   await admin
     .from("merchant_coupons")
-    .update({ claimed_count: (coupon.claimed_count || 0) + 1 })
+    .update({
+      claimed_count: nextClaimedCount,
+      ...(reachedQuota ? { is_active: false } : {}),
+    })
     .eq("id", coupon.id);
 
-  return NextResponse.json({ ok: true, claim });
+  return NextResponse.json({ ok: true, claim, autoStopped: reachedQuota });
 }
 
 export async function PATCH(req: NextRequest) {
   const user = await getSignedInUserServer();
-  if (!user) return NextResponse.json({ error: "請先登入商戶帳號進行核銷" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "請先登入商戶帳號確認優惠碼" }, { status: 401 });
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const placeId = String(body?.place_id ?? "").trim();
@@ -90,7 +96,7 @@ export async function PATCH(req: NextRequest) {
     .eq("id", placeId)
     .maybeSingle();
   if (!place || (role !== "admin" && place.merchant_id !== user.id)) {
-    return NextResponse.json({ error: "沒有核銷權限" }, { status: 403 });
+    return NextResponse.json({ error: "沒有使用此店優惠碼嘅權限" }, { status: 403 });
   }
 
   const { data: claim } = await admin
@@ -104,9 +110,18 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: `找不到優惠碼「${claimCode}」，請確認是否屬於本店優惠券。` }, { status: 404 });
   }
   if (claim.status === "redeemed") {
-    return NextResponse.json({ error: `優惠碼「${claimCode}」已於先前使用，不能重複使用。` }, { status: 400 });
+    const usedAt = claim.redeemed_at ? String(claim.redeemed_at).replace("T", " ").slice(0, 16) : "";
+    return NextResponse.json(
+      {
+        error: usedAt
+          ? `❌ 優惠碼「${claimCode}」已於 ${usedAt} 使用過，每張券只可以用一次，唔可以重用。`
+          : `❌ 優惠碼「${claimCode}」已使用，每張券只可以用一次，唔可以重用。`,
+      },
+      { status: 400 },
+    );
   }
 
+  // Atomic conditional update: only succeeds if status is still "claimed"
   const { data: updated, error } = await admin
     .from("coupon_claims")
     .update({
@@ -115,10 +130,17 @@ export async function PATCH(req: NextRequest) {
       redeemed_by: user.id,
     })
     .eq("id", claim.id)
+    .eq("status", "claimed")
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!updated) {
+    return NextResponse.json(
+      { error: `❌ 優惠碼「${claimCode}」已使用，每張券只可以用一次，唔可以重用。` },
+      { status: 400 },
+    );
+  }
 
   const couponObj = Array.isArray(claim.merchant_coupons)
     ? claim.merchant_coupons[0]
