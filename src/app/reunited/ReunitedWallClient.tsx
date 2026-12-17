@@ -230,16 +230,6 @@ export default function ReunitedWallClient() {
                       {item.features}
                     </p>
                   ) : null}
-
-                  <div className="mt-auto pt-4">
-                    <button
-                      type="button"
-                      onClick={() => void handleShareGoodNews(item)}
-                      className="w-full rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
-                    >
-                      {copiedId === item.id ? "✅ 已複製好消息文案！" : "💬 分享平安回家好消息"}
-                    </button>
-                  </div>
                 </div>
               </article>
             ))}
