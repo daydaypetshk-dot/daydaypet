@@ -375,7 +375,7 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
 
               {isExoticVet ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs font-bold leading-relaxed text-amber-950">
-                  🩺 溫馨提示：各診所應診動物類別或有更新，<strong>去之前請先致電確認睇邊類動物</strong>。
+                  🩺 溫馨提示：各診所應診動物類別及當值安排或有更新，<strong>去之前請先致電確認當日有冇獸醫睇你嗰類動物</strong>。
                 </div>
               ) : null}
 
