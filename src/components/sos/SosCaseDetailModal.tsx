@@ -564,7 +564,9 @@ export default function SosCaseDetailModal({
                             <div className="absolute left-[7px] top-1 h-3 w-3 rounded-full bg-slate-900" />
                             <div className="text-sm font-bold text-slate-900">
                               {formatTimelineTimeForDisplay(t.time)}{" "}
-                              <span className="font-medium text-slate-700">{t.text}</span>
+                              <span className="font-medium text-slate-700">
+                                {isPrivacyProtectionEnabled ? maskPhoneNumbersInText(t.text) : t.text}
+                              </span>
                             </div>
                             {t.imageUrl ? (
                               <button
