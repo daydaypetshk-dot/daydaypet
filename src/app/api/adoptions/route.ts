@@ -43,6 +43,23 @@ function sanitizeHttpUrl(value: unknown): string | null {
   return null;
 }
 
+async function resolveRequestUser(req: NextRequest) {
+  const cookieUser = await getSignedInUserServer();
+  if (cookieUser) return cookieUser;
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  if (!token) return null;
+  try {
+    const admin = supabaseAdmin();
+    const { data } = await admin.auth.getUser(token);
+    return data?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const mine = url.searchParams.get("mine") === "1";
@@ -50,7 +67,7 @@ export async function GET(req: NextRequest) {
   const sourceType = String(url.searchParams.get("source_type") || "").trim();
   const statusFilter = String(url.searchParams.get("status") || "").trim();
 
-  const user = await getSignedInUserServer();
+  const user = await resolveRequestUser(req);
 
   const admin = supabaseAdmin();
   let query = admin

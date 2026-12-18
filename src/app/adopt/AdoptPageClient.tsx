@@ -168,7 +168,19 @@ export default function AdoptPageClient() {
   const triggerReload = () => setReloadNonce((n) => n + 1);
 
   useEffect(() => {
+    const supabase = supabaseBrowser();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setViewerUserId(session?.user?.id ?? null);
+      setReloadNonce((n) => n + 1);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     const run = async () => {
       try {
         const qs = new URLSearchParams();
@@ -180,7 +192,18 @@ export default function AdoptPageClient() {
         if (speciesFilter !== "all") qs.set("species", speciesFilter);
         if (sourceFilter !== "all") qs.set("source_type", sourceFilter);
 
-        const res = await fetch(`/api/adoptions?${qs.toString()}`, { cache: "no-store" });
+        const headers: Record<string, string> = {};
+        try {
+          const { data: sessionData } = await supabaseBrowser().auth.getSession();
+          const token = sessionData?.session?.access_token;
+          if (token) headers.Authorization = `Bearer ${token}`;
+        } catch {}
+
+        const res = await fetch(`/api/adoptions?${qs.toString()}`, {
+          cache: "no-store",
+          credentials: "include",
+          headers,
+        });
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           items?: AdoptionRow[];
@@ -192,7 +215,7 @@ export default function AdoptPageClient() {
         if (cancelled) return;
         if (res.status === 401) {
           setItems([]);
-          setErrorMsg("請先返回首頁登入會員，即可查看你發佈的領養帖。");
+          setErrorMsg("請先登入會員，即可查看你發佈的領養帖。");
           setLoading(false);
           return;
         }
@@ -474,12 +497,20 @@ export default function AdoptPageClient() {
 
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as "approved" | "adopted" | "mine")}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
+              onChange={(e) => {
+                const next = e.target.value as "approved" | "adopted" | "mine";
+                setStatusFilter(next);
+                if (next === "mine") {
+                  setSpeciesFilter("all");
+                  setSourceFilter("all");
+                  setSearchQuery("");
+                }
+              }}
+              className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
             >
               <option value="approved">❤️ 開放領養中</option>
               <option value="adopted">🏡 已成功領養</option>
-              <option value="mine">📋 我發佈的領養帖</option>
+              <option value="mine">📋 我的帖</option>
             </select>
 
             <input
@@ -549,6 +580,10 @@ export default function AdoptPageClient() {
                       ) : item.status === "pending" ? (
                         <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-black text-white shadow-sm">
                           ⏳ 審批中
+                        </span>
+                      ) : item.status === "rejected" ? (
+                        <span className="rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-black text-white shadow-sm">
+                          ❌ 未通過
                         </span>
                       ) : null}
                     </div>

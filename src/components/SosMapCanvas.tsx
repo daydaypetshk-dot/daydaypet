@@ -55,6 +55,154 @@ export type SosMapCanvasProps = {
   myLocationIcon?: DivIcon | null;
 };
 
+function buildSosClusterIcon(count: number): DivIcon {
+  const size = count >= 50 ? 46 : count >= 10 ? 40 : 36;
+  return L.divIcon({
+    className: "sos-cluster-pin",
+    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:#dc2626;color:#ffffff;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(220,38,38,0.45);">${count}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+
+function SosClusterMarkers({
+  cases,
+  iconByCaseId,
+  onMarkerClick,
+}: {
+  cases: SosMapCanvasProps["cases"];
+  iconByCaseId: Map<string, DivIcon>;
+  onMarkerClick: (id: string) => void;
+}) {
+  const map = useMap();
+  const [zoom, setZoom] = useState<number>(() => {
+    const z = map.getZoom();
+    return Number.isFinite(z) ? z : 11;
+  });
+
+  useMapEvents({
+    zoomend: () => {
+      const z = map.getZoom();
+      if (Number.isFinite(z)) setZoom(z);
+    },
+  });
+
+  const safeZoom = Number.isFinite(zoom) ? zoom : 11;
+
+  const clustered = useMemo(() => {
+    const valid = cases
+      .map((c) => {
+        const lat = parseLeafletCoordinate(c.position?.[0]);
+        const lng = parseLeafletCoordinate(c.position?.[1]);
+        if (lat == null || lng == null) return null;
+        return { item: c, lat, lng };
+      })
+      .filter((x): x is { item: SosMapCanvasProps["cases"][number]; lat: number; lng: number } => x !== null);
+
+    if (safeZoom >= 14.5 || valid.length <= 1) {
+      return valid.map((entry) => ({
+        key: entry.item.id,
+        count: 1,
+        lat: entry.lat,
+        lng: entry.lng,
+        single: entry.item as SosMapCanvasProps["cases"][number] | null,
+      }));
+    }
+
+    const cellSize = 0.024 / Math.pow(2, Math.max(0, safeZoom - 11));
+    const buckets = new Map<
+      string,
+      { items: Array<{ item: SosMapCanvasProps["cases"][number]; lat: number; lng: number }>; sumLat: number; sumLng: number }
+    >();
+
+    for (const entry of valid) {
+      const gx = Math.floor(entry.lat / cellSize);
+      const gy = Math.floor(entry.lng / cellSize);
+      const key = `${gx}:${gy}`;
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.items.push(entry);
+        existing.sumLat += entry.lat;
+        existing.sumLng += entry.lng;
+      } else {
+        buckets.set(key, { items: [entry], sumLat: entry.lat, sumLng: entry.lng });
+      }
+    }
+
+    return Array.from(buckets.entries()).map(([key, bucket]) => ({
+      key: bucket.items.length === 1 ? bucket.items[0].item.id : `sos-cluster:${key}:${bucket.items.length}`,
+      count: bucket.items.length,
+      lat: bucket.sumLat / bucket.items.length,
+      lng: bucket.sumLng / bucket.items.length,
+      single: bucket.items.length === 1 ? bucket.items[0].item : null,
+    }));
+  }, [cases, safeZoom]);
+
+  return (
+    <>
+      {clustered.map((entry) => {
+        if (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lng)) return null;
+        if (entry.single) {
+          const c = entry.single;
+          const markerIcon = iconByCaseId.get(c.id);
+          if (c.enablePrivacy) {
+            const circleColor = c.pulseColor === "red" ? "#ef4444" : c.pulseColor === "green" ? "#22c55e" : "#3b82f6";
+            return [
+              <Circle
+                key={`${c.id}:circle`}
+                center={[entry.lat, entry.lng]}
+                radius={100}
+                pathOptions={{
+                  color: circleColor,
+                  fillColor: circleColor,
+                  fillOpacity: 0.25,
+                  weight: 1,
+                }}
+                eventHandlers={{
+                  click: () => onMarkerClick(c.id),
+                }}
+              />,
+              markerIcon ? (
+                <Marker
+                  key={`${c.id}:marker`}
+                  position={[entry.lat, entry.lng]}
+                  icon={markerIcon}
+                  eventHandlers={{
+                    click: () => onMarkerClick(c.id),
+                  }}
+                />
+              ) : null,
+            ];
+          }
+          if (!markerIcon) return null;
+          return (
+            <Marker
+              key={c.id}
+              position={[entry.lat, entry.lng]}
+              icon={markerIcon}
+              eventHandlers={{
+                click: () => onMarkerClick(c.id),
+              }}
+            />
+          );
+        }
+        return (
+          <Marker
+            key={entry.key}
+            position={[entry.lat, entry.lng]}
+            icon={buildSosClusterIcon(entry.count)}
+            eventHandlers={{
+              click: () => {
+                map.setView([entry.lat, entry.lng], Math.min(safeZoom + 2, 16), { animate: true });
+              },
+            }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 function buildClusterIcon(count: number): DivIcon {
   const size = count >= 50 ? 44 : count >= 10 ? 38 : 34;
   return L.divIcon({
@@ -242,63 +390,11 @@ export default function SosMapCanvas({
       />
       <MapClickCapture enabled={isPickLocationMode} onPick={onPick} />
 
-      {safeCases.map((c) => {
-        try {
-          const lat = parseLeafletCoordinate(c.position?.[0]);
-          const lng = parseLeafletCoordinate(c.position?.[1]);
-          if (lat == null || lng == null) {
-            console.error("Invalid SOS marker coordinates:", c.id, c.position);
-            return null;
-          }
-
-          if (c.enablePrivacy) {
-            const circleColor = c.pulseColor === "red" ? "#ef4444" : c.pulseColor === "green" ? "#22c55e" : "#3b82f6";
-            const markerIcon = iconByCaseId.get(c.id);
-            return [
-              <Circle
-                key={`${c.id}:circle`}
-                center={[lat, lng]}
-                radius={100}
-                pathOptions={{
-                  color: circleColor,
-                  fillColor: circleColor,
-                  fillOpacity: 0.25,
-                  weight: 1,
-                }}
-                eventHandlers={{
-                  click: () => onMarkerClick(c.id),
-                }}
-              />,
-              markerIcon ? (
-                <Marker
-                  key={`${c.id}:marker`}
-                  position={[lat, lng]}
-                  icon={markerIcon}
-                  eventHandlers={{
-                    click: () => onMarkerClick(c.id),
-                  }}
-                />
-              ) : null,
-            ];
-          }
-
-          const markerIcon = iconByCaseId.get(c.id);
-          if (!markerIcon) return null;
-          return (
-            <Marker
-              key={c.id}
-              position={[lat, lng]}
-              icon={markerIcon}
-              eventHandlers={{
-                click: () => onMarkerClick(c.id),
-              }}
-            />
-          );
-        } catch (error) {
-          console.error("Failed to render SOS marker:", c.id, error);
-          return null;
-        }
-      })}
+      <SosClusterMarkers
+        cases={safeCases}
+        iconByCaseId={iconByCaseId}
+        onMarkerClick={onMarkerClick}
+      />
 
       <GuideClusterMarkers
         guidePlaces={safeGuidePlaces}

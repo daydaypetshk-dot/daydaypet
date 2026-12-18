@@ -21,6 +21,9 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
   const [migrationPending, setMigrationPending] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [filter, setFilter] = useState<"all" | AdoptionRow["status"]>("all");
+  const [rejectTarget, setRejectTarget] = useState<AdoptionRow | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
 
   // Quick publish org post form
   const [petName, setPetName] = useState("");
@@ -72,14 +75,38 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status, ...(adminNote !== undefined ? { admin_note: adminNote } : {}) }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; emailNotified?: boolean } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "更新狀態失敗");
-      showToast(`已更新狀態為：${STATUS_BADGES[status].label}`, "success");
+      showToast(
+        status === "rejected"
+          ? json.emailNotified
+            ? "已退回並以電郵通知發佈者"
+            : "已退回並記錄原因"
+          : `已更新狀態為：${STATUS_BADGES[status].label}`,
+        "success",
+      );
       triggerReload();
+      return true;
     } catch (err) {
       showToast(err instanceof Error ? err.message : "更新失敗", "error");
+      return false;
     } finally {
       setBusyId("");
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return;
+    const trimmed = rejectReason.trim();
+    if (!trimmed) {
+      setRejectError("請先填寫退回原因（必填）。");
+      return;
+    }
+    setRejectError("");
+    const ok = await handleStatusChange(rejectTarget.id, "rejected", trimmed);
+    if (ok) {
+      setRejectTarget(null);
+      setRejectReason("");
     }
   };
 
@@ -323,6 +350,11 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
                         ) : null}
                         {item.contact_info ? <span>📞 {item.contact_info}</span> : null}
                       </div>
+                      {item.status === "rejected" && item.admin_note ? (
+                        <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800">
+                          退回原因：{item.admin_note}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -352,17 +384,9 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
                         type="button"
                         disabled={busyId === item.id}
                         onClick={() => {
-                          const reason = window.prompt(
-                            `請輸入退回「${item.pet_name}」嘅原因（必填，例如：資料不足、相片唔清晰、涉及商業買賣）：`,
-                          );
-                          if (reason === null) return;
-                          const trimmed = reason.trim();
-                          if (!trimmed) {
-                            showToast("退回前必須填寫原因。", "error");
-                            return;
-                          }
-                          if (!window.confirm(`確定要退回「${item.pet_name}」？\n原因：${trimmed}`)) return;
-                          void handleStatusChange(item.id, "rejected", trimmed);
+                          setRejectTarget(item);
+                          setRejectReason(item.admin_note || "");
+                          setRejectError("");
                         }}
                         className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-200 disabled:opacity-60"
                       >
@@ -384,6 +408,86 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
           </div>
         )}
       </div>
+
+      {rejectTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="adopt-reject-modal-title"
+          onClick={() => {
+            if (!busyId) setRejectTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="adopt-reject-modal-title" className="text-lg font-black text-slate-900">
+              退回領養帖：{rejectTarget.pet_name}
+            </h3>
+            <p className="mt-1.5 text-sm font-semibold text-slate-600">
+              退回原因會記錄喺系統並以電郵通知發佈者，請揀選或輸入清楚嘅原因。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                "資料不足，請補充毛孩背景、年齡或健康情況",
+                "相片唔清晰，請重新上載清晰正面相",
+                "涉嫌商業買賣或不符合領養條件",
+                "重複發佈相同領養帖",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setRejectReason(preset);
+                    setRejectError("");
+                  }}
+                  className="min-h-[36px] rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-amber-50 hover:border-amber-300"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <label className="mt-4 block">
+              <span className="text-sm font-black text-slate-800">退回原因（必填）</span>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => {
+                  setRejectReason(e.target.value);
+                  if (rejectError) setRejectError("");
+                }}
+                placeholder="請輸入退回原因，例如：請補充領養條件及清晰相片…"
+                className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base font-medium text-slate-900 outline-none focus:border-amber-500"
+              />
+            </label>
+            {rejectError ? (
+              <div className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
+                {rejectError}
+              </div>
+            ) : null}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => setRejectTarget(null)}
+                className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => void handleConfirmReject()}
+                className="min-h-[44px] rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-black text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+              >
+                {busyId === rejectTarget.id ? "處理中…" : "確認退回並通知用戶"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

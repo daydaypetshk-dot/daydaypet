@@ -27,6 +27,7 @@ export default function ArticlesListClient() {
   const [migrationPending, setMigrationPending] = useState(false);
   const [category, setCategory] = useState("全部");
   const [query, setQuery] = useState("");
+  const [brokenCoverIds, setBrokenCoverIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -138,11 +139,15 @@ export default function ArticlesListClient() {
                 href={`/articles/${encodeURIComponent(article.slug)}`}
                 className="group flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
               >
-                {article.cover_image_url ? (
+                {article.cover_image_url && !brokenCoverIds[article.id] ? (
                   <img
                     src={article.cover_image_url}
                     alt={article.title}
-                    className="aspect-[16/9] w-full object-cover"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setBrokenCoverIds((prev) => ({ ...prev, [article.id]: true }))
+                    }
+                    className="aspect-[16/9] w-full bg-slate-100 object-cover"
                     loading="lazy"
                   />
                 ) : (

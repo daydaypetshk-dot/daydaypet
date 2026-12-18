@@ -136,9 +136,14 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
     <div className="rounded-3xl border border-amber-200/80 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-base font-black text-slate-900">🎟️ 店舖優惠券與到店核銷 — {placeName}</h3>
+          <h3 className="text-base font-black text-slate-900">🎟️ 店舖優惠券與優惠碼管理 — {placeName}</h3>
           <p className="mt-0.5 text-xs font-semibold text-slate-500">
-            免費認證商戶亦可免費出券；{planTier === "pro" || planTier === "featured" ? "你嘅方案專享「⭐ 優惠券區置頂推廣」！" : "升級 Pro（HK$198/月）即可於優惠券區置頂曝光！"}
+            免費認證商戶亦可免費出券（基本列表顯示）；
+            {planTier === "featured"
+              ? "你嘅精選置頂方案專享「👑 優惠券全區置頂＋金色精選標記」！"
+              : planTier === "pro"
+                ? "你嘅 Pro 方案專享「⭐ 優惠券區優先曝光推廣」！"
+                : "升級 Pro（HK$198/月）享優先曝光，或精選置頂（HK$398/月）享全區置頂＋金色精選標記！"}
           </p>
         </div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">

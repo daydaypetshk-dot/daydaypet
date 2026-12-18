@@ -22,6 +22,9 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
   const [busyId, setBusyId] = useState("");
   const [filter, setFilter] = useState<"all" | SecondhandItemRow["status"]>("all");
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [rejectTarget, setRejectTarget] = useState<SecondhandItemRow | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -59,14 +62,38 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status, ...(adminNote !== undefined ? { admin_note: adminNote } : {}) }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; emailNotified?: boolean } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "更新狀態失敗");
-      showToast(`已更新為：${STATUS_BADGES[status].label}`, "success");
+      showToast(
+        status === "rejected"
+          ? json.emailNotified
+            ? "已退回並以電郵通知賣家"
+            : "已退回並記錄原因"
+          : `已更新為：${STATUS_BADGES[status].label}`,
+        "success",
+      );
       setReloadNonce((n) => n + 1);
+      return true;
     } catch (err) {
       showToast(err instanceof Error ? err.message : "更新失敗", "error");
+      return false;
     } finally {
       setBusyId("");
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return;
+    const trimmed = rejectReason.trim();
+    if (!trimmed) {
+      setRejectError("請先填寫退回原因（必填）。");
+      return;
+    }
+    setRejectError("");
+    const ok = await handleStatusChange(rejectTarget.id, "rejected", trimmed);
+    if (ok) {
+      setRejectTarget(null);
+      setRejectReason("");
     }
   };
 
@@ -174,6 +201,11 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
                         {item.whatsapp_number ? ` · WhatsApp ${item.whatsapp_number}` : ""}
                         {item.contact_info ? ` · ${item.contact_info}` : ""}
                       </div>
+                      {item.status === "rejected" && item.admin_note ? (
+                        <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800">
+                          退回原因：{item.admin_note}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -203,17 +235,9 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
                         type="button"
                         disabled={busyId === item.id}
                         onClick={() => {
-                          const reason = window.prompt(
-                            `請輸入退回「${item.title}」嘅原因（必填，例如：資料不足、相片唔清晰、違規物品）：`,
-                          );
-                          if (reason === null) return;
-                          const trimmed = reason.trim();
-                          if (!trimmed) {
-                            showToast("退回前必須填寫原因。", "error");
-                            return;
-                          }
-                          if (!window.confirm(`確定要退回「${item.title}」？\n原因：${trimmed}`)) return;
-                          void handleStatusChange(item.id, "rejected", trimmed);
+                          setRejectTarget(item);
+                          setRejectReason(item.admin_note || "");
+                          setRejectError("");
                         }}
                         className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-200 disabled:opacity-60"
                       >
@@ -235,6 +259,86 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
           </div>
         )}
       </div>
+
+      {rejectTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="secondhand-reject-modal-title"
+          onClick={() => {
+            if (!busyId) setRejectTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="secondhand-reject-modal-title" className="text-lg font-black text-slate-900">
+              退回市集物品：{rejectTarget.title}
+            </h3>
+            <p className="mt-1.5 text-sm font-semibold text-slate-600">
+              退回原因會記錄喺系統並以電郵通知賣家，請揀選或輸入清楚嘅原因。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                "資料不足，請補充物品狀態、尺寸或交收方式",
+                "相片唔清晰，請重新上載實物相片",
+                "物品屬於違禁品、已開封過期食品或處方藥物",
+                "重複發佈相同物品",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setRejectReason(preset);
+                    setRejectError("");
+                  }}
+                  className="min-h-[36px] rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-amber-50 hover:border-amber-300"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <label className="mt-4 block">
+              <span className="text-sm font-black text-slate-800">退回原因（必填）</span>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => {
+                  setRejectReason(e.target.value);
+                  if (rejectError) setRejectError("");
+                }}
+                placeholder="請輸入退回原因，例如：請補充實物相片及交收地點…"
+                className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base font-medium text-slate-900 outline-none focus:border-amber-500"
+              />
+            </label>
+            {rejectError ? (
+              <div className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
+                {rejectError}
+              </div>
+            ) : null}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => setRejectTarget(null)}
+                className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => void handleConfirmReject()}
+                className="min-h-[44px] rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-black text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+              >
+                {busyId === rejectTarget.id ? "處理中…" : "確認退回並通知用戶"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

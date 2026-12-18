@@ -239,7 +239,7 @@ function getPushSubscriptionErrorMessage(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error || "");
   const lower = raw.toLowerCase();
   if (lower.includes("push service not available")) {
-    return "此瀏覽器目前未提供系統級推播服務，暫時無法啟用離線通知。你仍可接收站內即時通知。";
+    return "你嘅手機或瀏覽器暫時未能開啟離線通知，但你仍可喺網站內收到最新消息。";
   }
   if (lower.includes("permission denied") || lower.includes("denied")) {
     return "瀏覽器已封鎖通知權限，請先到網址列旁的權限設定開啟通知。";
@@ -248,9 +248,9 @@ function getPushSubscriptionErrorMessage(error: unknown) {
     return "通知服務尚未準備完成，請重新整理頁面後再試。";
   }
   if (lower.includes("registration failed")) {
-    return "通知服務註冊失敗，請確認目前使用的是 localhost 或 HTTPS 網站。";
+    return "暫時未能開啟通知，請重新整理頁面後再試。";
   }
-  return "無法建立 Push Subscription，可能是瀏覽器或裝置暫不支援離線推播。";
+  return "你嘅裝置或瀏覽器暫時唔支援離線通知，但你仍可喺網站內睇到最新消息。";
 }
 
 function waitForMs(ms: number) {
@@ -820,8 +820,8 @@ export default function Home() {
           ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
           : "bg-amber-50 text-amber-700 ring-amber-200",
         label: isSynced
-          ? `🟢 已啟用：【${followDistrictSummary}】推播`
-          : `🟢 已啟用：【${savedSummary}】推播`,
+          ? `🟢 已開啟：【${followDistrictSummary}】通知`
+          : `🟢 已開啟：【${savedSummary}】通知`,
         hint: isSynced
           ? "目前關注區域已同步到最新設定。"
           : `你已切換關注區域，請點擊下方按鈕更新至【${followDistrictSummary}】。`,
@@ -830,7 +830,7 @@ export default function Home() {
     return {
       tone: "bg-slate-100 text-slate-600 ring-slate-200",
       label: "⚪ 尚未開啟接收",
-      hint: "允許通知後，即可接收你關注分區的緊急推播。",
+      hint: "開啟通知後，附近有毛孩走失消息會即時通知你。",
     };
   }, [followDistrictSummary, followDistricts, notificationPermissionState, savedPushDistricts]);
   const isDesktopViewport = useMemo(() => {
@@ -2768,11 +2768,25 @@ export default function Home() {
                         🐾 我的尋寵報料
                       </button>
                       <Link
+                        href="/coupons"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                      >
+                        ⭐ 我的收藏／優惠券
+                      </Link>
+                      <Link
                         href="/merchant"
                         onClick={() => setAccountMenuOpen(false)}
                         className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
                       >
                         🏪 商戶管理中心
+                      </Link>
+                      <Link
+                        href="/auth/reset-password"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-700 hover:bg-slate-50"
+                      >
+                        🔑 設定／更改密碼
                       </Link>
                       <button
                         type="button"
@@ -2805,7 +2819,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -2815,11 +2829,13 @@ export default function Home() {
                       void fetchAppNotifications();
                     }
                   }}
-                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                  className="relative inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-100 px-2.5 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                  aria-label="通知"
                 >
-                  <span className="text-base">🔔</span>
+                  <span className="text-sm">🔔</span>
+                  <span>通知</span>
                   {unreadCount > 0 ? (
-                    <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black text-white">
+                    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black text-white">
                       {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                   ) : null}
@@ -2827,17 +2843,17 @@ export default function Home() {
 
                 <Link
                   href="/merchant"
-                  className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-amber-50 px-2.5 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                  className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-2xl bg-amber-50 px-2.5 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
                 >
                   <span>🏪</span>
-                  <span>商戶入駐</span>
+                  <span>商戶</span>
                 </Link>
 
                 {!isLoggedIn ? (
                   <button
                     type="button"
                     onClick={() => setAuthModalOpen(true)}
-                    className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-900 px-2.5 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
+                    className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-900 px-2.5 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
                     aria-label="登入或註冊"
                   >
                     <span>👤</span>
@@ -2848,23 +2864,24 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setAccountMenuOpen((prev) => !prev)}
-                      className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80 text-xs"
+                      className="flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-slate-100 px-2 font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80 text-xs"
                     >
                       {currentUserAvatar ? (
                         <img
                           src={currentUserAvatar}
                           alt={currentUserLabel}
-                          className="h-7 w-7 rounded-full object-cover ring-2 ring-white"
+                          className="h-6 w-6 rounded-full object-cover ring-2 ring-white"
                           loading="lazy"
                         />
                       ) : (
-                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-xs font-black text-slate-700">
+                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs font-black text-slate-700">
                           {currentUserLabel.slice(0, 1).toUpperCase()}
                         </div>
                       )}
+                      <span>我的</span>
                     </button>
                     {accountMenuOpen ? (
-                      <div className="absolute right-0 top-11 z-[1500] w-48 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                      <div className="absolute right-0 top-12 z-[1500] w-52 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
                         <div className="border-b border-slate-100 px-4 py-3">
                           <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
                           <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
@@ -2892,11 +2909,25 @@ export default function Home() {
                           🐾 我的尋寵報料
                         </button>
                         <Link
+                          href="/coupons"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                        >
+                          ⭐ 我的收藏／優惠券
+                        </Link>
+                        <Link
                           href="/merchant"
                           onClick={() => setAccountMenuOpen(false)}
                           className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
                         >
                           🏪 商戶管理中心
+                        </Link>
+                        <Link
+                          href="/auth/reset-password"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-700 hover:bg-slate-50"
+                        >
+                          🔑 設定／更改密碼
                         </Link>
                         <button
                           type="button"
@@ -3282,8 +3313,8 @@ export default function Home() {
                 </Link>
               </div>
 
-              {mode === "sos" && (sosSpeciesFilter === "cat" || sosSpeciesFilter === "dog" || sosSpeciesFilter === "bird") ? (
-                <div className="pointer-events-auto mt-2 flex w-full flex-wrap gap-2">
+              {mode === "sos" && (sosSpeciesFilter === "cat" || sosSpeciesFilter === "dog" || sosSpeciesFilter === "bird" || sosSpeciesFilter === "other") ? (
+                <div className="pointer-events-auto mt-2 flex w-full flex-nowrap gap-2 overflow-x-auto pb-1 no-scrollbar md:flex-wrap md:overflow-visible">
                   <SosBreedFilterChip
                     label="全部"
                     active={sosBreedFilter === "all"}
@@ -4268,8 +4299,8 @@ export default function Home() {
                 <div className="px-6 py-4 bg-white border-b border-gray-100 flex items-center justify-between shrink-0">
                   <div>
                     <h3 className="text-lg sm:text-xl font-bold text-gray-900">🚨 市民報料尋寵</h3>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      先填毛孩資料，最後一步登入免費會員即可發佈（保障私隱防騙）
+                    <p className="text-sm text-gray-600 mt-0.5">
+                      毋須預先登入即可報料；主人可揀選唔公開顯示電話，其他用戶需撳聯絡掣先聯絡到你。
                     </p>
                   </div>
                   <button
@@ -4389,8 +4420,8 @@ export default function Home() {
                           onChange={(e) => updateReportForm("enablePrivacy", e.target.checked)}
                           className="h-4 w-4 rounded text-blue-600"
                         />
-                        <label htmlFor="formPrivacyToggle" className="cursor-pointer text-sm font-medium text-blue-800">
-                          🛡️ 啟用防騙隱私保護 (隱藏電話號碼，聯絡時跳出防騙倒數彈窗)
+                        <label htmlFor="formPrivacyToggle" className="cursor-pointer text-sm font-medium leading-relaxed text-blue-900">
+                          🛡️ 唔公開顯示電話號碼（個案頁唔會直接顯示電話，其他用戶撳「WhatsApp 聯絡」掣先聯絡到你，並附防騙提醒）
                         </label>
                       </div>
                     </label>

@@ -26,7 +26,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
   const { effectiveLogoUrl } = useSiteLogo();
   const [user, setUser] = useState<User | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [pushLabel, setPushLabel] = useState("推播通知");
+  const [pushLabel, setPushLabel] = useState("開啟通知");
 
   useEffect(() => {
     let active = true;
@@ -103,7 +103,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   const mobileTabClass = (key: Exclude<NavKey, "none">) =>
     [
-      "inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-xs font-bold shadow-sm transition",
+      "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-2 py-2 text-xs font-bold shadow-sm transition",
       activeNav === key
         ? ACTIVE_BG[key]
         : "bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200/80",
@@ -210,6 +210,20 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                     🪪 我的毛孩護照
                   </Link>
                   <Link
+                    href="/?mode=sos&my_sos=1"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
+                  >
+                    🐾 我的尋寵報料
+                  </Link>
+                  <Link
+                    href="/coupons"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
+                  >
+                    ⭐ 我的收藏／優惠券
+                  </Link>
+                  <Link
                     href="/merchant"
                     onClick={() => setAccountMenuOpen(false)}
                     className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
@@ -250,28 +264,29 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
             />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void handleNotificationClick()}
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
-              aria-label="推播通知"
+              className="relative inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-100 px-2.5 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+              aria-label="開啟通知"
             >
-              <span className="text-base">🔔</span>
+              <span className="text-sm">🔔</span>
+              <span>通知</span>
             </button>
 
             <Link
               href="/merchant"
-              className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-amber-50 px-2.5 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+              className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-2xl bg-amber-50 px-2.5 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
             >
               <span>🏪</span>
-              <span>商戶入駐</span>
+              <span>商戶</span>
             </Link>
 
             {!user ? (
               <Link
                 href="/?mode=sos&login=1"
-                className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-900 px-2.5 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
+                className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-900 px-2.5 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
                 aria-label="登入或註冊"
               >
                 <span>👤</span>
@@ -282,23 +297,24 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((prev) => !prev)}
-                  className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-slate-100 px-2 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
                 >
                   {currentUserAvatar ? (
                     <img
                       src={currentUserAvatar}
                       alt={currentUserLabel}
-                      className="h-7 w-7 rounded-full object-cover ring-2 ring-white"
+                      className="h-6 w-6 rounded-full object-cover ring-2 ring-white"
                       loading="lazy"
                     />
                   ) : (
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-xs font-black text-slate-700">
+                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs font-black text-slate-700">
                       {currentUserLabel.slice(0, 1).toUpperCase()}
                     </div>
                   )}
+                  <span>我的</span>
                 </button>
                 {accountMenuOpen ? (
-                  <div className="absolute right-0 top-11 z-[1500] w-48 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                  <div className="absolute right-0 top-12 z-[1500] w-52 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
                     <div className="border-b border-slate-100 px-4 py-3">
                       <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
                       <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
@@ -306,11 +322,39 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                       </div>
                     </div>
                     <Link
+                      href="/?mode=sos"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                    >
+                      🪪 我的毛孩護照
+                    </Link>
+                    <Link
+                      href="/?mode=sos&my_sos=1"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
+                    >
+                      🐾 我的尋寵報料
+                    </Link>
+                    <Link
+                      href="/coupons"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
+                    >
+                      ⭐ 我的收藏／優惠券
+                    </Link>
+                    <Link
                       href="/merchant"
                       onClick={() => setAccountMenuOpen(false)}
                       className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-amber-800 hover:bg-amber-50/70"
                     >
                       🏪 商戶管理中心
+                    </Link>
+                    <Link
+                      href="/auth/reset-password"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-700 hover:bg-slate-50"
+                    >
+                      🔑 設定／更改密碼
                     </Link>
                     <button
                       type="button"

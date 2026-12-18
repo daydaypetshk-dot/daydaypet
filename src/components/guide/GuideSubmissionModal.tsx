@@ -54,7 +54,7 @@ export default function GuideSubmissionModal({
   const [openingHours, setOpeningHours] = useState("");
   const [phone, setPhone] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
-  const [issueType, setIssueType] = useState("temporarily_closed");
+  const [issueType, setIssueType] = useState("");
   const [details, setDetails] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -82,6 +82,7 @@ export default function GuideSubmissionModal({
     setOpeningHours("");
     setPhone("");
     setWebsiteUrl("");
+    setIssueType("");
     setDetails("");
     setContactName("");
     setContactPhone("");
@@ -146,6 +147,10 @@ export default function GuideSubmissionModal({
     if (submitting || uploadingPhoto) return;
     setErrorMsg(null);
 
+    if (isCorrection && !issueType) {
+      setErrorMsg("請先選擇需要更正的問題類型。");
+      return;
+    }
     if (!isCorrection && !categoryId) {
       setErrorMsg("請先選擇分類（例如獸醫、寵物店、美容或上門服務）。");
       return;

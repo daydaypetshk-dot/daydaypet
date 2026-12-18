@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
+import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 function sanitizeHttpUrl(value: unknown): string | null {
@@ -96,9 +97,13 @@ export async function PATCH(req: NextRequest) {
 
   const id = String(body?.id || "").trim();
   const status = String(body?.status || "").trim();
-  if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+  const adminNote = body?.admin_note !== undefined ? String(body.admin_note).trim() : undefined;
+  if (!id) return NextResponse.json({ error: "缺少領養帖編號" }, { status: 400 });
   if (!["pending", "approved", "adopted", "rejected"].includes(status)) {
-    return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    return NextResponse.json({ error: "狀態無效" }, { status: 400 });
+  }
+  if (status === "rejected" && !adminNote) {
+    return NextResponse.json({ error: "退回前必須填寫原因" }, { status: 400 });
   }
 
   const admin = supabaseAdmin();
@@ -106,14 +111,36 @@ export async function PATCH(req: NextRequest) {
     .from("pet_adoptions")
     .update({
       status,
-      ...(body?.admin_note !== undefined ? { admin_note: String(body.admin_note).trim() || null } : {}),
+      ...(adminNote !== undefined ? { admin_note: adminNote || null } : {}),
     })
     .eq("id", id)
     .select("*")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data });
+
+  let emailNotified = false;
+  if (status === "rejected" && data?.user_id) {
+    const recipient = await resolveUserEmailById(data.user_id);
+    if (recipient) {
+      const siteUrl = getCanonicalSiteUrl(req.nextUrl.origin);
+      const emailRes = await sendDayDayPetEmail({
+        to: recipient,
+        subject: `【日日寵 DayDayPet】你嘅領養帖「${data.pet_name || "待領養毛孩"}」未能通過審批`,
+        heading: `領養帖「${data.pet_name || "待領養毛孩"}」未通過審批`,
+        bodyLines: [
+          `你好，你喺日日寵提交嘅領養帖「${data.pet_name || "待領養毛孩"}」暫時未能上架。`,
+          `原因：${adminNote}`,
+          "你可以按照以上提示補充或修正資料後，重新提交審批。",
+        ],
+        ctaLabel: "前往寵物領養牆",
+        ctaUrl: `${siteUrl}/adopt`,
+      });
+      emailNotified = emailRes.ok;
+    }
+  }
+
+  return NextResponse.json({ ok: true, item: data, emailNotified });
 }
 
 export async function DELETE(req: NextRequest) {

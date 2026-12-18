@@ -3934,7 +3934,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="text-base font-black text-slate-900">🐾 品種數據管理中心</div>
                 <div className="mt-1 text-xs font-semibold text-slate-500">
-                  管理 SOS 表單的貓/狗/雀鳥細分品種（新增 / 刪除 / 排序）
+                  管理 SOS 表單的貓／狗／雀鳥／其他細分品種（新增 / 刪除 / 排序）
                 </div>
               </div>
               <button
@@ -3958,7 +3958,15 @@ export default function AdminDashboardPage() {
                     value={petBreedsFilter}
                     onChange={(e) =>
                       setPetBreedsFilter(
-                        e.target.value === "cat" ? "cat" : e.target.value === "dog" ? "dog" : e.target.value === "bird" ? "bird" : "all",
+                        e.target.value === "cat"
+                          ? "cat"
+                          : e.target.value === "dog"
+                            ? "dog"
+                            : e.target.value === "bird"
+                              ? "bird"
+                              : e.target.value === "other"
+                                ? "other"
+                                : "all",
                       )
                     }
                     className="mt-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
@@ -3967,6 +3975,7 @@ export default function AdminDashboardPage() {
                     <option value="cat">貓</option>
                     <option value="dog">狗</option>
                     <option value="bird">雀鳥</option>
+                    <option value="other">其他（兔／龜／倉鼠／爬蟲）</option>
                   </select>
                 </label>
 
@@ -3978,7 +3987,14 @@ export default function AdminDashboardPage() {
                       onChange={(e) =>
                         setPetBreedForm((prev) => ({
                           ...prev,
-                          pet_type: e.target.value === "cat" ? "cat" : e.target.value === "bird" ? "bird" : "dog",
+                          pet_type:
+                            e.target.value === "cat"
+                              ? "cat"
+                              : e.target.value === "bird"
+                                ? "bird"
+                                : e.target.value === "other"
+                                  ? "other"
+                                  : "dog",
                         }))
                       }
                       className="mt-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
@@ -3986,6 +4002,7 @@ export default function AdminDashboardPage() {
                       <option value="dog">狗</option>
                       <option value="cat">貓</option>
                       <option value="bird">雀鳥</option>
+                      <option value="other">其他（兔／龜／倉鼠／爬蟲）</option>
                     </select>
                   </label>
                   <label className="block w-full md:w-auto">
@@ -4024,7 +4041,7 @@ export default function AdminDashboardPage() {
               <div className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
                 {/* Desktop Table */}
                 <div className="hidden md:block">
-                  <div className="grid grid-cols-[84px_70px_1fr_190px] gap-2 bg-slate-100 px-4 py-3 text-xs font-black text-slate-700">
+                  <div className="grid grid-cols-[72px_150px_1fr_190px] gap-2 bg-slate-100 px-4 py-3 text-xs font-black text-slate-700">
                     <div>排序</div>
                     <div>大類</div>
                     <div>品種</div>
@@ -4044,7 +4061,7 @@ export default function AdminDashboardPage() {
                         return (
                           <div
                             key={row.id}
-                            className="grid grid-cols-[84px_70px_1fr_190px] items-center gap-2 border-t border-slate-100 px-4 py-3 text-sm"
+                            className="grid grid-cols-[72px_150px_1fr_190px] items-center gap-2 border-t border-slate-100 px-4 py-3 text-sm"
                           >
                             <div className="font-black text-slate-900">{row.sort_order}</div>
                             <div className="font-semibold text-slate-700">{label}</div>

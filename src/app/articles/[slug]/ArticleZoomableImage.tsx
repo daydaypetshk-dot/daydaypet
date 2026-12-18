@@ -7,11 +7,13 @@ type Props = {
   src: string;
   alt: string;
   caption?: string;
+  variant?: "body" | "cover";
 };
 
-export default function ArticleZoomableImage({ src, alt, caption }: Props) {
+export default function ArticleZoomableImage({ src, alt, caption, variant = "body" }: Props) {
   const [open, setOpen] = useState(false);
   const [scale, setScale] = useState(1);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -27,9 +29,26 @@ export default function ArticleZoomableImage({ src, alt, caption }: Props) {
     setOpen(true);
   };
 
+  if (loadFailed) {
+    if (variant === "cover") {
+      return (
+        <div className="flex aspect-[16/9] max-h-[360px] w-full items-center justify-center bg-gradient-to-br from-emerald-50 to-amber-50 text-5xl">
+          📚
+        </div>
+      );
+    }
+    return null;
+  }
+
   return (
     <>
-      <figure className="my-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/70">
+      <figure
+        className={
+          variant === "cover"
+            ? "overflow-hidden bg-slate-100"
+            : "my-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/70"
+        }
+      >
         <button
           type="button"
           onClick={handleOpen}
@@ -39,8 +58,14 @@ export default function ArticleZoomableImage({ src, alt, caption }: Props) {
           <img
             src={src}
             alt={alt}
-            className="mx-auto max-h-[680px] w-full object-contain bg-slate-50 transition duration-200 group-hover:opacity-95"
-            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setLoadFailed(true)}
+            className={
+              variant === "cover"
+                ? "max-h-[420px] w-full bg-slate-100 object-cover transition duration-200 group-hover:opacity-95"
+                : "mx-auto max-h-[680px] w-full bg-slate-50 object-contain transition duration-200 group-hover:opacity-95"
+            }
+            loading={variant === "cover" ? "eager" : "lazy"}
           />
           <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-3 py-1.5 text-xs font-black text-white shadow-md backdrop-blur-sm transition group-hover:bg-slate-900">
             🔍 點擊放大檢視

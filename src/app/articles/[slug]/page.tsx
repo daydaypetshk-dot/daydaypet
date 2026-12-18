@@ -64,7 +64,14 @@ export default async function ArticleDetailPage({
   const article = await getArticleBySlug(slug);
   if (!article) notFound();
 
-  const paragraphs = article.content.split(/\r?\n\r?\n+/).filter((p) => p.trim());
+  const normalizedContent = article.content.replace(
+    /([^\n])\n(!\[[^\]]*\]\(https?:\/\/[^\s)]+\))/g,
+    "$1\n\n$2",
+  ).replace(
+    /(!\[[^\]]*\]\(https?:\/\/[^\s)]+\))\n([^\n])/g,
+    "$1\n\n$2",
+  );
+  const paragraphs = normalizedContent.split(/\r?\n\r?\n+/).filter((p) => p.trim());
 
   const parseImageBlock = (block: string): { alt: string; url: string } | null => {
     const trimmed = block.trim();
@@ -122,10 +129,10 @@ export default async function ArticleDetailPage({
 
         <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           {article.cover_image_url ? (
-            <img
+            <ArticleZoomableImage
               src={article.cover_image_url}
               alt={article.title}
-              className="max-h-[420px] w-full object-cover"
+              variant="cover"
             />
           ) : null}
 
