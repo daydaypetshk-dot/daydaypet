@@ -75,11 +75,19 @@ function GuideClusterMarkers({
   onMarkerClick: (id: string) => void;
 }) {
   const map = useMap();
-  const [zoom, setZoom] = useState<number>(() => map.getZoom());
+  const [zoom, setZoom] = useState<number>(() => {
+    const z = map.getZoom();
+    return Number.isFinite(z) ? z : 11;
+  });
 
   useMapEvents({
-    zoomend: () => setZoom(map.getZoom()),
+    zoomend: () => {
+      const z = map.getZoom();
+      if (Number.isFinite(z)) setZoom(z);
+    },
   });
+
+  const safeZoom = Number.isFinite(zoom) ? zoom : 11;
 
   const clustered = useMemo(() => {
     const valid = guidePlaces
@@ -91,7 +99,7 @@ function GuideClusterMarkers({
       })
       .filter((x): x is { id: string; lat: number; lng: number } => x !== null);
 
-    if (zoom >= 15 || valid.length <= 12) {
+    if (safeZoom >= 15 || valid.length <= 12) {
       return valid.map((item) => ({
         key: item.id,
         count: 1,
@@ -101,7 +109,7 @@ function GuideClusterMarkers({
       }));
     }
 
-    const cellSize = 0.022 / Math.pow(2, Math.max(0, zoom - 11));
+    const cellSize = 0.022 / Math.pow(2, Math.max(0, safeZoom - 11));
     const buckets = new Map<string, { items: Array<{ id: string; lat: number; lng: number }>; sumLat: number; sumLng: number }>();
 
     for (const item of valid) {
@@ -125,11 +133,12 @@ function GuideClusterMarkers({
       lng: bucket.sumLng / bucket.items.length,
       singleId: bucket.items.length === 1 ? bucket.items[0].id : null,
     }));
-  }, [guidePlaces, zoom]);
+  }, [guidePlaces, safeZoom]);
 
   return (
     <>
       {clustered.map((entry) => {
+        if (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lng)) return null;
         if (entry.singleId) {
           const markerIcon = guideIconByPlaceId.get(entry.singleId);
           if (!markerIcon) return null;
@@ -151,7 +160,7 @@ function GuideClusterMarkers({
             icon={buildClusterIcon(entry.count)}
             eventHandlers={{
               click: () => {
-                map.setView([entry.lat, entry.lng], Math.min(zoom + 2, 16), { animate: true });
+                map.setView([entry.lat, entry.lng], Math.min(safeZoom + 2, 16), { animate: true });
               },
             }}
           />

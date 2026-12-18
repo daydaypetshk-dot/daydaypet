@@ -557,7 +557,7 @@ export async function POST(req: Request) {
       lost_time: parsed.lost_time || item.lostTime || new Date().toISOString(),
       features: parsed.features || item.features || "",
       phone: finalPhone,
-      enable_privacy: true,
+      enable_privacy: false,
       image_url: storedImageUrl,
       source_url: item.sourceUrl,
       source_type: webhookSourceType,

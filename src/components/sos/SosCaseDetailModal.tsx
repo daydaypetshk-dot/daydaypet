@@ -6,6 +6,7 @@ import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import { downloadStoryPng } from "@/components/PosterGenerator";
 import { formatHongKongDateTime, type SosCase } from "@/components/sos/SosListPrimitives";
 import { getContactActionTarget } from "@/lib/pets/contact-identity";
+import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
 import { buildSosSocialPostCopy } from "@/lib/pets/social-copy";
 
 type SosCaseDetailModalProps = {
@@ -107,12 +108,13 @@ export default function SosCaseDetailModal({
     : "";
   const sourceHref = String(pet.sourceUrl || "").trim();
   const canOpenSourceHref = /^https?:\/\//i.test(sourceHref);
-  const isPrivacyProtectionEnabled = pet.enablePrivacy !== false;
+  const isPublicRepost = /^repost_/i.test(String(pet.contactIdentityType || "").trim());
+  const isPrivacyProtectionEnabled = !isPublicRepost && pet.enablePrivacy === true;
   const featureText = (() => {
     const t = String(pet.features || "").replace(/\uFFFC/g, "").trim();
     if (!t) return "暫無描述";
     if (/^(na|n\/a|null|nil|無|未知)$/i.test(t)) return "暫無描述";
-    return t;
+    return isPrivacyProtectionEnabled ? maskPhoneNumbersInText(t) : t;
   })();
 
   return (
@@ -168,14 +170,20 @@ export default function SosCaseDetailModal({
                         ) : null}
                       </div>
                       <div className="rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
-                        <div className="text-sm font-bold text-slate-600">📞 聯絡方式</div>
+                        <div className="text-sm font-bold text-slate-600">
+                          {isPublicRepost
+                            ? "📞 原帖公開聯絡方法"
+                            : isPrivacyProtectionEnabled
+                              ? "📞 主人已隱藏聯絡電話"
+                              : "📞 聯絡方式"}
+                        </div>
                         <div className="mt-1.5 text-base font-bold leading-relaxed text-red-700">
                           {!whatsappHref && !telHref
                             ? canOpenSourceHref
-                              ? "報料人未留電話，請按下方「🧾 主 post / 原貼文連結」或提交目擊回報聯絡。"
+                              ? "原帖未留電話，請按下方「🧾 主 post / 原貼文連結」或提交目擊回報聯絡。"
                               : "報料人未留電話，請於下方「實時目擊時間軸」提交最新線索。"
                             : isPrivacyProtectionEnabled
-                              ? `已啟用防騙隱私保護，請按下方綠色「WhatsApp ${contactTarget}」按鈕聯絡。`
+                              ? `主人已隱藏聯絡電話，請按下方綠色「WhatsApp ${contactTarget}」按鈕聯絡或提交目擊回報。`
                               : pet.phone}
                         </div>
                       </div>

@@ -27,3 +27,35 @@ export function maskPhoneDisplay(phone: string | null | undefined): string {
   }
   return phone ? "（已隱藏）" : "";
 }
+
+/**
+ * Returns true if a case is a Facebook / public social media repost whose original post already
+ * publicly lists contact details (so we label it "原帖公開聯絡方法" and do NOT hide/mask numbers).
+ */
+export function isPublicRepostCase(pet: {
+  source_type?: string | null;
+  source_link?: string | null;
+  source_url?: string | null;
+  user_id?: string | null;
+}): boolean {
+  const st = String(pet.source_type || "").trim().toLowerCase();
+  if (st.startsWith("repost_")) return true;
+  if (!pet.user_id && /^https?:\/\//i.test(String(pet.source_link || pet.source_url || "").trim())) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true ONLY when a user-submitted case explicitly chose to hide their phone number.
+ */
+export function shouldHidePetPhone(pet: {
+  enable_privacy?: boolean | null;
+  source_type?: string | null;
+  source_link?: string | null;
+  source_url?: string | null;
+  user_id?: string | null;
+}): boolean {
+  if (isPublicRepostCase(pet)) return false;
+  return pet.enable_privacy === true;
+}

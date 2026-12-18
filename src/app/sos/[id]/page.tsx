@@ -7,7 +7,7 @@ import { headers } from "next/headers";
 import SosShareRedirect from "./SosShareRedirect";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getDisplayAddress } from "@/lib/pets/display";
-import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
+import { maskPhoneNumbersInText, shouldHidePetPhone } from "@/lib/pets/phone-mask";
 
 type PetShareRow = {
   id: string;
@@ -19,6 +19,11 @@ type PetShareRow = {
   features: string | null;
   case_type: string | null;
   status: string | null;
+  enable_privacy: boolean | null;
+  source_type: string | null;
+  source_url: string | null;
+  source_link: string | null;
+  user_id: string | null;
 };
 
 async function getRequestOrigin() {
@@ -34,7 +39,7 @@ async function fetchPetRow(id: string) {
   const admin = supabaseAdmin();
   const { data } = await admin
     .from("pets")
-    .select("id,pet_name,location,manual_address,image_url,lost_time,features,case_type,status")
+    .select("id,pet_name,location,manual_address,image_url,lost_time,features,case_type,status,enable_privacy,source_type,source_url,source_link,user_id")
     .eq("id", id)
     .maybeSingle();
   return (data ?? null) as PetShareRow | null;
@@ -58,7 +63,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   const locationName = pet ? getDisplayAddress(pet.location || "", pet.manual_address) : "";
   const locPrefix = locationName ? `${locationName}` : "香港";
-  const featureText = maskPhoneNumbersInText(String(pet?.features || "").replace(/\uFFFC/g, "").trim());
+  const rawFeature = String(pet?.features || "").replace(/\uFFFC/g, "").trim();
+  const featureText = pet && shouldHidePetPhone(pet) ? maskPhoneNumbersInText(rawFeature) : rawFeature;
   const isReunited = pet?.status === "reunited" || pet?.status === "resolved";
   const caseType = String(pet?.case_type || "lost").toLowerCase();
 

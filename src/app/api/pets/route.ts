@@ -7,7 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { toImageProxyUrl } from "@/lib/image-proxy";
-import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
+import { maskPhoneNumbersInText, shouldHidePetPhone } from "@/lib/pets/phone-mask";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { type PetInsert } from "@/lib/pets/db";
@@ -33,11 +33,16 @@ export async function GET() {
       image_url?: string | null;
       features?: string | null;
       enable_privacy?: boolean | null;
+      source_type?: string | null;
+      source_link?: string | null;
+      source_url?: string | null;
+      user_id?: string | null;
       timeline?: Array<{ text?: string; imageUrl?: string | null }> | null;
     };
-    const shouldMask = row.enable_privacy !== false;
+    const shouldMask = shouldHidePetPhone(row);
     return {
       ...item,
+      enable_privacy: shouldMask,
       features: shouldMask ? maskPhoneNumbersInText(row.features) : row.features,
       image_url: toImageProxyUrl(row.image_url),
       timeline: Array.isArray(row.timeline)
