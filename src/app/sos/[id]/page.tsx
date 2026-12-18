@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import SosShareRedirect from "./SosShareRedirect";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getDisplayAddress } from "@/lib/pets/display";
+import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
 
 type PetShareRow = {
   id: string;
@@ -57,8 +58,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   const locationName = pet ? getDisplayAddress(pet.location || "", pet.manual_address) : "";
   const locPrefix = locationName ? `${locationName}` : "香港";
-  const featureText = String(pet?.features || "").replace(/\uFFFC/g, "").trim();
-  const isReunited = pet?.status === "reunited";
+  const featureText = maskPhoneNumbersInText(String(pet?.features || "").replace(/\uFFFC/g, "").trim());
+  const isReunited = pet?.status === "reunited" || pet?.status === "resolved";
   const caseType = String(pet?.case_type || "lost").toLowerCase();
 
   let title = "🚨【日日寵】香港 SOS 尋寵地圖";

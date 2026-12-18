@@ -103,7 +103,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   const mobileTabClass = (key: Exclude<NavKey, "none">) =>
     [
-      "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-2 text-xs font-bold shadow-sm transition",
+      "inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-1.5 text-xs font-bold shadow-sm transition",
       activeNav === key
         ? ACTIVE_BG[key]
         : "bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200/80",
@@ -165,11 +165,11 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
           {!user ? (
             <Link
-              href="/?mode=sos"
-              className="rounded-2xl bg-slate-900 px-3 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10 hover:bg-slate-800"
+              href="/?mode=sos&login=1"
+              className="rounded-2xl bg-slate-900 px-3.5 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10 hover:bg-slate-800"
               aria-label="登入或註冊"
             >
-              👤 帳號
+              👤 登入
             </Link>
           ) : (
             <div className="relative">
@@ -216,6 +216,13 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                   >
                     🏪 商戶管理中心
                   </Link>
+                  <Link
+                    href="/auth/reset-password"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-700 hover:bg-slate-50"
+                  >
+                    🔑 設定／更改密碼
+                  </Link>
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
@@ -230,15 +237,15 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
         </div>
       </div>
 
-      {/* 手機及平板版 Header (<1280px)：與主頁完全一致 */}
-      <div className="flex w-full flex-col gap-2 px-3 py-2 sm:px-5 xl:hidden">
+      {/* 手機及平板版 Header (<1280px)：精簡高度，與主頁一致 */}
+      <div className="flex w-full flex-col gap-1.5 px-3 py-1.5 sm:px-5 xl:hidden">
         <div className="flex w-full items-center justify-between">
           <Link href="/" className="flex shrink-0 items-center justify-start">
             <img
               key={`m-${effectiveLogoUrl}`}
               src={effectiveLogoUrl}
               alt="日日寵"
-              className="h-12 w-auto object-contain"
+              className="h-10 w-auto object-contain"
               loading="eager"
             />
           </Link>
@@ -263,11 +270,12 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
             {!user ? (
               <Link
-                href="/?mode=sos"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-900 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
+                href="/?mode=sos&login=1"
+                className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-900 px-2.5 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
                 aria-label="登入或註冊"
               >
-                👤
+                <span>👤</span>
+                <span>登入</span>
               </Link>
             ) : (
               <div className="relative">

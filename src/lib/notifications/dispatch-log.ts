@@ -6,6 +6,7 @@ export type NotificationDispatchChannel =
   | "whatsapp_admin_pending_report"
   | "whatsapp_reporter_approved"
   | "email_reporter_approved"
+  | "email_reporter_rejected"
   | "email_case_reunited"
   | "email_owner_sighting";
 export type NotificationDispatchStatus = "sent" | "skipped_rate_limited" | "failed";

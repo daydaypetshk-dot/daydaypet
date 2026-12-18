@@ -36,7 +36,7 @@ type AdminMapFocus = {
   center: [number, number];
   zoom?: number;
 };
-type BoardItems = Record<TabKey, PetRow[]>;
+type BoardItems = Record<"approved" | "pending" | "resolved", PetRow[]>;
 type WhatsAppBridgeStatus = {
   enabled: boolean;
   state: string;
@@ -416,6 +416,115 @@ export default function AdminDashboardPage() {
   const [loadingList, setLoadingList] = useState(false);
   const [selectedPetIds, setSelectedPetIds] = useState<string[]>([]);
   const [adminSosSearch, setAdminSosSearch] = useState("");
+  const [rejectedPets, setRejectedPets] = useState<Array<{
+    id: string;
+    user_id: string | null;
+    user_email: string | null;
+    pet_name: string;
+    district: string | null;
+    location: string;
+    lost_time: string;
+    features: string;
+    phone: string;
+    image_url: string;
+    rejection_reason: string;
+    rejected_at: string;
+    rejected_by: string;
+  }>>([]);
+  const [rejectModalPet, setRejectModalPet] = useState<PetRow | null>(null);
+  const [rejectReasonCode, setRejectReasonCode] = useState<string>("duplicate");
+  const [rejectCustomReason, setRejectCustomReason] = useState<string>("");
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
+
+  const loadRejectedPets = async () => {
+    try {
+      const res = await fetch("/api/admin/reject-pet", { cache: "no-store" });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; items?: any[] } | null;
+      if (res.ok && json?.ok && Array.isArray(json.items)) {
+        setRejectedPets(json.items);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    void loadRejectedPets();
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = (sp.get("tab") || "").trim().toLowerCase();
+    const caseParam = (sp.get("case") || "").trim();
+    if (tabParam === "merchant-claims" || tabParam === "merchants") {
+      setActiveDashboardTab("merchants");
+    } else if (tabParam === "guide-submissions" || tabParam === "submissions") {
+      setActiveDashboardTab("submissions");
+    } else if (tabParam === "pending" || tabParam === "approved" || tabParam === "resolved" || tabParam === "rejected") {
+      setActiveDashboardTab("board");
+      setTab(tabParam as TabKey);
+    }
+    if (caseParam) {
+      setAdminSosSearch(caseParam);
+    }
+  }, []);
+
+  const submitRejectPet = async () => {
+    if (!rejectModalPet || rejectSubmitting) return;
+    if (rejectReasonCode === "custom" && !rejectCustomReason.trim()) {
+      showToast("請輸入自訂未通過原因。");
+      return;
+    }
+    setRejectSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/reject-pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: rejectModalPet.id,
+          reasonCode: rejectReasonCode,
+          customReason: rejectCustomReason.trim(),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; emailed?: boolean } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "操作失敗");
+      setBoardItems((prev) => ({
+        approved: prev.approved.filter((p) => p.id !== rejectModalPet.id),
+        pending: prev.pending.filter((p) => p.id !== rejectModalPet.id),
+        resolved: prev.resolved.filter((p) => p.id !== rejectModalPet.id),
+      }));
+      setRejectModalPet(null);
+      setRejectCustomReason("");
+      void loadRejectedPets();
+      showToast(
+        json.emailed
+          ? "✅ 已標記為「未通過」，並已透過日日寵電郵通知用戶原因。"
+          : "✅ 已標記為「未通過」並留底紀錄（該用戶無電郵）。",
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "操作失敗");
+    } finally {
+      setRejectSubmitting(false);
+    }
+  };
+
+  const deleteSightingEntry = async (petId: string, sightingId?: string, index?: number) => {
+    const ok = window.confirm("確定要即時刪除此目擊時間軸紀錄嗎？");
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/pets/${encodeURIComponent(petId)}/timeline`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sightingId ? { sightingId } : { index }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; timeline?: PetTimelineItem[]; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除目擊失敗");
+      setBoardItems((prev) => ({
+        approved: prev.approved.map((p) => (p.id === petId ? { ...p, timeline: json.timeline ?? [] } : p)),
+        pending: prev.pending.map((p) => (p.id === petId ? { ...p, timeline: json.timeline ?? [] } : p)),
+        resolved: prev.resolved.map((p) => (p.id === petId ? { ...p, timeline: json.timeline ?? [] } : p)),
+      }));
+      showToast("🗑️ 已即時刪除該條目擊紀錄。");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "刪除目擊失敗");
+    }
+  };
   const [bulkDeletingPets, setBulkDeletingPets] = useState(false);
   const [bulkApprovingPets, setBulkApprovingPets] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItems>({
@@ -624,7 +733,7 @@ export default function AdminDashboardPage() {
     }, 2800);
   };
 
-  const items = boardItems[tab];
+  const items = tab === "rejected" ? [] : boardItems[tab];
 
   const GUIDE_PLACES_PAGE_SIZE = 20;
   const STAGED_PLACES_PAGE_SIZE = 20;
@@ -3090,7 +3199,7 @@ export default function AdminDashboardPage() {
       showToast("社交媒體轉貼案件請補上原帖連結。");
       return;
     }
-    const nextStatus: PetStatus = approveAfterSave ? "approved" : editingPet.status;
+    const nextStatus: PetStatus = editingPet.status === "resolved" ? "resolved" : approveAfterSave ? "approved" : editingPet.status;
     if (nextStatus === "approved" && !hasCoordinates) {
       showToast("批准上線前，請先補全有效座標。");
       return;
@@ -6608,7 +6717,76 @@ export default function AdminDashboardPage() {
               >
                 🎉 已尋回 / 結案
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("rejected");
+                  void loadRejectedPets();
+                }}
+                className={[
+                  "rounded-full px-4 py-2 text-sm font-black",
+                  tab === "rejected" ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-700",
+                ].join(" ")}
+              >
+                ❌ 未通過（{rejectedPets.length}）
+              </button>
             </div>
+
+            {tab === "rejected" ? (
+              <div className="mt-4 space-y-3">
+                {rejectedPets.length === 0 ? (
+                  <div className="rounded-2xl bg-slate-50 px-4 py-8 text-center text-sm font-semibold text-slate-500">
+                    目前沒有未通過嘅市民報料紀錄。
+                  </div>
+                ) : (
+                  rejectedPets
+                    .filter((r) => {
+                      const q = adminSosSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return `${r.id} ${r.pet_name} ${r.location} ${r.user_email || ""} ${r.rejection_reason}`.toLowerCase().includes(q);
+                    })
+                    .map((r) => {
+                      const digits = String(r.phone || "").replace(/\D/g, "");
+                      const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
+                      const waUrl =
+                        digits.length >= 8
+                          ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(`你好，我哋係日日寵 DayDayPet。關於你提交嘅「${r.pet_name}」報料未通過審核（原因：${r.rejection_reason}），如有需要補充資料歡迎直接回覆。`)}`
+                          : null;
+                      return (
+                        <div key={r.id} className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-base font-black text-slate-900">{r.pet_name}</span>
+                                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-black text-rose-800">
+                                  ❌ 未通過
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-rose-800">原因：{r.rejection_reason}</div>
+                              <div className="text-xs font-semibold text-slate-600">
+                                📍 {r.location || "未填地點"} ｜ ⏰ {r.lost_time || "未填時間"}
+                              </div>
+                              <div className="text-xs font-semibold text-slate-500">
+                                🙋 報料人電郵：{r.user_email || "未留電郵"} ｜ 審核人：{r.rejected_by}
+                              </div>
+                            </div>
+                            {waUrl ? (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#25D366] px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-[#1fb858]"
+                              >
+                                💬 WhatsApp 聯絡報料人
+                              </a>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            ) : null}
 
             {items.length > 0 && !loadingList ? (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-2.5">
@@ -6837,6 +7015,33 @@ export default function AdminDashboardPage() {
                             <div className="mt-1 line-clamp-2 text-xs font-medium text-slate-700">
                               ✨ {p.features}
                             </div>
+                            {Array.isArray(p.timeline) &&
+                            p.timeline.filter((e) => !/^(?:🐱|🌐)\s*來源：/.test(String(e?.text || "").trim())).length > 0 ? (
+                              <details className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs">
+                                <summary className="cursor-pointer font-black text-amber-900 select-none">
+                                  👀 目擊時間軸（{p.timeline.filter((e) => !/^(?:🐱|🌐)\s*來源：/.test(String(e?.text || "").trim())).length} 條・可一鍵刪除）
+                                </summary>
+                                <div className="mt-2 space-y-1.5">
+                                  {p.timeline.map((ev, evIdx) => {
+                                    if (/^(?:🐱|🌐)\s*來源：/.test(String(ev?.text || "").trim())) return null;
+                                    return (
+                                      <div key={ev.id || `tl-${evIdx}`} className="flex items-start justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-amber-200/70">
+                                        <div className="min-w-0 flex-1 text-[11px] font-semibold text-slate-800">
+                                          <span className="font-black text-amber-800">{ev.time}</span>：{ev.text}
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => void deleteSightingEntry(p.id, ev.id, evIdx)}
+                                          className="shrink-0 rounded-lg bg-rose-100 px-2 py-1 text-[10px] font-black text-rose-700 hover:bg-rose-200"
+                                        >
+                                          🗑️ 刪除
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </details>
+                            ) : null}
                             {Number.isFinite(p.latitude) && Number.isFinite(p.longitude) ? (
                               <div className="mt-1 truncate text-[11px] font-bold text-emerald-700">
                                 已定位：{p.latitude?.toFixed(5)}, {p.longitude?.toFixed(5)}
@@ -6908,15 +7113,21 @@ export default function AdminDashboardPage() {
                               </button>
                             </>
                           ) : null}
-                          {Array.isArray(p.timeline) &&
-                          p.status !== "resolved" &&
-                          p.timeline.some((e) => String(e?.text || "").includes("回報疑似已尋回")) ? (
+                          {p.status !== "resolved" ? (
                             <button
                               type="button"
                               onClick={() => void onConfirmReunited(p)}
-                              className="rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
+                              className={
+                                Array.isArray(p.timeline) &&
+                                p.timeline.some((e) => String(e?.text || "").includes("回報疑似已尋回"))
+                                  ? "rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 shadow-sm transition hover:bg-amber-400"
+                                  : "rounded-xl bg-sky-600 px-3 py-2 text-xs font-black text-white shadow-sm transition hover:bg-sky-700"
+                              }
                             >
-                              🎉 確認已尋回結案
+                              {Array.isArray(p.timeline) &&
+                              p.timeline.some((e) => String(e?.text || "").includes("回報疑似已尋回"))
+                                ? "🎉 確認已尋回結案"
+                                : "🎉 標記已尋回"}
                             </button>
                           ) : null}
                           {(() => {
@@ -6957,13 +7168,27 @@ export default function AdminDashboardPage() {
                               </div>
                             );
                           })()}
-                          <button
-                            type="button"
-                            onClick={() => onDelete(p.id)}
-                            className="rounded-xl bg-red-600 px-3 py-2 text-xs font-black text-white"
-                          >
-                            {tab === "pending" ? "❌ 拒絕" : "❌ 刪除"}
-                          </button>
+                          {tab === "pending" && p.user_id && !/^repost_/i.test(String(p.source_type || "")) ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectModalPet(p);
+                                setRejectReasonCode("duplicate");
+                                setRejectCustomReason("");
+                              }}
+                              className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-black text-white shadow-sm hover:bg-rose-700"
+                            >
+                              ❌ 未通過（選原因）
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onDelete(p.id)}
+                              className="rounded-xl bg-red-600 px-3 py-2 text-xs font-black text-white"
+                            >
+                              {tab === "pending" ? "❌ 拒絕刪除" : "❌ 刪除"}
+                            </button>
+                          )}
                         </div>
                       </div>
                       );
@@ -7981,9 +8206,78 @@ export default function AdminDashboardPage() {
                     ? "儲存中…"
                     : editingUploadingImage
                       ? "等待圖片上傳…"
-                      : "✅ 儲存並直接批准上線"}
+                      : editingPet.status === "resolved" ? "🎉 儲存並標記已尋回" : "✅ 儲存並直接批准上線"}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {rejectModalPet ? (
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={() => setRejectModalPet(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-lg font-black text-slate-900">❌ 標記報料為「未通過」</div>
+            <p className="mt-1 text-xs font-semibold text-slate-600">
+              毛孩：{rejectModalPet.pet_name}（系統會保留紀錄並自動由「日日寵 DayDayPet」寄電郵通知報料人原因）
+            </p>
+            <div className="mt-4 space-y-2">
+              {[
+                { code: "duplicate", label: "此個案在尋寵地圖已有（唔會叫佢再交）" },
+                { code: "insufficient_info", label: "資料不足，請補充地點／相片／聯絡方法" },
+                { code: "blurry_photo", label: "相片唔清晰，請重新上載" },
+                { code: "custom", label: "自訂原因" },
+              ].map((opt) => (
+                <label
+                  key={opt.code}
+                  className={[
+                    "flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-sm font-bold",
+                    rejectReasonCode === opt.code
+                      ? "border-rose-500 bg-rose-50 text-rose-900"
+                      : "border-slate-200 bg-white text-slate-800",
+                  ].join(" ")}
+                >
+                  <input
+                    type="radio"
+                    name="rejectReason"
+                    checked={rejectReasonCode === opt.code}
+                    onChange={() => setRejectReasonCode(opt.code)}
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+            {rejectReasonCode === "custom" ? (
+              <textarea
+                rows={3}
+                value={rejectCustomReason}
+                onChange={(e) => setRejectCustomReason(e.target.value)}
+                placeholder="輸入未通過原因（會電郵通知報料人）..."
+                className="mt-3 w-full rounded-2xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-rose-500"
+              />
+            ) : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectModalPet(null)}
+                className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-200"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void submitRejectPet()}
+                disabled={rejectSubmitting}
+                className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+              >
+                {rejectSubmitting ? "處理中..." : "確認未通過並通知用戶"}
+              </button>
             </div>
           </div>
         </div>

@@ -175,6 +175,10 @@ export default function GuideSubmissionModal({
       setErrorMsg("商戶申請入駐請至少留低聯絡電話／WhatsApp 或電郵方便核實通知。");
       return;
     }
+    if (isMerchantNew && !photoUrl) {
+      setErrorMsg("為核實你係店舖負責人，商戶入駐請先上載至少一張證明相片（商業登記證副本、店面連招牌相片或商戶名片）。");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -449,7 +453,7 @@ export default function GuideSubmissionModal({
                         </option>
                       )}
                       {isNonLocationService && <option value="全港適用">全港適用</option>}
-                      {DISTRICTS_HK.map((d) => (
+                      {DISTRICTS_HK.filter((d) => d !== "全港").map((d) => (
                         <option key={d} value={d}>
                           {d}
                         </option>
@@ -529,8 +533,15 @@ export default function GuideSubmissionModal({
 
                 <div>
                   <label className="mb-1 block text-xs font-black text-slate-700">
-                    店面／服務封面相片（選填・支援手機相簿，上限 5MB）
+                    {isMerchantNew
+                      ? "商戶證明相片 *（商業登記證副本、店面連招牌相或名片・上限 5MB）"
+                      : "店面／服務封面相片（選填・支援手機相簿，上限 5MB）"}
                   </label>
+                  {isMerchantNew ? (
+                    <p className="mb-1.5 text-[11px] font-semibold text-amber-800">
+                      為核實你係店舖負責人，請上載商業登記證（可遮號碼尾段）或店面招牌相，核實用途，敏感文件不會公開。
+                    </p>
+                  ) : null}
                   {photoUrl ? (
                     <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-2.5">
                       <img

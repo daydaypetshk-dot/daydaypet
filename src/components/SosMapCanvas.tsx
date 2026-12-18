@@ -1,6 +1,8 @@
 "use client";
 
-import { Circle, MapContainer, Marker, TileLayer } from "react-leaflet";
+import { useMemo, useState } from "react";
+import L from "leaflet";
+import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { DivIcon } from "leaflet";
 
 import MapClickCapture from "@/components/MapClickCapture";
@@ -52,6 +54,112 @@ export type SosMapCanvasProps = {
   myLocationAccuracyMeters?: number | null;
   myLocationIcon?: DivIcon | null;
 };
+
+function buildClusterIcon(count: number): DivIcon {
+  const size = count >= 50 ? 44 : count >= 10 ? 38 : 34;
+  return L.divIcon({
+    className: "guide-cluster-pin",
+    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:#059669;color:#ffffff;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(5,150,105,0.4);">${count}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+
+function GuideClusterMarkers({
+  guidePlaces,
+  guideIconByPlaceId,
+  onMarkerClick,
+}: {
+  guidePlaces: Array<{ id: string; position: [number, number] }>;
+  guideIconByPlaceId: Map<string, DivIcon>;
+  onMarkerClick: (id: string) => void;
+}) {
+  const map = useMap();
+  const [zoom, setZoom] = useState<number>(() => map.getZoom());
+
+  useMapEvents({
+    zoomend: () => setZoom(map.getZoom()),
+  });
+
+  const clustered = useMemo(() => {
+    const valid = guidePlaces
+      .map((place) => {
+        const lat = parseLeafletCoordinate(place.position?.[0]);
+        const lng = parseLeafletCoordinate(place.position?.[1]);
+        if (lat == null || lng == null) return null;
+        return { id: place.id, lat, lng };
+      })
+      .filter((x): x is { id: string; lat: number; lng: number } => x !== null);
+
+    if (zoom >= 15 || valid.length <= 12) {
+      return valid.map((item) => ({
+        key: item.id,
+        count: 1,
+        lat: item.lat,
+        lng: item.lng,
+        singleId: item.id,
+      }));
+    }
+
+    const cellSize = 0.022 / Math.pow(2, Math.max(0, zoom - 11));
+    const buckets = new Map<string, { items: Array<{ id: string; lat: number; lng: number }>; sumLat: number; sumLng: number }>();
+
+    for (const item of valid) {
+      const gx = Math.floor(item.lat / cellSize);
+      const gy = Math.floor(item.lng / cellSize);
+      const key = `${gx}:${gy}`;
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.items.push(item);
+        existing.sumLat += item.lat;
+        existing.sumLng += item.lng;
+      } else {
+        buckets.set(key, { items: [item], sumLat: item.lat, sumLng: item.lng });
+      }
+    }
+
+    return Array.from(buckets.entries()).map(([key, bucket]) => ({
+      key: bucket.items.length === 1 ? bucket.items[0].id : `cluster:${key}:${bucket.items.length}`,
+      count: bucket.items.length,
+      lat: bucket.sumLat / bucket.items.length,
+      lng: bucket.sumLng / bucket.items.length,
+      singleId: bucket.items.length === 1 ? bucket.items[0].id : null,
+    }));
+  }, [guidePlaces, zoom]);
+
+  return (
+    <>
+      {clustered.map((entry) => {
+        if (entry.singleId) {
+          const markerIcon = guideIconByPlaceId.get(entry.singleId);
+          if (!markerIcon) return null;
+          return (
+            <Marker
+              key={entry.singleId}
+              position={[entry.lat, entry.lng]}
+              icon={markerIcon}
+              eventHandlers={{
+                click: () => onMarkerClick(entry.singleId!),
+              }}
+            />
+          );
+        }
+        return (
+          <Marker
+            key={entry.key}
+            position={[entry.lat, entry.lng]}
+            icon={buildClusterIcon(entry.count)}
+            eventHandlers={{
+              click: () => {
+                map.setView([entry.lat, entry.lng], Math.min(zoom + 2, 16), { animate: true });
+              },
+            }}
+          />
+        );
+      })}
+    </>
+  );
+}
 
 export default function SosMapCanvas({
   center,
@@ -183,33 +291,11 @@ export default function SosMapCanvas({
         }
       })}
 
-      {safeGuidePlaces.map((place) => {
-        try {
-          const lat = parseLeafletCoordinate(place.position?.[0]);
-          const lng = parseLeafletCoordinate(place.position?.[1]);
-          if (lat == null || lng == null) {
-            console.error("Invalid guide place marker coordinates:", place.id, place.position);
-            return null;
-          }
-
-          const markerIcon = guideIconByPlaceId.get(place.id);
-          if (!markerIcon) return null;
-
-          return (
-            <Marker
-              key={place.id}
-              position={[lat, lng]}
-              icon={markerIcon}
-              eventHandlers={{
-                click: () => onMarkerClick(place.id),
-              }}
-            />
-          );
-        } catch (error) {
-          console.error("Failed to render guide place marker:", place.id, error);
-          return null;
-        }
-      })}
+      <GuideClusterMarkers
+        guidePlaces={safeGuidePlaces}
+        guideIconByPlaceId={guideIconByPlaceId}
+        onMarkerClick={onMarkerClick}
+      />
 
       {(() => {
         const lat = parseLeafletCoordinate(reportMarkerPosition?.[0]);

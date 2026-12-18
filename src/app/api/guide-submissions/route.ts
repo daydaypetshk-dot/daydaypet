@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer } from "@/lib/auth/role";
+import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendAdminWhatsAppAlert } from "@/lib/whatsapp/client";
 
@@ -104,19 +105,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Non-blocking CallMeBot WhatsApp alert to admin
+  const refCode = `DDP-${String(data.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const siteBase = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+  const adminReviewUrl = `${siteBase}/admin/dashboard?tab=guide-submissions&ref=${encodeURIComponent(data.id)}`;
+  const contactEmail = String(body.contact_email ?? "").trim().toLowerCase();
+
+  // Send confirmation email to merchant/applicant from 日日寵 DayDayPet
+  if (contactEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+    await sendDayDayPetEmail({
+      to: contactEmail,
+      from: "日日寵 DayDayPet <info@daydaypethk.com>",
+      replyTo: "info@daydaypethk.com",
+      subject: `日日寵 DayDayPet — 已收到你嘅申請（編號：${refCode}）`,
+      heading: `已收到「${place_name}」嘅申請`,
+      bodyLines: [
+        `多謝你向日日寵 DayDayPet 提交申請！`,
+        `申請編號：${refCode}`,
+        `商戶／地點名稱：${place_name}`,
+        "管理員一般會於 1–2 個工作天內完成核實並透過電郵或 WhatsApp 通知你結果。批核後，你可以用同一個電郵登入「日日寵商戶中心」管理資料。",
+      ],
+      ctaLabel: "前往日日寵商戶中心",
+      ctaUrl: `${siteBase}/merchant`,
+    }).catch(() => {});
+  }
+
+  // Telegram admin notification with direct deep link to this submission
   const typeLabel =
     submission_type === "correction"
       ? "🛠️ 資料更正回報"
       : submission_type === "merchant_new_place"
         ? "🏪 商戶申請上架新店"
         : "📍 會員推薦新地點";
-  const siteBase = String(
-    process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://traedaydaypet2026059um9.vercel.app",
-  ).replace(/\/+$/, "");
   void sendAdminWhatsAppAlert(
-    `【日日寵新通知】${typeLabel}\n名稱：${place_name}\n內容：${details.slice(0, 80)}\n後台審批：${siteBase}/admin/dashboard`,
+    `【日日寵新通知】${typeLabel}\n申請編號：${refCode}\n名稱：${place_name}\n內容：${details.slice(0, 80)}\n🛠️ 直達審批頁：${adminReviewUrl}`,
   ).catch(() => {});
 
-  return NextResponse.json({ ok: true, item: data });
+  return NextResponse.json({ ok: true, item: data, refCode });
 }

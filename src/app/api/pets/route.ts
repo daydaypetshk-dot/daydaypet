@@ -5,14 +5,16 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { toImageProxyUrl } from "@/lib/image-proxy";
+import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { type PetInsert } from "@/lib/pets/db";
 import { withTimeout } from "@/lib/server/promise-timeout";
 import { getSupabaseUserSafely } from "@/lib/supabase/server-auth";
 import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
-import { sendWhatsAppText } from "@/lib/whatsapp/client";
+import { sendAdminWhatsAppAlert, sendWhatsAppText } from "@/lib/whatsapp/client";
 
 const SUPABASE_QUERY_TIMEOUT_MS = 10_000;
 
@@ -26,18 +28,29 @@ export async function GET() {
     .not("longitude", "is", null)
     .order("created_at", { ascending: false });
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  const items = (data ?? []).map((item) => ({
-    ...item,
-    image_url: toImageProxyUrl((item as { image_url?: string | null }).image_url),
-    timeline: Array.isArray((item as { timeline?: unknown }).timeline)
-      ? (item as { timeline: Array<{ text?: string; imageUrl?: string | null }> }).timeline
-          .filter((entry) => !/^(?:🐱|🌐)\s*來源：/.test(String(entry?.text || "").trim()))
-          .map((entry) => ({
-            ...entry,
-            imageUrl: toImageProxyUrl(entry.imageUrl),
-          }))
-      : (item as { timeline?: unknown }).timeline ?? null,
-  }));
+  const items = (data ?? []).map((item) => {
+    const row = item as {
+      image_url?: string | null;
+      features?: string | null;
+      enable_privacy?: boolean | null;
+      timeline?: Array<{ text?: string; imageUrl?: string | null }> | null;
+    };
+    const shouldMask = row.enable_privacy !== false;
+    return {
+      ...item,
+      features: shouldMask ? maskPhoneNumbersInText(row.features) : row.features,
+      image_url: toImageProxyUrl(row.image_url),
+      timeline: Array.isArray(row.timeline)
+        ? row.timeline
+            .filter((entry) => !/^(?:🐱|🌐)\s*來源：/.test(String(entry?.text || "").trim()))
+            .map((entry) => ({
+              ...entry,
+              text: shouldMask ? maskPhoneNumbersInText(entry.text) : entry.text,
+              imageUrl: toImageProxyUrl(entry.imageUrl),
+            }))
+        : row.timeline ?? null,
+    };
+  });
   return Response.json({ items });
 }
 
@@ -50,6 +63,7 @@ type CreateCitizenPetBody = {
   lost_time?: string;
   features?: string;
   phone?: string;
+  reporter_email?: string;
   enable_privacy?: boolean;
   image_url?: string;
   source_url?: string;
@@ -80,15 +94,41 @@ export async function POST(req: NextRequest) {
     });
 
     const authResult = await getSupabaseUserSafely(supabaseAuth, "[pets.create]");
-    if (!authResult.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     let body: CreateCitizenPetBody;
     try {
       body = (await req.json()) as CreateCitizenPetBody;
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const admin = supabaseAdmin();
+    const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+    const reporterEmail = String(body.reporter_email || "").trim().toLowerCase();
+
+    let resolvedUserId: string | null = authResult.user?.id ?? null;
+    let guestConfirmHashedToken: string | null = null;
+
+    if (!resolvedUserId) {
+      if (!reporterEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail)) {
+        return NextResponse.json(
+          { error: "請填寫有效嘅聯絡電郵，以便接收審核通知及管理你嘅報料個案。" },
+          { status: 400 },
+        );
+      }
+      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+        type: "magiclink",
+        email: reporterEmail,
+        options: { redirectTo: siteUrl },
+      });
+      if (linkErr || !linkData?.user?.id) {
+        return NextResponse.json(
+          { error: linkErr?.message || "無法建立報料確認連結，請稍後再試。" },
+          { status: 500 },
+        );
+      }
+      resolvedUserId = linkData.user.id;
+      guestConfirmHashedToken = linkData.properties?.hashed_token ?? null;
     }
 
     const petName = String(body.pet_name || "").trim() || "（未命名）";
@@ -121,7 +161,7 @@ export async function POST(req: NextRequest) {
     }
 
     const insertPayload: PetInsert = {
-      user_id: authResult.user.id,
+      user_id: resolvedUserId,
       pet_name: petName,
       pet_type: petType,
       breed,
@@ -142,7 +182,6 @@ export async function POST(req: NextRequest) {
       district: null,
     };
 
-    const admin = supabaseAdmin();
     const { data: inserted, error: insertError } = await withTimeout(
       admin.from("pets").insert(insertPayload).select("id,pet_name,user_id").single(),
       SUPABASE_QUERY_TIMEOUT_MS,
@@ -152,14 +191,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: insertError.message }, { status: 400 });
     }
 
+    if (!authResult.user && reporterEmail && guestConfirmHashedToken) {
+      const confirmUrl = new URL("/auth/confirm", siteUrl);
+      confirmUrl.searchParams.set("token_hash", guestConfirmHashedToken);
+      confirmUrl.searchParams.set("type", "magiclink");
+      confirmUrl.searchParams.set("next", "/");
+      await sendDayDayPetEmail({
+        to: reporterEmail,
+        from: "日日寵 DayDayPet <info@daydaypethk.com>",
+        replyTo: "info@daydaypethk.com",
+        subject: `日日寵 DayDayPet — 已收到你嘅尋寵報料「${petName}」`,
+        heading: `我們已收到「${petName}」嘅尋寵報料`,
+        bodyLines: [
+          `你提交嘅個案「${petName}」已經進入管理員審核隊列，我哋會盡快處理並電郵通知你結果。`,
+          "請點擊下方按鈕確認電郵並開通／登入你嘅日日寵帳戶，之後你可以隨時查看審核進度、補充資料或標記已尋回：",
+        ],
+        ctaLabel: "確認電郵並管理我嘅報料",
+        ctaUrl: confirmUrl.toString(),
+      }).catch(() => {});
+    }
+
+    const adminDeepLink = `${siteUrl}/admin/dashboard?tab=pending&case=${encodeURIComponent(inserted.id)}`;
+    await sendAdminWhatsAppAlert(
+      `🚨【新市民報料待審批】${petName}\n📍 地點：${location || manualAddress}\n⏰ 時間：${lostTime}\n🛠️ 直達後台審批：${adminDeepLink}`,
+    ).catch(() => {});
+
     const settings = await getSystemSettings();
     const adminWhatsappNumber = settings.admin_whatsapp_number.value;
     const adminTemplate = settings.template_admin_notification.value;
-    const origin = req.headers.get("origin") || "http://localhost:3000";
     const adminMessage = renderSystemTemplate(adminTemplate, {
       pet_name: petName,
       description: features || "未提供",
-      admin_url: `${origin}/admin/dashboard`,
+      admin_url: adminDeepLink,
     });
 
     if (adminWhatsappNumber) {
@@ -172,7 +235,7 @@ export async function POST(req: NextRequest) {
           channel: "whatsapp_admin_pending_report",
           status: whatsappResult.ok ? "sent" : "failed",
           metadata: {
-            triggeredByUserId: authResult.user.id,
+            triggeredByUserId: resolvedUserId,
             receiverLabel: "管理員 WhatsApp",
             receiverContact: adminWhatsappNumber,
             templateKey: "template_admin_notification",
@@ -186,7 +249,7 @@ export async function POST(req: NextRequest) {
           channel: "whatsapp_admin_pending_report",
           status: "failed",
           metadata: {
-            triggeredByUserId: authResult.user.id,
+            triggeredByUserId: resolvedUserId,
             receiverLabel: "管理員 WhatsApp",
             receiverContact: adminWhatsappNumber,
             templateKey: "template_admin_notification",

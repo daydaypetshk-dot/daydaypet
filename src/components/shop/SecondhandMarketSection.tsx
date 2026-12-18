@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { SecondhandItemRow } from "@/app/api/secondhand/route";
+import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 import { DISTRICTS_HK } from "@/lib/pets/district";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -61,9 +62,43 @@ export default function SecondhandMarketSection() {
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [rulesAgreed, setRulesAgreed] = useState(true);
+  const [rulesAgreed, setRulesAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [inlineLoginOpen, setInlineLoginOpen] = useState(false);
+
+  // Restore & persist secondhand form draft so logging in never loses filled fields
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("daydaypet_secondhand_draft_v1");
+      if (!raw) return;
+      const d = JSON.parse(raw) as Record<string, any>;
+      if (d.title) setTitle(d.title);
+      if (d.category) setCategory(d.category);
+      if (d.condition) setCondition(d.condition);
+      if (typeof d.isFree === "boolean") setIsFree(d.isFree);
+      if (d.priceHkd) setPriceHkd(d.priceHkd);
+      if (d.district) setDistrict(d.district);
+      if (d.tradeMethod) setTradeMethod(d.tradeMethod);
+      if (d.whatsappNumber) setWhatsappNumber(d.whatsappNumber);
+      if (d.contactInfo) setContactInfo(d.contactInfo);
+      if (d.description) setDescription(d.description);
+      if (d.imageUrl) setImageUrl(d.imageUrl);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    try {
+      window.localStorage.setItem(
+        "daydaypet_secondhand_draft_v1",
+        JSON.stringify({
+          title, category, condition, isFree, priceHkd, district,
+          tradeMethod, whatsappNumber, contactInfo, description, imageUrl,
+        }),
+      );
+    } catch {}
+  }, [createOpen, title, category, condition, isFree, priceHkd, district, tradeMethod, whatsappNumber, contactInfo, description, imageUrl]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -307,7 +342,7 @@ export default function SecondhandMarketSection() {
             className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
           >
             <option value="all">全港地區</option>
-            {DISTRICTS_HK.map((d) => (
+            {DISTRICTS_HK.filter((d) => d !== "全港").map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>
@@ -553,6 +588,34 @@ export default function SecondhandMarketSection() {
               onSubmit={(e) => void handlePublish(e)}
               className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6"
             >
+              {!viewerUserId ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left">
+                  <div className="text-sm font-black text-amber-950">
+                    🔑 提示：發佈二手物品需要先登入會員
+                  </div>
+                  <p className="mt-1 text-xs font-semibold leading-relaxed text-amber-900">
+                    你可以先登入再填表，或者填住先——你輸入嘅內容會自動暫存，登入後自動還原，唔使重填。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setInlineLoginOpen((prev) => !prev)}
+                    className="mt-2.5 inline-flex min-h-[44px] items-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-amber-700"
+                  >
+                    {inlineLoginOpen ? "收起登入表單" : "🔑 立即喺度登入（保留已填草稿）"}
+                  </button>
+                  {inlineLoginOpen ? (
+                    <div className="mt-3 rounded-2xl bg-white p-4 ring-1 ring-amber-200">
+                      <UnifiedAuthPanel
+                        context="member"
+                        onSuccessLogin={() => {
+                          setInlineLoginOpen(false);
+                          window.location.reload();
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-black text-slate-700">物品名稱 *</label>
@@ -626,7 +689,7 @@ export default function SecondhandMarketSection() {
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
                   >
                     <option value="全港">全港</option>
-                    {DISTRICTS_HK.map((d) => (
+                    {DISTRICTS_HK.filter((d) => d !== "全港").map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>

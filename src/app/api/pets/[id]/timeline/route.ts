@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { assertAdminServer } from "@/lib/auth/role";
 import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { uploadSightingAttachmentDataUrl } from "@/lib/pets/server-image-upload";
@@ -13,12 +14,15 @@ import { getSupabaseUserSafely } from "@/lib/supabase/server-auth";
 import { getDisplayAddress } from "@/lib/pets/display";
 import { sendDistrictWebPush } from "@/lib/push/server";
 import { withTimeout } from "@/lib/server/promise-timeout";
-import { notifyAdminPendingSightingByWhatsApp, notifyOwnerByWhatsApp } from "@/lib/whatsapp/notify";
+import { sendAdminWhatsAppAlert } from "@/lib/whatsapp/client";
+import { notifyAdminPendingSightingByWhatsApp } from "@/lib/whatsapp/notify";
 
 type Body = {
   time?: string;
   text?: string;
+  location?: string;
   imageDataUrl?: string;
+  reporterEmail?: string;
 };
 
 const DUPLICATE_SUBMIT_WINDOW_MS = 60_000;
@@ -28,12 +32,15 @@ const SUPABASE_QUERY_TIMEOUT_MS = 10_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const normalizeTimeline = (input: unknown) => {
-  if (!Array.isArray(input)) return [] as { time: string; text: string; imageUrl?: string | null }[];
+  if (!Array.isArray(input)) return [] as { id?: string; time: string; text: string; imageUrl?: string | null; externalId?: string; source?: string }[];
   return (input as any[])
     .map((t) => ({
+      ...(typeof t?.id === "string" && t.id ? { id: t.id } : {}),
       time: typeof t?.time === "string" ? t.time : "",
       text: typeof t?.text === "string" ? t.text : "",
       imageUrl: typeof t?.imageUrl === "string" ? t.imageUrl : null,
+      ...(typeof t?.externalId === "string" && t.externalId ? { externalId: t.externalId } : {}),
+      ...(typeof t?.source === "string" && t.source ? { source: t.source } : {}),
     }))
     .filter((t) => t.time.trim() && t.text.trim());
 };
@@ -118,10 +125,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     });
 
     const authResult = await getSupabaseUserSafely(supabaseAuth, "[timeline]");
-    if (!authResult.user) {
-      console.error("[timeline] auth guard rejected request", { petId: id, reason: authResult.reason });
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authedUserId = authResult.user?.id ?? null;
 
     let body: Body;
     try {
@@ -130,10 +134,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
     const time = normalizeSightingTime(String(body.time || ""));
-    const text = String(body.text || "").trim();
+    const locationPart = String(body.location || "").trim();
+    const rawText = String(body.text || "").trim();
+    const text = locationPart && !rawText.includes(locationPart) ? `地點：${locationPart}｜${rawText}` : rawText;
     const imageDataUrl = String(body.imageDataUrl || "").trim();
+    const reporterEmail = String(body.reporterEmail || "").trim().toLowerCase();
     if (!time || !text) {
-      return NextResponse.json({ error: "Missing time/text" }, { status: 400 });
+      return NextResponse.json({ error: "請填寫目擊時間及詳細經過。" }, { status: 400 });
     }
 
     const admin = supabaseAdmin();
@@ -158,45 +165,50 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
 
     const duplicateCutoffIso = new Date(Date.now() - DUPLICATE_SUBMIT_WINDOW_MS).toISOString();
-    const { data: recentUserSighting, error: recentUserSightingError } = await withTimeout(
-      admin
-        .from("pet_sightings")
-        .select("id,created_at")
-        .eq("pet_id", id)
-        .eq("user_id", authResult.user.id)
-        .gt("created_at", duplicateCutoffIso)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      SUPABASE_QUERY_TIMEOUT_MS,
-      "[timeline] duplicate lookup",
-    );
-    if (recentUserSightingError) {
-      console.error("[timeline] duplicate lookup failed", {
-        petId: id,
-        userId: authResult.user.id,
-        error: recentUserSightingError.message,
-      });
-      return NextResponse.json({ error: recentUserSightingError.message }, { status: 400 });
-    }
-    if (recentUserSighting) {
-      return NextResponse.json({ error: "你提交得太頻繁了，請稍後再試" }, { status: 429 });
+    if (authedUserId) {
+      const { data: recentUserSighting, error: recentUserSightingError } = await withTimeout(
+        admin
+          .from("pet_sightings")
+          .select("id,created_at")
+          .eq("pet_id", id)
+          .eq("user_id", authedUserId)
+          .gt("created_at", duplicateCutoffIso)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        SUPABASE_QUERY_TIMEOUT_MS,
+        "[timeline] duplicate lookup",
+      );
+      if (recentUserSightingError) {
+        console.error("[timeline] duplicate lookup failed", {
+          petId: id,
+          userId: authedUserId,
+          error: recentUserSightingError.message,
+        });
+        return NextResponse.json({ error: recentUserSightingError.message }, { status: 400 });
+      }
+      if (recentUserSighting) {
+        return NextResponse.json({ error: "你提交得太頻繁了，請稍後再試" }, { status: 429 });
+      }
     }
 
     const uploadedImageUrl = imageDataUrl
       ? await withTimeout(
           uploadSightingAttachmentDataUrl(imageDataUrl, {
             petId: id,
-            userId: authResult.user.id,
+            userId: authedUserId || "guest",
           }),
           SUPABASE_QUERY_TIMEOUT_MS,
           "[timeline] sighting attachment upload",
         )
       : null;
 
+    const sightingId = `sight-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const nextTimeline = [
       ...normalizeTimeline(row.timeline),
-      uploadedImageUrl ? { time, text, imageUrl: uploadedImageUrl } : { time, text },
+      uploadedImageUrl
+        ? { id: sightingId, time, text, imageUrl: uploadedImageUrl, source: authedUserId ? "member" : "guest" }
+        : { id: sightingId, time, text, source: authedUserId ? "member" : "guest" },
     ];
     const { data: updated, error: updateError } = await withTimeout(
       admin.from("pets").update({ timeline: nextTimeline }).eq("id", id).select("timeline").single(),
@@ -206,36 +218,74 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (updateError) {
       console.error("[timeline] pets.timeline update failed", {
         petId: id,
-        userId: authResult.user.id,
+        userId: authedUserId,
         error: updateError.message,
       });
       return NextResponse.json({ error: updateError.message }, { status: 400 });
     }
 
-    const { error: sightingError } = await withTimeout(
-      admin.from("pet_sightings").insert({
-        pet_id: id,
-        user_id: authResult.user.id,
-        sighting_time: time,
-        content: text,
-        image_url: uploadedImageUrl,
-      }),
-      SUPABASE_QUERY_TIMEOUT_MS,
-      "[timeline] pet_sightings insert",
-    );
-    if (sightingError) {
-      console.error("[timeline] pet_sightings insert failed", {
-        petId: id,
-        userId: authResult.user.id,
-        error: sightingError.message,
-      });
-      return NextResponse.json({ error: sightingError.message }, { status: 400 });
+    if (authedUserId) {
+      const { error: sightingError } = await withTimeout(
+        admin.from("pet_sightings").insert({
+          pet_id: id,
+          user_id: authedUserId,
+          sighting_time: time,
+          content: text,
+          image_url: uploadedImageUrl,
+        }),
+        SUPABASE_QUERY_TIMEOUT_MS,
+        "[timeline] pet_sightings insert",
+      );
+      if (sightingError) {
+        console.warn("[timeline] pet_sightings insert warning", { petId: id, error: sightingError.message });
+      }
     }
 
     const displayAddress = getDisplayAddress(String(row.location || ""), row.manual_address || null);
-    const adminWhatsappNumber = String(process.env.ADMIN_WHATSAPP_NUMBER || "").trim();
-    const origin = req.headers.get("origin") || "http://localhost:3000";
+    const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+    const petUrl = `${siteUrl}/sos/${encodeURIComponent(id)}`;
+    const adminCaseUrl = `${siteUrl}/admin/dashboard?tab=approved&case=${encodeURIComponent(id)}`;
+    const origin = req.headers.get("origin") || siteUrl;
 
+    // Immediate Telegram alert to admin with direct deep link to this case (for instant spam deletion if needed)
+    await sendAdminWhatsAppAlert(
+      `👀【新目擊已即時公開】${row.pet_name || "未命名毛孩"}\n⏰ 時間：${time}\n📝 內容：${text}\n🔗 前台個案：${petUrl}\n🛠️ 後台管理（可一鍵刪除）：${adminCaseUrl}`,
+    ).catch(() => {});
+
+    // If guest provided email, send branded confirmation / account activation link
+    if (!authedUserId && reporterEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail)) {
+      try {
+        const { data: linkData } = await admin.auth.admin.generateLink({
+          type: "magiclink",
+          email: reporterEmail,
+          options: { redirectTo: petUrl },
+        });
+        const hashedToken = linkData?.properties?.hashed_token;
+        if (hashedToken) {
+          const confirmUrl = new URL("/auth/confirm", siteUrl);
+          confirmUrl.searchParams.set("token_hash", hashedToken);
+          confirmUrl.searchParams.set("type", "magiclink");
+          confirmUrl.searchParams.set("next", `/sos/${encodeURIComponent(id)}`);
+          await sendDayDayPetEmail({
+            to: reporterEmail,
+            from: "日日寵 DayDayPet <info@daydaypethk.com>",
+            replyTo: "info@daydaypethk.com",
+            subject: `日日寵 DayDayPet — 已收到你對「${row.pet_name || "毛孩"}」嘅目擊回報`,
+            heading: "多謝你幫手回報目擊線索！",
+            bodyLines: [
+              `你對「${row.pet_name || "毛孩"}」提交嘅目擊線索已即時顯示喺實時目擊時間軸。`,
+              "如果你想開通／登入日日寵帳戶以便日後追蹤個案，請點擊下方確認連結：",
+            ],
+            ctaLabel: "確認電郵並查看個案",
+            ctaUrl: confirmUrl.toString(),
+          }).catch(() => {});
+        }
+      } catch {
+        // non-blocking
+      }
+    }
+
+    const adminWhatsappNumber = String(process.env.ADMIN_WHATSAPP_NUMBER || "").trim();
     if (adminWhatsappNumber) {
       try {
         await notifyAdminPendingSightingByWhatsApp({
@@ -251,7 +301,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             second: "2-digit",
             hour12: false,
           }),
-          approvalUrl: `${origin}/admin/dashboard`,
+          approvalUrl: adminCaseUrl,
         });
       } catch (error) {
         console.warn("[timeline] admin WhatsApp notify failed", {
@@ -262,7 +312,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
 
     const ownerUserId = row.user_id ? String(row.user_id) : null;
-    if (ownerUserId && ownerUserId !== authResult.user.id) {
+    if (ownerUserId && ownerUserId !== authedUserId) {
       try {
         await createNotification({
           userId: ownerUserId,
@@ -276,7 +326,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
           channel: "in_app_owner_sighting",
           status: "sent",
           metadata: {
-            triggeredByUserId: authResult.user.id,
+            triggeredByUserId: authedUserId,
           },
         });
       } catch (error) {
@@ -291,20 +341,21 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     try {
       const ownerEmail = await resolveUserEmailById(ownerUserId);
       if (ownerEmail) {
-        const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
-        const petUrl = `${siteUrl}/sos/${encodeURIComponent(id)}`;
         const petName = row.pet_name || "你的毛孩";
         const emailResult = await sendDayDayPetEmail({
           to: ownerEmail,
-          subject: `👀【最新目擊消息】有人回報見到「${petName}」！｜日日寵`,
+          from: "日日寵 DayDayPet <info@daydaypethk.com>",
+          replyTo: "info@daydaypethk.com",
+          subject: `日日寵 DayDayPet —「${petName}」有最新目擊消息`,
           heading: `「${petName}」有最新目擊回報！`,
           bodyLines: [
-            `有熱心街坊剛剛喺日日寵 SOS 尋寵地圖為「${petName}」提交咗最新目擊線索：`,
-            `⏰ 目擊時間：${time}`,
-            `📝 目擊內容：${text}`,
+            `有熱心街坊剛剛喺日日寵尋寵地圖為「${petName}」提交咗最新目擊線索：`,
+            `目擊時間：${time}`,
+            `目擊地點：${locationPart || displayAddress}`,
+            `目擊內容：${rawText}`,
             "請立即點擊下方按鈕查看詳情及最新目擊時間軸。",
           ],
-          ctaLabel: "📍 立即查看最新目擊線索",
+          ctaLabel: "查看最新目擊線索",
           ctaUrl: petUrl,
         });
         await createNotificationDispatchLog({
@@ -313,7 +364,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
           channel: "email_owner_sighting",
           status: emailResult.ok ? "sent" : "failed",
           metadata: {
-            triggeredByUserId: authResult.user.id,
+            triggeredByUserId: authedUserId,
             receiverLabel: "原主人電郵（新目擊）",
             receiverContact: ownerEmail,
             reason: emailResult.ok ? null : emailResult.reason,
@@ -333,7 +384,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       const targetUrl = origin ? `${origin}/?petId=${encodeURIComponent(id)}` : `/?petId=${encodeURIComponent(id)}`;
       await sendDistrictWebPush({
         district,
-        excludeUserId: authResult.user.id,
+        excludeUserId: authedUserId || undefined,
         payload: {
           kind: "NEW_SIGHTING",
           district,
@@ -353,6 +404,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
 
     return NextResponse.json({
+      sightingId,
       timeline: normalizeTimeline(updated?.timeline),
       district: row.district ?? null,
       petName: row.pet_name ?? "",
@@ -365,4 +417,41 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     console.error("[timeline] unhandled route error", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
+}
+
+export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const guard = await assertAdminServer();
+  if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
+
+  const { id } = await ctx.params;
+  if (!id || !isUuid(id)) {
+    return NextResponse.json({ error: "Invalid pet id" }, { status: 400 });
+  }
+
+  const body = (await req.json().catch(() => null)) as {
+    sightingId?: string;
+    index?: number;
+  } | null;
+
+  const admin = supabaseAdmin();
+  const { data: row, error } = await admin.from("pets").select("id,timeline").eq("id", id).maybeSingle();
+  if (error || !row) {
+    return NextResponse.json({ error: error?.message || "Not found" }, { status: 404 });
+  }
+
+  const cur = normalizeTimeline(row.timeline);
+  let next = cur;
+  if (body?.sightingId) {
+    next = cur.filter((item) => item.id !== body.sightingId);
+  } else if (typeof body?.index === "number" && body.index >= 0 && body.index < cur.length) {
+    next = cur.filter((_, idx) => idx !== body.index);
+  } else {
+    return NextResponse.json({ error: "Missing sightingId or index" }, { status: 400 });
+  }
+
+  const { error: updErr } = await admin.from("pets").update({ timeline: next }).eq("id", id);
+  if (updErr) {
+    return NextResponse.json({ error: updErr.message }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true, timeline: next });
 }

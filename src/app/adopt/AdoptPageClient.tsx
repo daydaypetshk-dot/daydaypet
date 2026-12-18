@@ -7,6 +7,7 @@ import type { AdoptionRow } from "@/app/api/adoptions/route";
 import { DISTRICTS_HK } from "@/lib/pets/district";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { useSiteLogo } from "@/lib/site-logo/client";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -116,8 +117,46 @@ export default function AdoptPageClient() {
   const [story, setStory] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
-  const [noSaleAgreed, setNoSaleAgreed] = useState(true);
+  const [noSaleAgreed, setNoSaleAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [inlineLoginOpen, setInlineLoginOpen] = useState(false);
+
+  // Restore & persist adoption form draft so logging in never loses filled fields
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("daydaypet_adopt_draft_v1");
+      if (!raw) return;
+      const d = JSON.parse(raw) as Record<string, any>;
+      if (d.sourceType) setSourceType(d.sourceType);
+      if (d.petName) setPetName(d.petName);
+      if (d.species) setSpecies(d.species);
+      if (d.breed) setBreed(d.breed);
+      if (d.gender) setGender(d.gender);
+      if (d.ageText) setAgeText(d.ageText);
+      if (d.district) setDistrict(d.district);
+      if (typeof d.neutered === "boolean") setNeutered(d.neutered);
+      if (typeof d.vaccinated === "boolean") setVaccinated(d.vaccinated);
+      if (typeof d.microchipped === "boolean") setMicrochipped(d.microchipped);
+      if (d.orgName) setOrgName(d.orgName);
+      if (d.externalUrl) setExternalUrl(d.externalUrl);
+      if (d.contactInfo) setContactInfo(d.contactInfo);
+      if (d.story) setStory(d.story);
+      if (d.imageUrl) setImageUrl(d.imageUrl);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    try {
+      window.localStorage.setItem(
+        "daydaypet_adopt_draft_v1",
+        JSON.stringify({
+          sourceType, petName, species, breed, gender, ageText, district,
+          neutered, vaccinated, microchipped, orgName, externalUrl, contactInfo, story, imageUrl,
+        }),
+      );
+    } catch {}
+  }, [createOpen, sourceType, petName, species, breed, gender, ageText, district, neutered, vaccinated, microchipped, orgName, externalUrl, contactInfo, story, imageUrl]);
   const [formError, setFormError] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -747,6 +786,34 @@ export default function AdoptPageClient() {
               onSubmit={(e) => void handleCreateSubmit(e)}
               className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6"
             >
+              {!viewerUserId ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left">
+                  <div className="text-sm font-black text-amber-950">
+                    🔑 提示：發佈待領養資料需要先登入會員
+                  </div>
+                  <p className="mt-1 text-xs font-semibold leading-relaxed text-amber-900">
+                    你可以先登入再填表，或者填住先——你輸入嘅內容會自動暫存，登入後自動還原，唔使重填。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setInlineLoginOpen((prev) => !prev)}
+                    className="mt-2.5 inline-flex min-h-[44px] items-center rounded-xl bg-amber-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-amber-700"
+                  >
+                    {inlineLoginOpen ? "收起登入表單" : "🔑 立即喺度登入（保留已填草稿）"}
+                  </button>
+                  {inlineLoginOpen ? (
+                    <div className="mt-3 rounded-2xl bg-white p-4 ring-1 ring-amber-200">
+                      <UnifiedAuthPanel
+                        context="member"
+                        onSuccessLogin={() => {
+                          setInlineLoginOpen(false);
+                          window.location.reload();
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -848,7 +915,7 @@ export default function AdoptPageClient() {
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
                   >
                     <option value="全港">全港</option>
-                    {DISTRICTS_HK.map((d) => (
+                    {DISTRICTS_HK.filter((d) => d !== "全港").map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>

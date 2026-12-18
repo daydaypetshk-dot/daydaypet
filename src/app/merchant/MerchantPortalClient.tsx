@@ -1,6 +1,7 @@
 "use client";
 
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
+import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -366,56 +367,16 @@ export default function MerchantPortalClient() {
               </div>
             </div>
 
-            <div className="rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
-              <div className="text-sm font-black text-slate-800">已經係已認證商戶／查詢認領進度？</div>
-              <p className="mt-1 text-xs font-semibold text-slate-500">
-                使用認領或申請時填寫嘅同一個電郵或 Google 帳號登入，即可自助管理店舖資料及回覆評論。
-              </p>
-
-              <form onSubmit={(e) => void handleEmailMagicLinkLogin(e)} className="mx-auto mt-4 flex max-w-md flex-col gap-2 sm:flex-row">
-                <input
-                  type="email"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="輸入商戶電郵（支援任何電郵免密碼登入）"
-                  className="flex-1 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-                <button
-                  type="submit"
-                  disabled={sendingMagicLink}
-                  className="shrink-0 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {sendingMagicLink ? "寄送中…" : "✉️ 寄送驗證連結"}
-                </button>
-              </form>
-
-              {magicLinkNotice ? (
-                <div
-                  className={[
-                    "mx-auto mt-3 max-w-md rounded-2xl px-3.5 py-2.5 text-left text-xs font-bold ring-1",
-                    magicLinkNotice.tone === "success"
-                      ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                      : "bg-rose-50 text-rose-700 ring-rose-200",
-                  ].join(" ")}
-                >
-                  {magicLinkNotice.text}
-                </div>
-              ) : null}
-
-              <div className="my-4 flex items-center gap-3">
-                <div className="h-px flex-1 bg-slate-200" />
-                <span className="text-[11px] font-bold text-slate-400">或</span>
-                <div className="h-px flex-1 bg-slate-200" />
+            <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
+              <div className="text-center">
+                <div className="text-lg font-black text-slate-900">商戶登入／查詢認領進度</div>
+                <p className="mt-1 text-sm font-semibold text-slate-500">
+                  用認領或申請時填寫嘅電郵登入，即可管理店舖資料、上架產品、發佈優惠券及回覆評論。
+                </p>
               </div>
-
-              <button
-                type="button"
-                onClick={() => void handleGoogleLogin()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50 sm:w-auto"
-              >
-                🔑 使用 Google 帳號登入商戶後台
-              </button>
+              <div className="mx-auto mt-5 max-w-md">
+                <UnifiedAuthPanel context="merchant" />
+              </div>
             </div>
 
             {/* Public transparent 3-tier pricing showcase */}
@@ -441,6 +402,7 @@ export default function MerchantPortalClient() {
                     <li>✅ 獲得「已認證商戶」徽章</li>
                     <li>✅ 自助更新營業時間、電話、網站與簡介</li>
                     <li>✅ 官方名義回覆用戶評論</li>
+                    <li>✅ 可發佈商戶優惠券（基本列表顯示）</li>
                     <li>✅ 最多上架 5 件產品／服務</li>
                   </ul>
                   <button
@@ -463,7 +425,7 @@ export default function MerchantPortalClient() {
                     <li>✅ 包含免費版全部功能</li>
                     <li>✅ 🛍️ E-Shop 櫥窗（最多 30 件產品）</li>
                     <li>✅ 🎁 會員優惠橫幅＋優先顯示</li>
-                    <li>✅ 網上預約掣、專科標籤、優惠券推廣</li>
+                    <li>✅ 網上預約掣、服務標籤、優惠券置頂推廣</li>
                   </ul>
                   <a
                     href="https://wa.me/85293597785?text=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E6%83%B3%E6%9F%A5%E8%A9%A2%E6%97%A5%E6%97%A5%E5%AF%B5%20Pro%20%E5%B0%88%E6%A5%AD%E5%95%86%E6%88%B6%E7%89%88%EF%BC%88HK%24198%2F%E6%9C%88%EF%BC%89%E6%96%B9%E6%A1%88%E3%80%82"

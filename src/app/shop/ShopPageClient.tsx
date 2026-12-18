@@ -288,7 +288,7 @@ export default function ShopPageClient() {
               className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700"
             >
               <option value="all">全港地區</option>
-              {DISTRICTS_HK.map((d) => (
+              {DISTRICTS_HK.filter((d) => d !== "全港").map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>

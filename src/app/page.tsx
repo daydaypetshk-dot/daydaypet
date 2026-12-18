@@ -1,5 +1,7 @@
 "use client";
 
+import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
+
 import { inferCanonicalBreed, matchesSosBreedFilter } from "@/lib/pets/breed-match";
 
 import dynamic from "next/dynamic";
@@ -1660,9 +1662,9 @@ export default function Home() {
     }
   }, [supabase]);
 
-  const submitCitizenReport = useCallback(async (payload: CitizenReportForm, user: User) => {
-    if (!user?.id) {
-      throw new Error("未登入用戶不可直接提交，請先完成 Google 登入。");
+  const submitCitizenReport = useCallback(async (payload: CitizenReportForm, user: User | null) => {
+    if (!user?.id && !payload.email.trim()) {
+      throw new Error("請填寫聯絡電郵，以便接收審核通知及管理個案。");
     }
     const hasCoordinates =
       Number.isFinite(payload.latitude) && Number.isFinite(payload.longitude);
@@ -1682,7 +1684,7 @@ export default function Home() {
         ? sourceLinkTrimmed
         : `daydaypet://citizen-report/${Date.now()}`;
     const insertPayload = {
-      user_id: user.id,
+      ...(user?.id ? { user_id: user.id } : { reporter_email: payload.email.trim().toLowerCase() }),
       pet_name: payload.petName || "（未命名）",
       pet_type: payload.petType,
       breed: payload.breed || null,
@@ -2454,18 +2456,24 @@ export default function Home() {
   const handleDirectCitizenSubmit = async () => {
     try {
       validateReportForm();
-      const freshUser = await getFreshSignedInUser();
-      if (!freshUser) {
-        await persistPendingReportAndStartAuth("google");
-        return;
-      }
       if (isSubmittingReport) return;
       setIsSubmittingReport(true);
+      let freshUser: User | null = null;
+      try {
+        freshUser = await getFreshSignedInUser();
+      } catch {
+        freshUser = null;
+      }
       await submitCitizenReport(reportForm, freshUser);
       resetReportForm();
       closeReportModal();
       setReportSuccessOpen(true);
-      showToast("🎉 報料已成功送往後台審批，管理員核實後會立刻上線！", "success");
+      showToast(
+        freshUser
+          ? "🎉 報料已成功送往後台審批，管理員核實後會立刻上線！"
+          : "🎉 報料已送往後台審批！確認信已由「日日寵 DayDayPet」寄去你嘅電郵，點擊連結即可開通帳戶管理個案。",
+        "success",
+      );
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : "提交失敗";
       showToast(msg);
@@ -2475,26 +2483,15 @@ export default function Home() {
   };
 
   const openTimelineReport = async () => {
-    try {
-      if (!selectedPet) return;
-      if (!isUuid(selectedPet.id)) {
-        showToast("此為示範案件，暫不支援提交目擊情報。");
-        return;
-      }
-      const freshUser = await getFreshSignedInUser({ allowAuthCodeRetry: true });
-      if (!freshUser) {
-        showToast("請先登入以提供可靠的搜救情報。");
-        await startGoogleAuth();
-        return;
-      }
-      setTimelineReportTime(formatNowHHMM());
-      setTimelineReportText("");
-      setTimelineReportImageUrl("");
-      setTimelineReportOpen(true);
-    } catch (err) {
-      const msg = err instanceof Error && err.message ? err.message : "登入狀態同步失敗，請再試一次。";
-      showToast(msg);
+    if (!selectedPet) return;
+    if (!isUuid(selectedPet.id)) {
+      showToast("此為示範案件，暫不支援提交目擊情報。");
+      return;
     }
+    setTimelineReportTime(formatNowHHMM());
+    setTimelineReportText("");
+    setTimelineReportImageUrl("");
+    setTimelineReportOpen(true);
   };
 
   const submitTimelineReport = async () => {
@@ -2511,12 +2508,6 @@ export default function Home() {
       return;
     }
     try {
-      const freshUser = await getFreshSignedInUser({ allowAuthCodeRetry: true });
-      if (!freshUser) {
-        showToast("請先登入以提供可靠的搜救情報。");
-        await startGoogleAuth();
-        return;
-      }
       setIsSubmittingTimelineReport(true);
       const res = await fetch(`/api/pets/${selectedPet.id}/timeline`, {
         method: "POST",
@@ -2525,8 +2516,8 @@ export default function Home() {
       });
       const json = (await res.json().catch(() => ({}))) as any;
       if (res.status === 401) {
-        showToast("請先登入以提供可靠的搜救情報。");
-        await startGoogleAuth();
+        showToast("請先登入後再提交目擊回報。");
+        setAuthModalOpen(true);
         return;
       }
       if (!res.ok) {
@@ -2725,7 +2716,7 @@ export default function Home() {
                   className="rounded-2xl bg-slate-900 px-3 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10"
                   aria-label="登入或註冊"
                 >
-                  👤 帳號
+                  👤 登入
                 </button>
               ) : (
                 <div className="relative">
@@ -2805,7 +2796,7 @@ export default function Home() {
                   <img
                     src={effectiveLogoUrl}
                     alt="日日寵"
-                    className="h-12 w-auto object-contain"
+                    className="h-10 w-auto object-contain"
                     loading="eager"
                     onError={(event) => {
                       event.currentTarget.style.display = "none";
@@ -2846,10 +2837,11 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setAuthModalOpen(true)}
-                    className="h-9 w-9 rounded-2xl bg-slate-900 font-black text-white shadow-sm ring-1 ring-slate-900/10 text-xs"
+                    className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-2xl bg-slate-900 px-2.5 text-xs font-black text-white shadow-sm ring-1 ring-slate-900/10"
                     aria-label="登入或註冊"
                   >
-                    👤
+                    <span>👤</span>
+                    <span>登入</span>
                   </button>
                 ) : (
                   <div className="relative">
@@ -4682,51 +4674,39 @@ export default function Home() {
                         {isSubmittingReport ? "提交中…" : "確認提交報料"}
                       </button>
                     ) : (
-                      <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                      <div className="space-y-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                         <div>
-                          <div className="text-sm font-black text-slate-900">🔐 最後一步：登入會員並發佈</div>
-                          <div className="mt-0.5 text-xs font-semibold text-slate-500">
-                            登入後你可隨時更新尋寵狀態，或尋回毛孩後一鍵結案。
+                          <div className="text-base font-black text-slate-900">🚨 唔使先登入，填電郵即可直接提交</div>
+                          <div className="mt-1 text-xs font-semibold leading-relaxed text-slate-600">
+                            報料會即時送交管理員審批，並寄一封由「日日寵 DayDayPet」發出嘅確認信去你信箱；日後撳確認連結即可開通帳戶更新個案或標記已尋回。
                           </div>
                         </div>
+                        <input
+                          type="email"
+                          value={reportForm.email}
+                          onChange={(e) => updateReportForm("email", e.target.value)}
+                          className="min-h-[48px] w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base font-semibold text-slate-900 outline-none focus:border-emerald-600"
+                          placeholder="輸入聯絡電郵（例如：name@gmail.com）"
+                        />
                         <button
                           type="button"
-                          onClick={() => void persistPendingReportAndStartAuth("google")}
+                          onClick={() => void handleDirectCitizenSubmit()}
                           disabled={isSubmittingReport}
                           className={[
-                            "w-full rounded-2xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-md transition hover:bg-emerald-700",
+                            "min-h-[52px] w-full rounded-2xl bg-emerald-600 px-4 py-3.5 text-base font-black text-white shadow-md transition hover:bg-emerald-700",
                             isSubmittingReport ? "opacity-70" : "",
                           ].join(" ")}
                         >
-                          🟢 使用 Google 一鍵登入並發佈
+                          {isSubmittingReport ? "提交中…" : "🚨 立即免登入提交報料"}
                         </button>
-                        <div className="flex items-center gap-3">
-                          <div className="h-px flex-1 bg-slate-200" />
-                          <span className="text-[11px] font-bold text-slate-400">或使用電郵驗證登入</span>
-                          <div className="h-px flex-1 bg-slate-200" />
-                        </div>
-                        <div className="space-y-2.5">
-                          <input
-                            type="email"
-                            value={reportForm.email}
-                            onChange={(e) => updateReportForm("email", e.target.value)}
-                            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-slate-900"
-                            placeholder="輸入你的電郵地址（例如：name@gmail.com）"
-                          />
+                        <div className="text-center">
                           <button
                             type="button"
-                            onClick={() => void persistPendingReportAndStartAuth("magic")}
-                            disabled={isSubmittingReport}
-                            className={[
-                              "w-full rounded-2xl bg-slate-900 px-4 py-3.5 text-sm font-black text-white shadow-md transition hover:bg-slate-800",
-                              isSubmittingReport ? "opacity-70" : "",
-                            ].join(" ")}
+                            onClick={() => setAuthModalOpen(true)}
+                            className="text-xs font-black text-slate-600 underline underline-offset-2 hover:text-slate-900"
                           >
-                            ✉️ 傳送安全登入連結到電郵並發佈
+                            已有帳戶？先登入再提交
                           </button>
-                          <p className="text-[11px] leading-relaxed text-slate-500">
-                            * 系統會寄出一次性安全確認連結到你的收件箱，點擊後即自動登入並送出報料，保障帳號安全。
-                          </p>
                         </div>
                       </div>
                     )}
@@ -4774,93 +4754,15 @@ export default function Home() {
               </button>
             </div>
 
-            <div className="mt-5 rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
-              <div className="text-sm font-black text-red-700">無縫升級機制</div>
-              <div className="mt-2 text-sm font-semibold leading-relaxed text-slate-700">
-                若你已先以訪客身份開啟推播通知，登入成功後系統會自動把目前這台裝置的通知資格綁定到你的會員帳號。
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void startGoogleAuth()}
-              disabled={isStartingGoogleAuth}
-              className={[
-                "mt-5 w-full rounded-2xl bg-red-600 px-4 py-4 text-base font-black text-white shadow-lg",
-                isStartingGoogleAuth ? "opacity-70" : "",
-              ].join(" ")}
-            >
-              {isStartingGoogleAuth ? "啟動中…" : "🔑 使用 Google 帳號一鍵登入 / 註冊"}
-            </button>
-
-            <div className="my-4 flex items-center gap-3">
-              <div className="h-px flex-1 bg-slate-200" />
-              <span className="text-xs font-bold text-slate-400">或使用任何電郵免密碼登入／註冊</span>
-              <div className="h-px flex-1 bg-slate-200" />
-            </div>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const email = authLoginEmail.trim().toLowerCase();
-                if (!email || isSendingAuthEmail) return;
-                setIsSendingAuthEmail(true);
-                setAuthEmailNotice(null);
-                try {
-                  const res = await fetch("/api/auth/magic-link", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      email,
-                      redirectTo: window.location.href,
-                      context: "member",
-                    }),
-                  });
-                  const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-                  if (!res.ok || !json?.ok) throw new Error(json?.error || "寄送驗證連結失敗，請稍後再試");
-                  setAuthEmailNotice({
-                    tone: "success",
-                    text: `✅ 登入／註冊驗證連結已由「日日寵 DayDayPet」寄到 ${email}！請打開收件匣（或檢查垃圾郵件）點擊連結即可完成登入。`,
-                  });
-                } catch (err) {
-                  setAuthEmailNotice({
-                    tone: "error",
-                    text: err instanceof Error && err.message ? err.message : "寄送驗證連結失敗，請稍後再試",
-                  });
-                } finally {
-                  setIsSendingAuthEmail(false);
-                }
-              }}
-              className="space-y-2.5"
-            >
-              <input
-                type="email"
-                required
-                value={authLoginEmail}
-                onChange={(e) => setAuthLoginEmail(e.target.value)}
-                placeholder="輸入電郵地址（支援 Yahoo / iCloud / Outlook / 公司電郵）"
-                className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+            <div className="mt-5">
+              <UnifiedAuthPanel
+                context="member"
+                onSuccessLogin={() => {
+                  setAuthModalOpen(false);
+                  window.location.reload();
+                }}
               />
-              <button
-                type="submit"
-                disabled={isSendingAuthEmail}
-                className="w-full rounded-2xl bg-slate-900 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
-              >
-                {isSendingAuthEmail ? "寄送中…" : "✉️ 寄送電郵驗證連結（免費登入／註冊）"}
-              </button>
-              {authEmailNotice ? (
-                <div
-                  className={[
-                    "rounded-2xl px-3.5 py-2.5 text-xs font-bold leading-relaxed ring-1",
-                    authEmailNotice.tone === "success"
-                      ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                      : "bg-rose-50 text-rose-700 ring-rose-200",
-                  ].join(" ")}
-                >
-                  {authEmailNotice.text}
-                </div>
-              ) : null}
-            </form>
+            </div>
           </div>
         </div>
       ) : null}

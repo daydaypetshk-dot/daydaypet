@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { REJECTED_PETS_SETTING_KEY, type RejectedPetRecord } from "@/app/api/admin/reject-pet/route";
 import { getSignedInUserServer } from "@/lib/auth/role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -26,7 +27,39 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ items: data ?? [] });
+  // Also include rejected user submissions so they never silently disappear
+  const { data: rejSetting } = await admin
+    .from("system_settings")
+    .select("value")
+    .eq("key", REJECTED_PETS_SETTING_KEY)
+    .maybeSingle();
+  const allRejected = Array.isArray(rejSetting?.value) ? (rejSetting.value as RejectedPetRecord[]) : [];
+  const myRejected = allRejected
+    .filter((r) => r.user_id === user.id || (user.email && r.user_email?.toLowerCase() === user.email.toLowerCase()))
+    .map((r) => ({
+      id: r.id,
+      pet_name: r.pet_name,
+      pet_type: r.pet_type,
+      breed: r.breed,
+      case_type: r.case_type,
+      status: "rejected" as const,
+      district: r.district,
+      location: r.location,
+      manual_address: r.manual_address,
+      lost_time: r.lost_time,
+      features: r.features,
+      phone: r.phone,
+      image_url: r.image_url,
+      created_at: r.created_at,
+      rejection_reason: r.rejection_reason,
+      rejected_at: r.rejected_at,
+    }));
+
+  const combined = [...(data ?? []), ...myRejected].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
+
+  return NextResponse.json({ items: combined });
 }
 
 export async function PATCH(req: NextRequest) {

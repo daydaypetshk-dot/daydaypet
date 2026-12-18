@@ -11,7 +11,7 @@ type MyPetRow = {
   pet_type: string;
   breed: string | null;
   case_type: string;
-  status: "pending" | "approved" | "resolved";
+  status: "pending" | "approved" | "resolved" | "rejected";
   district: string | null;
   location: string;
   manual_address: string | null;
@@ -20,6 +20,8 @@ type MyPetRow = {
   phone: string;
   image_url: string;
   created_at: string;
+  rejection_reason?: string | null;
+  rejected_at?: string | null;
 };
 
 type MySosCasesModalProps = {
@@ -98,6 +100,9 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
     if (status === "resolved") {
       return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-black text-sky-700 ring-1 ring-sky-200">🎉 已平安尋回</span>;
     }
+    if (status === "rejected") {
+      return <span className="rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-700 ring-1 ring-rose-200">❌ 未通過審核</span>;
+    }
     return <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-black text-amber-800 ring-1 ring-amber-200">🟠 待管理員審核</span>;
   };
 
@@ -151,8 +156,13 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
                     <div className="mt-0.5 text-[11px] font-semibold text-slate-400">
                       ⏰ {formatHongKongDateTime(row.lost_time)}
                     </div>
+                    {row.status === "rejected" && row.rejection_reason ? (
+                      <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold leading-relaxed text-rose-800">
+                        未通過原因：{row.rejection_reason}
+                      </div>
+                    ) : null}
                   </div>
-                  {row.status !== "resolved" ? (
+                  {row.status !== "resolved" && row.status !== "rejected" ? (
                     <button
                       type="button"
                       onClick={() => void handleResolve(row)}

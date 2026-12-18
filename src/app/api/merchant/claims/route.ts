@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { getSignedInUserServer } from "@/lib/auth/role";
+import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendAdminWhatsAppAlert } from "@/lib/whatsapp/client";
 
@@ -179,11 +180,29 @@ export async function POST(req: NextRequest) {
 
   const refPrefix = isDispute ? "DSP" : "CLM";
   const refCode = `${refPrefix}-${String(inserted.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-  const siteBase = String(
-    process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://traedaydaypet2026059um9.vercel.app",
-  ).replace(/\/+$/, "");
+  const siteBase = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+  const adminReviewUrl = `${siteBase}/admin/dashboard?tab=merchant-claims&ref=${encodeURIComponent(inserted.id)}`;
+
+  // Send confirmation email to merchant from 日日寵 DayDayPet
+  await sendDayDayPetEmail({
+    to: applicantEmail,
+    from: "日日寵 DayDayPet <info@daydaypethk.com>",
+    replyTo: "info@daydaypethk.com",
+    subject: `日日寵 DayDayPet — 已收到你嘅商戶認領申請（編號：${refCode}）`,
+    heading: `已收到「${place.name}」嘅認領申請`,
+    bodyLines: [
+      `多謝你提交商戶認領申請！`,
+      `申請編號：${refCode}`,
+      `商戶名稱：${place.name}`,
+      `聯絡人：${applicantName}（${applicantPhone}）`,
+      "管理員一般會於 1–2 個工作天內核實證明文件並透過電郵或 WhatsApp 通知你結果。批核後，直接用此電郵登入「日日寵商戶中心」即可自助管理店舖資料、上架產品、發佈優惠券及回覆評論。",
+    ],
+    ctaLabel: "前往日日寵商戶中心",
+    ctaUrl: `${siteBase}/merchant`,
+  }).catch(() => {});
+
   void sendAdminWhatsAppAlert(
-    `【日日寵${isDispute ? "🚨 申訴奪回認領" : "商戶認領"}】${place.name}\n申請編號：${refCode}\n證明類型：${proofType}\n聯絡人：${applicantName}（${applicantPhone}）\n電郵：${applicantEmail}\n後台審批：${siteBase}/admin/dashboard`,
+    `【日日寵${isDispute ? "🚨 申訴奪回認領" : "商戶認領"}】${place.name}\n申請編號：${refCode}\n證明類型：${proofType}\n聯絡人：${applicantName}（${applicantPhone}）\n電郵：${applicantEmail}\n🛠️ 直達審批頁：${adminReviewUrl}`,
   ).catch(() => {});
 
   return NextResponse.json({ ok: true, claim: inserted, refCode });

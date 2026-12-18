@@ -6,7 +6,10 @@ import { createSupabaseMiddlewareClient } from "@/lib/supabase/middleware";
 
 const PREVIEW_PUBLIC_PATHS = [
   "/preview-lock",
+  "/auth",
   "/auth/callback",
+  "/auth/confirm",
+  "/auth/reset-password",
   "/manifest.json",
   "/sw.js",
   "/logo.png",

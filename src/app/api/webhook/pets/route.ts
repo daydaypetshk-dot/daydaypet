@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import {
   geocodeHongKongServer,
@@ -75,19 +76,47 @@ function normalizeHkPhone8(raw: unknown): string {
   return digits.length >= 8 ? digits.slice(-8) : "";
 }
 
+function normalizeSocialUrl(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    const host = u.hostname.replace(/^(m|mbasic|web)\./i, "www.").toLowerCase();
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${host}${path}`.toLowerCase();
+  } catch {
+    return s.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+function extractFacebookPostToken(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  // Match pfbid... or /permalink/123456 or /posts/123456 or story_fbid=123456 or fbid=123456
+  const pfbid = s.match(/pfbid[0-9a-zA-Z]+/);
+  if (pfbid) return pfbid[0].toLowerCase();
+  const numMatch = s.match(/(?:permalink|posts|videos|photos)\/(\d{8,})|(?:story_fbid|fbid|multi_permalinks)=(\d{8,})/i);
+  if (numMatch) return (numMatch[1] || numMatch[2] || "").trim();
+  return "";
+}
+
 async function findExistingPetForAction(
   supabase: ReturnType<typeof supabaseAdmin>,
   body: Record<string, unknown>,
 ) {
-  const id = typeof body.id === "string" ? body.id.trim() : "";
-  const sourceUrl = typeof body.sourceUrl === "string" ? body.sourceUrl.trim() : "";
-  const phone8 = normalizeHkPhone8(body.phone);
-  const petName = typeof body.petName === "string" ? body.petName.trim() : "";
+  const id = String(body.id ?? body.pet_id ?? body.petId ?? body.case_id ?? body.caseId ?? "").trim();
+  const sourceUrl = String(body.sourceUrl ?? body.source_url ?? body.postUrl ?? body.sourceLink ?? body.source_link ?? "").trim();
+  const phone8 = normalizeHkPhone8(body.phone ?? body.contact_phone);
+  const petName = String(body.petName ?? body.pet_name ?? "").trim();
+  const breed = String(body.breed ?? "").trim();
+  const district = String(body.district ?? body.location ?? "").trim();
+
+  const selectCols = "id,pet_name,breed,status,timeline,location,district,latitude,longitude,image_url,phone,source_url,source_link,user_id,features";
 
   if (id) {
     const { data } = await supabase
       .from("pets")
-      .select("id,pet_name,status,timeline,location,district,latitude,longitude,image_url,phone,source_url")
+      .select(selectCols)
       .eq("id", id)
       .maybeSingle();
     if (data) return data;
@@ -96,30 +125,59 @@ async function findExistingPetForAction(
   if (sourceUrl) {
     const { data } = await supabase
       .from("pets")
-      .select("id,pet_name,status,timeline,location,district,latitude,longitude,image_url,phone,source_url")
+      .select(selectCols)
       .or(`source_url.eq.${sourceUrl},source_link.eq.${sourceUrl}`)
       .order("created_at", { ascending: false })
       .limit(1);
     if (data?.[0]) return data[0];
   }
 
-  if (phone8 || petName) {
-    const { data } = await supabase
-      .from("pets")
-      .select("id,pet_name,status,timeline,location,district,latitude,longitude,image_url,phone,source_url")
-      .neq("status", "resolved")
-      .order("created_at", { ascending: false })
-      .limit(100);
-    const rows = data ?? [];
-    if (phone8) {
-      const byPhone = rows.find((r) => normalizeHkPhone8(r.phone) === phone8);
-      if (byPhone) return byPhone;
-    }
-    if (petName) {
-      const needle = petName.toLowerCase();
-      const byName = rows.find((r) => String(r.pet_name || "").toLowerCase().includes(needle));
-      if (byName) return byName;
-    }
+  const normSource = normalizeSocialUrl(sourceUrl);
+  const fbToken = extractFacebookPostToken(sourceUrl);
+
+  const { data } = await supabase
+    .from("pets")
+    .select(selectCols)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  const rows = data ?? [];
+
+  // 1. Normalized social URL or FB post ID match (handles m.facebook.com, ?mibextid=..., trailing slashes)
+  if (normSource || fbToken) {
+    const byUrl = rows.find((r) => {
+      const candidates = [r.source_url, r.source_link];
+      return candidates.some((c) => {
+        if (!c) return false;
+        if (normSource && normalizeSocialUrl(c) === normSource) return true;
+        if (fbToken && extractFacebookPostToken(c) === fbToken) return true;
+        return false;
+      });
+    });
+    if (byUrl) return byUrl;
+  }
+
+  const activeRows = rows.filter((r) => r.status !== "resolved" && r.status !== "reunited");
+  if (phone8) {
+    const byPhone = activeRows.find((r) => normalizeHkPhone8(r.phone) === phone8);
+    if (byPhone) return byPhone;
+  }
+  if (petName) {
+    const needle = petName.toLowerCase();
+    const byName = activeRows.find((r) => {
+      const hay = `${r.pet_name || ""} ${r.breed || ""}`.toLowerCase();
+      return hay.includes(needle) || needle.includes(String(r.pet_name || "").toLowerCase());
+    });
+    if (byName) return byName;
+  }
+  if (breed || district) {
+    const bNeedle = breed.toLowerCase();
+    const dNeedle = district.toLowerCase();
+    const byBreedDist = activeRows.find((r) => {
+      const hay = `${r.pet_name || ""} ${r.breed || ""} ${r.features || ""}`.toLowerCase();
+      const locHay = `${r.district || ""} ${r.location || ""}`.toLowerCase();
+      return (!bNeedle || hay.includes(bNeedle)) && (!dNeedle || locHay.includes(dNeedle));
+    });
+    if (byBreedDist) return byBreedDist;
   }
 
   return null;
@@ -147,19 +205,124 @@ export async function POST(req: Request) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  // Handle single-object command actions: "update" or "mark_reunited"
+  // Handle single-object command actions: "update", "mark_reunited", or "add_sighting"
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {
     const body = payload as Record<string, unknown>;
     const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
 
-    if (action === "update" || action === "mark_reunited") {
+    if (action === "update" || action === "mark_reunited" || action === "add_sighting") {
       const supabase = supabaseAdmin();
       const target = await findExistingPetForAction(supabase, body);
       if (!target) {
         return Response.json(
-          { ok: false, action, error: "找不到對應的案件（請提供有效的 sourceUrl、id 或聯絡電話）" },
+          { ok: false, action, error: "找不到對應的案件（請提供有效的 sourceUrl、id、聯絡電話或品種＋地區）" },
           { status: 404 },
         );
+      }
+
+      if (action === "add_sighting") {
+        const sightingTime = String(body.time ?? body.sightingTime ?? body.sighting_time ?? "").trim() ||
+          new Date().toLocaleString("zh-HK", {
+            timeZone: "Asia/Hong_Kong",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          });
+        const sightingLocation = String(body.location ?? body.sightingLocation ?? "").trim();
+        const rawNote = String(body.text ?? body.content ?? body.note ?? "").trim();
+        const combinedText = [sightingLocation ? `地點：${sightingLocation}` : "", rawNote].filter(Boolean).join("｜");
+        if (!combinedText) {
+          return Response.json({ ok: false, action, error: "缺少目擊內容或地點（text / location）" }, { status: 400 });
+        }
+
+        const externalId = String(body.externalId ?? body.external_id ?? body.commentUrl ?? body.comment_url ?? "").trim();
+        const curTimeline = Array.isArray(target.timeline) ? [...target.timeline] : [];
+        const normText = combinedText.replace(/\s+/g, "").toLowerCase();
+        const duplicate = curTimeline.some((e: Record<string, unknown>) => {
+          if (externalId && String(e?.externalId || "").trim() === externalId) return true;
+          const eText = String(e?.text || "").replace(/\s+/g, "").toLowerCase();
+          const eTime = String(e?.time || "").trim();
+          return eText === normText && (!sightingTime || eTime === sightingTime);
+        });
+
+        if (duplicate) {
+          return Response.json({
+            ok: true,
+            action: "add_sighting",
+            id: target.id,
+            petName: target.pet_name,
+            deduplicated: true,
+          });
+        }
+
+        let storedImageUrl: string | null = null;
+        const rawImg = String(body.imageUrl ?? body.image_url ?? "").trim();
+        if (rawImg) {
+          storedImageUrl = await persistRemoteImageToSupabase(rawImg, "sighting-webhook");
+        }
+
+        const sightingId = `sight-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const newEntry = {
+          id: sightingId,
+          time: sightingTime,
+          text: combinedText,
+          ...(storedImageUrl ? { imageUrl: storedImageUrl } : {}),
+          ...(externalId ? { externalId } : {}),
+          source: ingestionSource,
+        };
+        curTimeline.push(newEntry);
+
+        const { error: tlErr } = await supabase
+          .from("pets")
+          .update({ timeline: curTimeline })
+          .eq("id", target.id);
+        if (tlErr) {
+          return Response.json({ ok: false, action, error: tlErr.message }, { status: 500 });
+        }
+
+        const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+        const caseUrl = `${siteUrl}/sos/${encodeURIComponent(target.id)}`;
+        const adminCaseUrl = `${siteUrl}/admin/dashboard?tab=${encodeURIComponent(target.status === "pending" ? "pending" : "approved")}&case=${encodeURIComponent(target.id)}`;
+
+        // 1. Notify admin immediately via Telegram with direct deep link
+        await sendAdminWhatsAppAlert(
+          `👀【新目擊已即時公開】${target.pet_name || "未命名毛孩"}\n⏰ 時間：${sightingTime}\n📍 內容：${combinedText}\n🔗 前台個案：${caseUrl}\n🛠️ 後台管理（可一鍵刪除）：${adminCaseUrl}`,
+        ).catch(() => {});
+
+        // 2. Auto-email owner if owner has an email on file
+        const ownerEmail = await resolveUserEmailById(target.user_id);
+        if (ownerEmail) {
+          await sendDayDayPetEmail({
+            to: ownerEmail,
+            from: "日日寵 DayDayPet <info@daydaypethk.com>",
+            replyTo: "info@daydaypethk.com",
+            subject: `日日寵 DayDayPet —「${target.pet_name || "你的毛孩"}」有最新目擊消息`,
+            heading: `「${target.pet_name || "你的毛孩"}」有最新目擊回報`,
+            bodyLines: [
+              `有新目擊線索已加入「${target.pet_name || "你的毛孩"}」嘅實時目擊時間軸：`,
+              `目擊時間：${sightingTime}`,
+              sightingLocation ? `目擊地點：${sightingLocation}` : "",
+              rawNote ? `目擊詳情：${rawNote}` : "",
+              "請盡快點擊下方按鈕查看最新目擊時間軸。",
+            ].filter(Boolean),
+            ctaLabel: "查看個案及最新目擊時間軸",
+            ctaUrl: caseUrl,
+          }).catch(() => {});
+        }
+
+        return Response.json({
+          ok: true,
+          action: "add_sighting",
+          id: target.id,
+          sightingId,
+          petName: target.pet_name,
+          publishedImmediately: true,
+          ownerEmailed: Boolean(ownerEmail),
+          caseUrl,
+        });
       }
 
       if (action === "mark_reunited") {
@@ -180,6 +343,10 @@ export async function POST(req: Request) {
           if (flagErr) {
             return Response.json({ ok: false, action, error: flagErr.message }, { status: 500 });
           }
+          const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+          await sendAdminWhatsAppAlert(
+            `🎉【疑似已尋回待確認】${target.pet_name || "未命名毛孩"}${note ? `\n備註：${note}` : ""}\n🛠️ 直達後台確認結案：${siteUrl}/admin/dashboard?tab=approved&case=${encodeURIComponent(target.id)}`,
+          ).catch(() => {});
         }
         return Response.json({
           ok: true,

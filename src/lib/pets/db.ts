@@ -1,11 +1,14 @@
 import type { PetSourceType } from "@/lib/pets/contact-identity";
 
-export type PetStatus = "approved" | "pending" | "resolved";
+export type PetStatus = "approved" | "pending" | "resolved" | "rejected";
 
 export type PetTimelineItem = {
+  id?: string;
   time: string;
   text: string;
   imageUrl?: string | null;
+  externalId?: string;
+  source?: string;
 };
 
 export type PetRow = {
