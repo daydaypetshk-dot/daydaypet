@@ -456,6 +456,10 @@ export default function AdminDashboardPage() {
       setActiveDashboardTab("merchants");
     } else if (tabParam === "guide-submissions" || tabParam === "submissions") {
       setActiveDashboardTab("submissions");
+    } else if (tabParam === "adoption" || tabParam === "adoptions") {
+      setActiveDashboardTab("adoptions");
+    } else if (tabParam === "secondhand") {
+      setActiveDashboardTab("secondhand");
     } else if (tabParam === "pending" || tabParam === "approved" || tabParam === "resolved" || tabParam === "rejected") {
       setActiveDashboardTab("board");
       setTab(tabParam as TabKey);
@@ -739,13 +743,13 @@ export default function AdminDashboardPage() {
   const STAGED_PLACES_PAGE_SIZE = 20;
 
   const fetchListByStatus = async (status: TabKey) => {
-    const { data, error } = await supabase
-      .from("pets")
-      .select("*")
-      .eq("status", status)
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data ?? []) as PetRow[];
+    if (status === "rejected") return [];
+    const res = await fetch(`/api/admin/pets?status=${encodeURIComponent(status)}`, { cache: "no-store" });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; items?: PetRow[]; error?: string } | null;
+    if (!res.ok || !json?.ok) {
+      throw new Error(json?.error || "讀取案件失敗（請確認登入狀態）");
+    }
+    return (json.items ?? []) as PetRow[];
   };
 
   const loadList = async (nextTab = tab) => {
@@ -780,7 +784,11 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    void refreshAllBoards("approved");
+    const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const t = (sp?.get("tab") || "").trim().toLowerCase();
+    const initialBoardTab: TabKey =
+      t === "pending" || t === "approved" || t === "resolved" || t === "rejected" ? (t as TabKey) : "approved";
+    void refreshAllBoards(initialBoardTab);
     void loadGuidePlaces();
     void loadStagedPlaces();
   }, []);
@@ -1781,7 +1789,7 @@ export default function AdminDashboardPage() {
 
       setVetScraperResult(result);
       await loadStagedPlaces();
-      showToast(`✅ 已新增 ${result.imported} 筆數據至 staged_places`, "success");
+      showToast(`✅ 已新增 ${result.imported} 筆數據至 待審批地點暫存表`, "success");
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : "執行獸醫爬蟲失敗";
       showToast(msg);
@@ -2955,6 +2963,11 @@ export default function AdminDashboardPage() {
         });
         throw new Error(data.error || `更新失敗 (${res.status} ${res.statusText})`);
       }
+      setBoardItems((prev) => ({
+        ...prev,
+        pending: prev.pending.filter((item) => item.id !== pet.id),
+        approved: [{ ...pet, status: "approved", district: resolvedDistrict ?? pet.district ?? null }, ...prev.approved.filter((item) => item.id !== pet.id)],
+      }));
       await refreshAllBoards("approved");
       showToast("✅ 已批准上線", "success");
       await broadcastDistrictEvent(resolvedDistrict ?? pet.district, "NEW_CASE", {
@@ -3139,6 +3152,7 @@ export default function AdminDashboardPage() {
   };
 
   const deleteEditingTimelineItem = (index: number) => {
+    if (!window.confirm("確定要刪除此條目擊時間軸紀錄嗎？")) return;
     setEditingTimeline((prev) => prev.filter((_, idx) => idx !== index));
   };
 
@@ -4023,7 +4037,7 @@ export default function AdminDashboardPage() {
                       <div className="px-4 py-4 text-sm font-semibold text-slate-500">目前沒有品種資料</div>
                     ) : (
                       filteredPetBreeds.map((row) => {
-                        const label = row.pet_type === "cat" ? "貓" : row.pet_type === "bird" ? "雀鳥" : "狗";
+                        const label = row.pet_type === "cat" ? "貓" : row.pet_type === "bird" ? "雀鳥" : row.pet_type === "other" ? "其他（兔／龜／倉鼠／爬蟲）" : "狗";
                         const deleting = deletingPetBreedId === row.id;
                         const editing = editingPetBreedId === row.id;
                         const saving = savingPetBreedId === row.id;
@@ -4109,7 +4123,7 @@ export default function AdminDashboardPage() {
                       <div className="px-3 py-3 text-sm font-semibold text-slate-500">目前沒有品種資料</div>
                     ) : (
                       filteredPetBreeds.map((row) => {
-                        const label = row.pet_type === "cat" ? "貓" : row.pet_type === "bird" ? "雀鳥" : "狗";
+                        const label = row.pet_type === "cat" ? "貓" : row.pet_type === "bird" ? "雀鳥" : row.pet_type === "other" ? "其他（兔／龜／倉鼠／爬蟲）" : "狗";
                         const deleting = deletingPetBreedId === row.id;
                         const editing = editingPetBreedId === row.id;
                         const saving = savingPetBreedId === row.id;
@@ -4776,7 +4790,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="text-base font-black text-slate-900">🧾 數據審核控制台</div>
                 <div className="mt-1 text-xs font-semibold text-slate-500">
-                  所有外部匯入/爬取資料先進 staged_places，人工審核後才可入庫 guide_places
+                  所有外部匯入/爬取資料先進 待審批地點暫存表，人工審核後才可入庫 guide_places
                 </div>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
@@ -8037,15 +8051,15 @@ export default function AdminDashboardPage() {
                             <input
                               value={t.text}
                               onChange={(e) => updateEditingTimeline(idx, "text", e.target.value)}
-                              className="col-span-8 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                              className="col-span-7 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
                               placeholder="街坊A報料：在後巷見到蹤影"
                             />
                             <button
                               type="button"
                               onClick={() => deleteEditingTimelineItem(idx)}
-                              className="col-span-1 rounded-2xl bg-red-600 px-3 py-2 text-sm font-black text-white"
+                              className="col-span-2 rounded-2xl bg-red-600 px-2.5 py-2 text-xs font-black text-white hover:bg-red-700"
                             >
-                              ✕
+                              🗑️ 刪除
                             </button>
                           </div>
                         ))

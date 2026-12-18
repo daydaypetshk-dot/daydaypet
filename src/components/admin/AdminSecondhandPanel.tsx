@@ -50,14 +50,14 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
     };
   }, [reloadNonce, showToast]);
 
-  const handleStatusChange = async (id: string, status: SecondhandItemRow["status"]) => {
+  const handleStatusChange = async (id: string, status: SecondhandItemRow["status"], adminNote?: string) => {
     if (busyId) return;
     setBusyId(id);
     try {
       const res = await fetch("/api/admin/secondhand", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id, status, ...(adminNote !== undefined ? { admin_note: adminNote } : {}) }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "更新狀態失敗");
@@ -202,10 +202,22 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
                       <button
                         type="button"
                         disabled={busyId === item.id}
-                        onClick={() => void handleStatusChange(item.id, "rejected")}
+                        onClick={() => {
+                          const reason = window.prompt(
+                            `請輸入退回「${item.title}」嘅原因（必填，例如：資料不足、相片唔清晰、違規物品）：`,
+                          );
+                          if (reason === null) return;
+                          const trimmed = reason.trim();
+                          if (!trimmed) {
+                            showToast("退回前必須填寫原因。", "error");
+                            return;
+                          }
+                          if (!window.confirm(`確定要退回「${item.title}」？\n原因：${trimmed}`)) return;
+                          void handleStatusChange(item.id, "rejected", trimmed);
+                        }}
                         className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-200 disabled:opacity-60"
                       >
-                        退回
+                        退回（填原因）
                       </button>
                     ) : null}
                     <button

@@ -140,10 +140,10 @@ export async function getUserRoleServer(userId: string, email: string | null | u
 
 export async function assertAdminServer() {
   const user = await getSignedInUserServer();
-  if (!user) return { ok: false as const, status: 401 as const, error: "Not authenticated" };
+  if (!user) return { ok: false as const, status: 401 as const, error: "登入狀態已過期，請重新登入後台。" };
   const source = await getAdminSourceServer(user.id, user.email);
   const role: UserRole = source === "none" ? "user" : "admin";
-  if (role !== "admin") return { ok: false as const, status: 403 as const, error: "Not admin" };
+  if (role !== "admin") return { ok: false as const, status: 403 as const, error: "此帳戶沒有管理員權限。" };
   return { ok: true as const, user, role, source };
 }
 

@@ -216,10 +216,14 @@ export default function UsersClient() {
   };
 
   const setRole = async (u: AdminUserRow, nextRole: "user" | "admin") => {
+    if (u.role === nextRole) return;
     if (u.id === viewerUserId && nextRole !== "admin") {
       showToast("不能移除自己的管理員權限", "error");
       return;
     }
+    const roleLabel = nextRole === "admin" ? "管理員" : "一般會員";
+    const ok = window.confirm(`確定要將「${u.email || u.id}」嘅帳戶角色改為「${roleLabel}」嗎？${nextRole === "admin" ? "\n\n提示：管理員進入後台前必須先完成兩步驗證設定。" : ""}`);
+    if (!ok) return;
     try {
       const res = await fetch("/api/admin/users", {
         method: "PATCH",
@@ -393,8 +397,8 @@ export default function UsersClient() {
                           onChange={(e) => void setRole(u, e.target.value === "admin" ? "admin" : "user")}
                           className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black text-slate-900 outline-none focus:border-slate-400"
                         >
-                          <option value="user">user</option>
-                          <option value="admin">admin</option>
+                          <option value="user">一般會員</option>
+                          <option value="admin">管理員</option>
                         </select>
                       </td>
                       <td className="px-5 py-4">
