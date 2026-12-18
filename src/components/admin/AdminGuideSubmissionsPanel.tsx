@@ -70,6 +70,11 @@ export default function AdminGuideSubmissionsPanel({
   const [statusFilter, setStatusFilter] = useState<"all" | SubmissionRow["status"]>("pending");
   const [typeFilter, setTypeFilter] = useState<"all" | SubmissionRow["submission_type"]>("all");
   const [busyId, setBusyId] = useState("");
+  const [approveTarget, setApproveTarget] = useState<SubmissionRow | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<SubmissionRow | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<SubmissionRow | null>(null);
 
   const loadSubmissions = useCallback(async () => {
     setLoading(true);
@@ -98,13 +103,9 @@ export default function AdminGuideSubmissionsPanel({
 
   if (!visible) return null;
 
-  const handleApproveCreatePlace = async (row: SubmissionRow) => {
-    const confirmMsg =
-      row.submission_type === "merchant_new_place" && row.user_id
-        ? `確定批准「${row.place_name}」並自動建立至指南地點？（同時自動綁定商戶管理權）`
-        : `確定批准「${row.place_name}」並自動建立至指南地點管理？（建立後可再到「指南地點管理」補座標及相片）`;
-    if (!window.confirm(confirmMsg)) return;
-
+  const handleConfirmApproveCreatePlace = async () => {
+    if (!approveTarget || busyId) return;
+    const row = approveTarget;
     setBusyId(row.id);
     try {
       const res = await fetch("/api/admin/guide-submissions", {
@@ -112,13 +113,50 @@ export default function AdminGuideSubmissionsPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: row.id, action: "approve_create_place" }),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      const json = (await res.json().catch(() => ({}))) as { error?: string; emailNotified?: boolean };
       if (!res.ok) throw new Error(json.error || "自動入庫失敗");
-      showToast(`✅ 已將「${row.place_name}」正式入庫！可到「指南地點管理」微調座標或相片。`, "success");
+      showToast(
+        json.emailNotified
+          ? `✅ 已將「${row.place_name}」正式入庫並寄出批核電郵！`
+          : `✅ 已將「${row.place_name}」正式入庫！`,
+        "success",
+      );
+      setApproveTarget(null);
       await loadSubmissions();
       await onPlaceCreated?.();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "操作失敗", "error");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget || busyId) return;
+    const trimmed = rejectReason.trim();
+    if (!trimmed) {
+      setRejectError("請先填寫未通過原因（必填）。");
+      return;
+    }
+    setRejectError("");
+    setBusyId(rejectTarget.id);
+    try {
+      const res = await fetch("/api/admin/guide-submissions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: rejectTarget.id, status: "rejected", admin_note: trimmed }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string; emailNotified?: boolean };
+      if (!res.ok) throw new Error(json.error || "更新狀態失敗");
+      showToast(
+        json.emailNotified ? "已標記未通過並以電郵通知申請人" : "已標記未通過並記錄原因",
+        "success",
+      );
+      setRejectTarget(null);
+      setRejectReason("");
+      await loadSubmissions();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "更新失敗", "error");
     } finally {
       setBusyId("");
     }
@@ -143,8 +181,9 @@ export default function AdminGuideSubmissionsPanel({
     }
   };
 
-  const handleDelete = async (row: SubmissionRow) => {
-    if (!window.confirm(`確定永久刪除「${row.place_name}」嘅報料紀錄？`)) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || busyId) return;
+    const row = deleteTarget;
     setBusyId(row.id);
     try {
       const res = await fetch(`/api/admin/guide-submissions?id=${encodeURIComponent(row.id)}`, {
@@ -153,6 +192,7 @@ export default function AdminGuideSubmissionsPanel({
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "刪除失敗");
       showToast("已刪除紀錄", "success");
+      setDeleteTarget(null);
       await loadSubmissions();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "刪除失敗", "error");
@@ -354,12 +394,12 @@ export default function AdminGuideSubmissionsPanel({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-3 lg:w-auto lg:shrink-0 lg:border-t-0 lg:pt-0">
                     {row.status === "pending" && isNewPlace && (
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleApproveCreatePlace(row)}
+                        onClick={() => setApproveTarget(row)}
                         className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
                       >
                         ✅ 一鍵批准並入庫
@@ -379,16 +419,20 @@ export default function AdminGuideSubmissionsPanel({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleUpdateStatus(row, "rejected")}
-                        className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                        onClick={() => {
+                          setRejectTarget(row);
+                          setRejectReason(row.admin_note || "");
+                          setRejectError("");
+                        }}
+                        className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                       >
-                        退回
+                        未通過（填原因）
                       </button>
                     )}
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleDelete(row)}
+                      onClick={() => setDeleteTarget(row)}
                       className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                     >
                       刪除
@@ -400,6 +444,115 @@ export default function AdminGuideSubmissionsPanel({
           })
         )}
       </div>
+
+      {/* In-page Approve Confirm Modal */}
+      {approveTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => { if (!busyId) setApproveTarget(null); }}
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-slate-900">✅ 確認批准並入庫</h3>
+            <p className="mt-2 text-sm font-semibold leading-relaxed text-slate-700">
+              確定批准「<strong className="text-slate-950">{approveTarget.place_name}</strong>」並自動建立至寵物指南地點？
+            </p>
+            {approveTarget.submission_type === "merchant_new_place" ? (
+              <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
+                系統會自動綁定申請電郵（{approveTarget.contact_email || "已登入帳戶"}）至商戶中心，並由「日日寵 DayDayPet」寄出批核通知信。
+              </div>
+            ) : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => setApproveTarget(null)}
+                className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => void handleConfirmApproveCreatePlace()}
+                className="min-h-[44px] rounded-2xl bg-emerald-600 px-5 py-2 text-sm font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {busyId === approveTarget.id ? "入庫處理中…" : "✅ 確認批准並入庫"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* In-page Reject Reason Modal */}
+      {rejectTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => { if (!busyId) setRejectTarget(null); }}
+        >
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-slate-900">未通過申請：{rejectTarget.place_name}</h3>
+            <p className="mt-1 text-xs font-semibold text-slate-600">
+              原因會寫入系統紀錄並以電郵通知申請人。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                "資料不足，請補充詳細地址或聯絡方法",
+                "此店舖已存在於日日寵指南地圖，請直接認領",
+                "商業證明或店面資料未能核實",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => { setRejectReason(preset); setRejectError(""); }}
+                  className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-amber-50"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => { setRejectReason(e.target.value); if (rejectError) setRejectError(""); }}
+              placeholder="請填寫未通過原因（必填）…"
+              className="mt-3 w-full rounded-2xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold"
+            />
+            {rejectError ? <div className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{rejectError}</div> : null}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" disabled={Boolean(busyId)} onClick={() => setRejectTarget(null)} className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700">取消</button>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => void handleConfirmReject()}
+                className="min-h-[44px] rounded-2xl bg-amber-600 px-5 py-2 text-sm font-black text-white hover:bg-amber-700 disabled:opacity-60"
+              >
+                {busyId === rejectTarget.id ? "處理中…" : "確認未通過並通知申請人"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* In-page Delete Confirm Modal */}
+      {deleteTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => { if (!busyId) setDeleteTarget(null); }}
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-slate-900">🗑️ 確定永久刪除？</h3>
+            <p className="mt-2 text-sm font-semibold text-slate-700">
+              確定永久刪除「{deleteTarget.place_name}」嘅申請紀錄嗎？此操作無法復原。
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" disabled={Boolean(busyId)} onClick={() => setDeleteTarget(null)} className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700">取消</button>
+              <button type="button" disabled={Boolean(busyId)} onClick={() => void handleConfirmDelete()} className="min-h-[44px] rounded-2xl bg-red-600 px-5 py-2 text-sm font-black text-white hover:bg-red-700 disabled:opacity-60">
+                {busyId === deleteTarget.id ? "刪除中…" : "確定刪除"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

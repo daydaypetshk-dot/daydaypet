@@ -526,6 +526,13 @@ export default function MerchantPortalClient() {
               >
                 👑 商戶推廣與收費方案
               </button>
+              <button
+                type="button"
+                onClick={() => setTransferModalOpen(true)}
+                className="rounded-2xl bg-amber-50 px-4 py-2.5 text-sm font-black text-amber-900 ring-1 ring-amber-300 transition hover:bg-amber-100"
+              >
+                🔄 申請商戶轉手／更改負責人
+              </button>
             </div>
 
             {selectedPlace && selectedExpiry && (selectedExpiry.isExpiringSoon || selectedExpiry.isExpired) ? (

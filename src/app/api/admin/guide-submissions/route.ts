@@ -271,7 +271,31 @@ export async function PATCH(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data });
+
+  let emailNotified = false;
+  if (updates.status === "rejected") {
+    const recipient =
+      String(data?.contact_email || "").trim().toLowerCase() ||
+      (await resolveUserEmailById(data?.user_id));
+    if (recipient) {
+      const siteBase = getCanonicalSiteUrl(req.nextUrl.origin);
+      const emailRes = await sendDayDayPetEmail({
+        to: recipient,
+        subject: `【日日寵 DayDayPet】你嘅申請「${data?.place_name || "商戶／地點"}」未能通過審批`,
+        heading: `「${data?.place_name || "商戶／地點"}」未通過審批`,
+        bodyLines: [
+          `你好，你向日日寵提交嘅「${data?.place_name || "商戶／地點"}」申請暫時未能通過。`,
+          ...(updates.admin_note ? [`原因：${String(updates.admin_note)}`] : []),
+          "如有需要補充資料，歡迎隨時重新提交或 WhatsApp 9359 7785 聯絡我們。",
+        ],
+        ctaLabel: "前往日日寵商戶中心",
+        ctaUrl: `${siteBase}/merchant`,
+      }).catch(() => ({ ok: false }));
+      emailNotified = Boolean(emailRes?.ok);
+    }
+  }
+
+  return NextResponse.json({ ok: true, item: data, emailNotified });
 }
 
 export async function DELETE(req: NextRequest) {
