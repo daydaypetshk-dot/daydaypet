@@ -30,6 +30,25 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const admin = supabaseAdmin();
+
+  // Auto-bind any approved new-store places submitted with this user's email before they registered
+  const userEmail = String(user.email || "").trim().toLowerCase();
+  if (userEmail) {
+    try {
+      const { data: unboundPlaces } = await admin
+        .from("guide_places")
+        .select("id,metadata")
+        .is("merchant_id", null)
+        .filter("metadata->>merchant_contact_email", "eq", userEmail);
+      if (Array.isArray(unboundPlaces) && unboundPlaces.length > 0) {
+        await admin
+          .from("guide_places")
+          .update({ merchant_id: user.id, business_status: "claimed" })
+          .in("id", unboundPlaces.map((p) => p.id));
+      }
+    } catch {}
+  }
+
   let { data: places, error } = await admin
     .from("guide_places")
     .select(

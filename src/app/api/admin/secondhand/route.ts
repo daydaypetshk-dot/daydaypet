@@ -32,30 +32,45 @@ export async function PATCH(req: NextRequest) {
   const guard = await assertAdminServer();
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
-  const body = (await req.json().catch(() => null)) as {
-    id?: string;
-    status?: string;
-    admin_note?: string;
-  } | null;
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
 
   const id = String(body?.id || "").trim();
-  const status = String(body?.status || "").trim();
+  const status = body?.status !== undefined ? String(body.status || "").trim() : undefined;
   const adminNote = body?.admin_note !== undefined ? String(body.admin_note).trim() : undefined;
   if (!id) return NextResponse.json({ error: "缺少商品編號" }, { status: 400 });
-  if (!["pending", "approved", "sold", "rejected"].includes(status)) {
+  if (status !== undefined && !["pending", "approved", "sold", "rejected"].includes(status)) {
     return NextResponse.json({ error: "狀態無效" }, { status: 400 });
   }
   if (status === "rejected" && !adminNote) {
-    return NextResponse.json({ error: "退回前必須填寫原因" }, { status: 400 });
+    return NextResponse.json({ error: "未通過／下架前必須填寫原因" }, { status: 400 });
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (status !== undefined) updates.status = status;
+  if (adminNote !== undefined) updates.admin_note = adminNote || null;
+  if (typeof body?.title === "string" && body.title.trim()) updates.title = body.title.trim();
+  if (typeof body?.category === "string" && body.category.trim()) updates.category = body.category.trim();
+  if (typeof body?.condition === "string" && body.condition.trim()) updates.condition = body.condition.trim();
+  if (typeof body?.is_free === "boolean") {
+    updates.is_free = body.is_free;
+    if (body.is_free) updates.price_hkd = 0;
+  }
+  if (body?.price_hkd !== undefined && !updates.is_free) {
+    updates.price_hkd = Math.max(0, Number(body.price_hkd) || 0);
+  }
+  if (typeof body?.district === "string" && body.district.trim()) updates.district = body.district.trim();
+  if (typeof body?.description === "string" && body.description.trim()) updates.description = body.description.trim();
+  if (typeof body?.whatsapp_number === "string") updates.whatsapp_number = body.whatsapp_number.trim() || null;
+  if (typeof body?.contact_info === "string") updates.contact_info = body.contact_info.trim() || null;
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "沒有需要更新的欄位" }, { status: 400 });
   }
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("secondhand_items")
-    .update({
-      status,
-      ...(adminNote !== undefined ? { admin_note: adminNote || null } : {}),
-    })
+    .update(updates)
     .eq("id", id)
     .select("*")
     .single();

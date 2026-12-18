@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import type { ShopProductItem } from "@/app/api/shop/route";
+import StartPmButton from "@/components/pm/StartPmButton";
 import SecondhandMarketSection from "@/components/shop/SecondhandMarketSection";
 import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
 import { DISTRICTS_HK } from "@/lib/pets/district";
@@ -538,6 +539,18 @@ export default function ShopPageClient() {
               ) : null}
 
               <div className="mt-5 flex flex-wrap gap-2.5">
+                {selectedProduct.place.merchant_id ? (
+                  <StartPmButton
+                    sourceType="merchant_product"
+                    sourceId={selectedProduct.id}
+                    sourceTitle={selectedProduct.title}
+                    sourceUrl="/shop"
+                    ownerUserId={selectedProduct.place.merchant_id}
+                    ownerLabel={selectedProduct.place.name}
+                    buttonLabel="💬 聯絡商戶（站內私訊）"
+                    className="min-h-[44px] flex-1 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm transition hover:bg-sky-700"
+                  />
+                ) : null}
                 {selectedProduct.purchase_url ? (
                   <a
                     href={selectedProduct.purchase_url}

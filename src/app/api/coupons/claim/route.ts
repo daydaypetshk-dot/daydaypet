@@ -17,6 +17,12 @@ function generateClaimCode(): string {
   return code;
 }
 
+function normalizeHkPhoneDigits(raw: string | null | undefined): string {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.length === 11 && digits.startsWith("852") ? digits.slice(3) : digits;
+}
+
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const couponId = String(body?.coupon_id ?? "").trim();
@@ -24,26 +30,64 @@ export async function POST(req: NextRequest) {
 
   const claimant_name = String(body?.claimant_name ?? "").trim() || null;
   const claimant_phone = String(body?.claimant_phone ?? "").trim() || null;
+  const normalizedPhone = normalizeHkPhoneDigits(claimant_phone);
 
   const admin = supabaseAdmin();
   const { data: coupon } = await admin
     .from("merchant_coupons")
     .select("*")
     .eq("id", couponId)
-    .eq("is_active", true)
     .maybeSingle();
 
   if (!coupon) return NextResponse.json({ error: "此優惠券已下架或不存在" }, { status: 404 });
+
+  let user = await getSignedInUserServer().catch(() => null);
+  if (!user) {
+    const authHeader = req.headers.get("authorization") || "";
+    const token = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+    if (token) {
+      const { data } = await admin.auth.getUser(token).catch(() => ({ data: { user: null } }));
+      user = data?.user ?? null;
+    }
+  }
+
+  // Strict anti-duplicate check: same member OR same phone can only hold 1 claim per coupon
+  const { data: existingClaims } = await admin
+    .from("coupon_claims")
+    .select("*")
+    .eq("coupon_id", coupon.id)
+    .neq("status", "cancelled")
+    .order("claimed_at", { ascending: true });
+
+  const duplicate = (existingClaims ?? []).find((c) => {
+    if (user?.id && c.user_id && c.user_id === user.id) return true;
+    if (normalizedPhone && normalizeHkPhoneDigits(c.claimant_phone) === normalizedPhone) return true;
+    return false;
+  });
+
+  if (duplicate) {
+    return NextResponse.json({
+      ok: true,
+      alreadyClaimed: true,
+      claim: duplicate,
+      message: "你已領取此優惠券，以下為你原有嘅優惠碼：",
+    });
+  }
+
+  if (!coupon.is_active) {
+    return NextResponse.json({ error: "此優惠券已下架或派發完畢" }, { status: 400 });
+  }
 
   const todayIso = new Date().toISOString().slice(0, 10);
   if (coupon.expires_at && String(coupon.expires_at) < todayIso) {
     return NextResponse.json({ error: "此優惠券已過期" }, { status: 400 });
   }
-  if (coupon.total_quota != null && coupon.claimed_count >= coupon.total_quota) {
+
+  const liveClaimedCount = (existingClaims ?? []).length;
+  if (coupon.total_quota != null && liveClaimedCount >= coupon.total_quota) {
     return NextResponse.json({ error: "此優惠券名額已滿" }, { status: 400 });
   }
 
-  const user = await getSignedInUserServer().catch(() => null);
   const claim_code = generateClaimCode();
 
   const { data: claim, error } = await admin
@@ -62,7 +106,7 @@ export async function POST(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const nextClaimedCount = (coupon.claimed_count || 0) + 1;
+  const nextClaimedCount = liveClaimedCount + 1;
   const reachedQuota = coupon.total_quota != null && nextClaimedCount >= coupon.total_quota;
 
   await admin
@@ -73,7 +117,7 @@ export async function POST(req: NextRequest) {
     })
     .eq("id", coupon.id);
 
-  return NextResponse.json({ ok: true, claim, autoStopped: reachedQuota });
+  return NextResponse.json({ ok: true, alreadyClaimed: false, claim, autoStopped: reachedQuota });
 }
 
 export async function PATCH(req: NextRequest) {

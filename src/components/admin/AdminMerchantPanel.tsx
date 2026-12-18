@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import AdminMerchantTransfersSection from "@/components/admin/AdminMerchantTransfersSection";
 
 function getFeaturedExpiryIso(days = 30) {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
@@ -340,6 +341,30 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     }
   };
 
+  const handleUnclaimPlace = async (place: ClaimedPlaceRow) => {
+    if (busyId) return;
+    if (!window.confirm(`確定要取消「${place.name}」嘅商戶認領權嗎？取消後會即時以電郵通知原有商戶負責人。`)) return;
+    setBusyId(place.id);
+    try {
+      const res = await fetch("/api/admin/merchant-claims", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unclaim_place", placeId: place.id }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; emailNotified?: boolean } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "取消認領失敗");
+      showToast(
+        json.emailNotified ? "✅ 已取消認領並以電郵通知原商戶負責人" : "✅ 已取消商戶認領",
+        "success",
+      );
+      reload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "操作失敗", "error");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   return (
     <div
       className={[
@@ -347,6 +372,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
         "mb-4 space-y-5 rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5",
       ].join(" ")}
     >
+      <AdminMerchantTransfersSection visible={visible} showToast={showToast} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-base font-black text-slate-900">
@@ -360,7 +386,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">
-              🆓 免費認證 HK$0（最多 5 件產品）
+              FREE 免費認證 HK$0（最多 5 件產品）
             </span>
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-800 ring-1 ring-emerald-200">
               ⭐ Pro HK$198/月（最多 30 件）
@@ -765,7 +791,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                             ? "👑 Featured 精選置頂"
                             : currentTier === "pro"
                               ? "⭐ Pro 專業版"
-                              : "🆓 免費認證"}
+                              : "FREE 免費認證"}
                         </span>
                         {p.featured_until ? (
                           <span className="rounded-full bg-sky-50 px-2.5 py-0.5 font-mono text-[11px] font-black text-sky-800 ring-1 ring-sky-200">
@@ -785,7 +811,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         onClick={() => void handleUpdateTier(p, "free", "")}
                         className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
                       >
-                        🆓 免費版（$0）
+                        FREE 免費版（$0）
                       </button>
                       <button
                         type="button"
@@ -802,6 +828,14 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                         className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-60"
                       >
                         👑 精選置頂（$398/月）
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === p.id}
+                        onClick={() => void handleUnclaimPlace(p)}
+                        className="rounded-xl bg-red-50 px-3 py-1.5 text-xs font-black text-red-700 hover:bg-red-100 disabled:opacity-60"
+                      >
+                        取消認領（通知商戶）
                       </button>
                     </div>
                   </div>

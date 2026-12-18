@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
+import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { PET_SERVICE_CATEGORIES } from "@/lib/services/constants";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -108,6 +109,26 @@ export async function PATCH(req: NextRequest) {
         .single();
 
       if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
+
+      // Notify merchant/applicant by branded email
+      const recipientEmail =
+        String(sub.contact_email || "").trim().toLowerCase() ||
+        (await resolveUserEmailById(sub.user_id));
+      if (recipientEmail) {
+        const siteBase = getCanonicalSiteUrl(req.nextUrl.origin);
+        await sendDayDayPetEmail({
+          to: recipientEmail,
+          subject: `【日日寵 DayDayPet】你嘅商戶「${sub.place_name}」已批准上架！`,
+          heading: `「${sub.place_name}」已通過審批並正式上架`,
+          bodyLines: [
+            `好消息！你申請上架嘅「${sub.place_name}」已獲管理員批准，並正式顯示於日日寵「保險・Call車・上門」服務名錄。`,
+            `你可以隨時用申請時填寫嘅電郵（${recipientEmail}）登入「日日寵商戶中心」。`,
+          ],
+          ctaLabel: "立即前往日日寵商戶中心",
+          ctaUrl: `${siteBase}/merchant`,
+        }).catch(() => {});
+      }
+
       return NextResponse.json({ ok: true, item: updatedSub, createdService });
     }
 
@@ -138,6 +159,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "該大分類尚未建立子分類，無法自動入庫" }, { status: 400 });
     }
 
+    const contactEmailNormalized = String(sub.contact_email ?? "").trim().toLowerCase();
     const insertPayload: Record<string, unknown> = {
       category_id: categoryId,
       subcategory_id: subcategoryId,
@@ -154,15 +176,30 @@ export async function PATCH(req: NextRequest) {
       metadata: {
         ...(sub.phone ? { phone: sub.phone } : {}),
         ...(sub.website_url ? { website_url: sub.website_url } : {}),
+        ...(contactEmailNormalized ? { merchant_contact_email: contactEmailNormalized } : {}),
         description: sub.details,
         submission_source: sub.submission_type,
       },
     };
 
-    // If merchant submitted while logged in, bind ownership immediately!
-    if (sub.submission_type === "merchant_new_place" && sub.user_id) {
-      insertPayload.merchant_id = sub.user_id;
-      insertPayload.business_status = "verified";
+    // Bind merchant ownership cleanly using valid business_status = "claimed"
+    if (sub.submission_type === "merchant_new_place") {
+      let resolvedMerchantUserId: string | null = sub.user_id ? String(sub.user_id) : null;
+      if (!resolvedMerchantUserId && contactEmailNormalized) {
+        try {
+          const { data: listed } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+          const matchedUser = (listed?.users ?? []).find(
+            (u) => String(u.email || "").trim().toLowerCase() === contactEmailNormalized,
+          );
+          if (matchedUser?.id) resolvedMerchantUserId = matchedUser.id;
+        } catch {}
+      }
+      if (resolvedMerchantUserId) {
+        insertPayload.merchant_id = resolvedMerchantUserId;
+        insertPayload.business_status = "claimed";
+      } else {
+        insertPayload.business_status = "unclaimed";
+      }
     }
 
     const { data: createdPlace, error: createErr } = await admin
@@ -188,7 +225,30 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
-    return NextResponse.json({ ok: true, item: updatedSub, createdPlace });
+
+    // Send branded approval email to applicant/merchant
+    const recipientEmail =
+      contactEmailNormalized || (await resolveUserEmailById(sub.user_id));
+    let emailNotified = false;
+    if (recipientEmail) {
+      const siteBase = getCanonicalSiteUrl(req.nextUrl.origin);
+      const emailRes = await sendDayDayPetEmail({
+        to: recipientEmail,
+        subject: `【日日寵 DayDayPet】你嘅商戶「${sub.place_name}」已批准上架！`,
+        heading: `恭喜！「${sub.place_name}」已通過審批並正式上架`,
+        bodyLines: [
+          `你好，你申請上架嘅商戶／地點「${sub.place_name}」已獲日日寵管理員批准並正式公開顯示於寵物指南地圖。`,
+          sub.submission_type === "merchant_new_place"
+            ? `請用申請時填寫嘅電郵（${recipientEmail}）登入「日日寵商戶中心」，即可管理店舖資料、上架產品及發佈優惠券。`
+            : "感謝你嘅熱心報料，幫更多毛孩家長搵到好去處！",
+        ],
+        ctaLabel: sub.submission_type === "merchant_new_place" ? "登入日日寵商戶中心" : "前往寵物指南地圖",
+        ctaUrl: sub.submission_type === "merchant_new_place" ? `${siteBase}/merchant` : `${siteBase}/?mode=life`,
+      }).catch(() => ({ ok: false }));
+      emailNotified = Boolean(emailRes?.ok);
+    }
+
+    return NextResponse.json({ ok: true, item: updatedSub, createdPlace, emailNotified });
   }
 
   // Standard status / admin_note update

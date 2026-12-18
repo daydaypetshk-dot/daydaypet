@@ -28,6 +28,7 @@ export type ShopProductItem = {
     is_featured: boolean;
     featured_until: string | null;
     phone: string;
+    merchant_id: string | null;
   };
   isFeaturedPriority: boolean;
 };
@@ -73,7 +74,7 @@ export async function GET() {
   const [{ data: places }, { data: cats }] = await Promise.all([
     admin
       .from("guide_places")
-      .select("id, name, district, category_id, plan_tier, is_featured, featured_until, metadata")
+      .select("id, name, district, category_id, merchant_id, plan_tier, is_featured, featured_until, metadata")
       .in("id", placeIds),
     admin.from("guide_categories").select("id, name, icon").order("sort_order", { ascending: true }),
   ]);
@@ -119,6 +120,7 @@ export async function GET() {
         is_featured: Boolean(place.is_featured),
         featured_until: place.featured_until ?? null,
         phone: String(meta.phone ?? "").trim(),
+        merchant_id: place.merchant_id ? String(place.merchant_id) : null,
       },
       isFeaturedPriority: featured,
     });

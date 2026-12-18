@@ -93,12 +93,32 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: couponsRes.error.message }, { status: 500 });
     }
 
-    return NextResponse.json({
-      ok: true,
-      migrationPending: false,
-      coupons: (couponsRes.data ?? []) as MerchantCouponRow[],
-      claims: (claimsRes.data ?? []) as CouponClaimRow[],
-    });
+    const allClaims = (claimsRes.data ?? []) as CouponClaimRow[];
+    const claimedByCoupon = new Map<string, number>();
+    const redeemedByCoupon = new Map<string, number>();
+    for (const cl of allClaims) {
+      if (cl.status === "cancelled") continue;
+      claimedByCoupon.set(cl.coupon_id, (claimedByCoupon.get(cl.coupon_id) ?? 0) + 1);
+      if (cl.status === "redeemed") {
+        redeemedByCoupon.set(cl.coupon_id, (redeemedByCoupon.get(cl.coupon_id) ?? 0) + 1);
+      }
+    }
+
+    const liveCoupons = ((couponsRes.data ?? []) as MerchantCouponRow[]).map((c) => ({
+      ...c,
+      claimed_count: claimedByCoupon.get(c.id) ?? Number(c.claimed_count || 0),
+      redeemed_count: redeemedByCoupon.get(c.id) ?? Number(c.redeemed_count || 0),
+    }));
+
+    return NextResponse.json(
+      {
+        ok: true,
+        migrationPending: false,
+        coupons: liveCoupons,
+        claims: allClaims,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
   }
 
   // Public coupon wall: active & non-expired coupons; Pro/Featured promoted to top

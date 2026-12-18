@@ -23,6 +23,7 @@ export default function CouponsPageClient() {
     discountLabel: string;
     placeName: string;
     address: string;
+    alreadyClaimed?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export default function CouponsPageClient() {
       });
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        alreadyClaimed?: boolean;
         error?: string;
         claim?: { claim_code: string };
       } | null;
@@ -87,10 +89,13 @@ export default function CouponsPageClient() {
         discountLabel: claimTarget.discount_label,
         placeName: claimTarget.place?.name || "合作商戶",
         address: claimTarget.place?.address || "",
+        alreadyClaimed: Boolean(json.alreadyClaimed),
       });
-      setItems((prev) =>
-        prev.map((c) => (c.id === claimTarget.id ? { ...c, claimed_count: (c.claimed_count || 0) + 1 } : c)),
-      );
+      if (!json.alreadyClaimed) {
+        setItems((prev) =>
+          prev.map((c) => (c.id === claimTarget.id ? { ...c, claimed_count: (c.claimed_count || 0) + 1 } : c)),
+        );
+      }
       setClaimTarget(null);
       setClaimName("");
       setClaimPhone("");
@@ -309,8 +314,17 @@ export default function CouponsPageClient() {
           onClick={() => setIssuedTicket(null)}
         >
           <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="text-4xl">🎉🎟️</div>
-            <h3 className="mt-2 text-lg font-black text-slate-900">領券成功！請截圖保存優惠碼</h3>
+            <div className="text-4xl">{issuedTicket.alreadyClaimed ? "ℹ️🎟️" : "🎉🎟️"}</div>
+            <h3 className="mt-2 text-lg font-black text-slate-900">
+              {issuedTicket.alreadyClaimed
+                ? "你已領取此優惠券（以下為你原有優惠碼）"
+                : "領券成功！請截圖保存優惠碼"}
+            </h3>
+            {issuedTicket.alreadyClaimed ? (
+              <p className="mt-1 text-xs font-bold text-amber-800">
+                同一會員／電話限領一張，系統唔會重複派發或扣減商戶名額。
+              </p>
+            ) : null}
             <div className="mt-4 rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50/70 p-4">
               <div className="text-xs font-bold text-orange-800">{issuedTicket.placeName}</div>
               <div className="mt-1 text-base font-black text-slate-900">

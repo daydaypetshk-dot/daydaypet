@@ -12,7 +12,7 @@ const STATUS_BADGES: Record<AdoptionRow["status"], { label: string; cls: string 
   pending: { label: "⏳ 待審批", cls: "bg-amber-100 text-amber-800" },
   approved: { label: "✅ 公開領養中", cls: "bg-emerald-100 text-emerald-800" },
   adopted: { label: "🏡 已搵到新家", cls: "bg-sky-100 text-sky-800" },
-  rejected: { label: "❌ 已退回", cls: "bg-red-100 text-red-700" },
+  rejected: { label: "❌ 未通過／已下架", cls: "bg-red-100 text-red-700" },
 };
 
 export default function AdminAdoptionsPanel({ showToast }: Props) {
@@ -24,6 +24,8 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
   const [rejectTarget, setRejectTarget] = useState<AdoptionRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState("");
+  const [editTarget, setEditTarget] = useState<AdoptionRow | null>(null);
+  const [editForm, setEditForm] = useState({ pet_name: "", breed: "", age_text: "", district: "", contact_info: "", story: "" });
 
   // Quick publish org post form
   const [petName, setPetName] = useState("");
@@ -99,7 +101,7 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
     if (!rejectTarget) return;
     const trimmed = rejectReason.trim();
     if (!trimmed) {
-      setRejectError("請先填寫退回原因（必填）。");
+      setRejectError("請先填寫原因（必填）。");
       return;
     }
     setRejectError("");
@@ -107,6 +109,27 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
     if (ok) {
       setRejectTarget(null);
       setRejectReason("");
+    }
+  };
+
+  const handleSaveAdminEdit = async () => {
+    if (!editTarget || busyId) return;
+    setBusyId(editTarget.id);
+    try {
+      const res = await fetch("/api/admin/adoptions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: editTarget.id, ...editForm }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "儲存失敗");
+      showToast("✅ 已更新領養帖資料", "success");
+      setEditTarget(null);
+      triggerReload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "儲存失敗", "error");
+    } finally {
+      setBusyId("");
     }
   };
 
@@ -312,9 +335,9 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
               return (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 p-4"
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 lg:flex-row lg:items-start lg:justify-between"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="flex w-full min-w-0 flex-1 items-start gap-3">
                     {item.image_url ? (
                       <img
                         src={item.image_url}
@@ -328,16 +351,16 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-black text-slate-900">{item.pet_name}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${badge.cls}`}>
+                        <span className="break-words text-base font-black text-slate-900">{item.pet_name}</span>
+                        <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-black ${badge.cls}`}>
                           {badge.label}
                         </span>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
                           {item.organization_name || "由會員發佈"}
                         </span>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-xs font-medium text-slate-600">{item.story}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500">
+                      <p className="mt-1.5 break-words text-sm font-medium text-slate-600">{item.story}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-500">
                         {item.external_apply_url ? (
                           <a
                             href={item.external_apply_url}
@@ -352,13 +375,31 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
                       </div>
                       {item.status === "rejected" && item.admin_note ? (
                         <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800">
-                          退回原因：{item.admin_note}
+                          原因：{item.admin_note}
                         </div>
                       ) : null}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-3 lg:w-auto lg:shrink-0 lg:border-t-0 lg:pt-0">
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => {
+                        setEditTarget(item);
+                        setEditForm({
+                          pet_name: item.pet_name || "",
+                          breed: item.breed || "",
+                          age_text: item.age_text || "",
+                          district: item.district || "",
+                          contact_info: item.contact_info || "",
+                          story: item.story || "",
+                        });
+                      }}
+                      className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-800 hover:bg-slate-200 disabled:opacity-60"
+                    >
+                      ✏️ 編輯
+                    </button>
                     {item.status !== "approved" ? (
                       <button
                         type="button"
@@ -390,7 +431,7 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
                         }}
                         className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-200 disabled:opacity-60"
                       >
-                        退回（填原因）
+                        {item.status === "pending" ? "未通過（填原因）" : "下架（填原因）"}
                       </button>
                     ) : null}
                     <button
@@ -409,6 +450,49 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
         )}
       </div>
 
+      {editTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => { if (!busyId) setEditTarget(null); }}
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-slate-900">✏️ 編輯領養帖：{editTarget.pet_name}</h3>
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">毛孩名字</span>
+                  <input value={editForm.pet_name} onChange={(e) => setEditForm((f) => ({ ...f, pet_name: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">品種</span>
+                  <input value={editForm.breed} onChange={(e) => setEditForm((f) => ({ ...f, breed: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">年齡</span>
+                  <input value={editForm.age_text} onChange={(e) => setEditForm((f) => ({ ...f, age_text: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">地區</span>
+                  <input value={editForm.district} onChange={(e) => setEditForm((f) => ({ ...f, district: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+              </div>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">聯絡方式</span>
+                <input value={editForm.contact_info} onChange={(e) => setEditForm((f) => ({ ...f, contact_info: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">簡介與領養條件</span>
+                <textarea rows={3} value={editForm.story} onChange={(e) => setEditForm((f) => ({ ...f, story: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditTarget(null)} className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700">取消</button>
+              <button type="button" disabled={Boolean(busyId)} onClick={() => void handleSaveAdminEdit()} className="min-h-[44px] rounded-2xl bg-emerald-600 px-5 py-2 text-sm font-black text-white hover:bg-emerald-700 disabled:opacity-60">💾 儲存修改</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {rejectTarget ? (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
@@ -424,10 +508,10 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="adopt-reject-modal-title" className="text-lg font-black text-slate-900">
-              退回領養帖：{rejectTarget.pet_name}
+              {rejectTarget.status === "pending" ? "未通過領養帖" : "下架領養帖"}：{rejectTarget.pet_name}
             </h3>
             <p className="mt-1.5 text-sm font-semibold text-slate-600">
-              退回原因會記錄喺系統並以電郵通知發佈者，請揀選或輸入清楚嘅原因。
+              原因會記錄喺系統並以電郵通知發佈者，請揀選或輸入清楚嘅原因。
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {[
@@ -482,7 +566,11 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
                 onClick={() => void handleConfirmReject()}
                 className="min-h-[44px] rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-black text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
               >
-                {busyId === rejectTarget.id ? "處理中…" : "確認退回並通知用戶"}
+                {busyId === rejectTarget.id
+                  ? "處理中…"
+                  : rejectTarget.status === "pending"
+                    ? "確認未通過並通知用戶"
+                    : "確認下架並通知用戶"}
               </button>
             </div>
           </div>

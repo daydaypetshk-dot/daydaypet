@@ -107,7 +107,10 @@ export async function POST(req: NextRequest) {
 
   const refCode = `DDP-${String(data.id || "").replace(/-/g, "").slice(0, 8).toUpperCase()}`;
   const siteBase = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
-  const adminReviewUrl = `${siteBase}/admin/dashboard?tab=guide-submissions&ref=${encodeURIComponent(data.id)}`;
+  const adminReviewUrl =
+    submission_type === "merchant_new_place"
+      ? `${siteBase}/admin/dashboard?tab=merchants&subtab=new-stores&ref=${encodeURIComponent(data.id)}`
+      : `${siteBase}/admin/dashboard?tab=submissions&ref=${encodeURIComponent(data.id)}`;
   const contactEmail = String(body.contact_email ?? "").trim().toLowerCase();
 
   // Send confirmation email to merchant/applicant from 日日寵 DayDayPet

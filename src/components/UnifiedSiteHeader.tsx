@@ -27,12 +27,28 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
   const [user, setUser] = useState<User | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [pushLabel, setPushLabel] = useState("開啟通知");
+  const [pmUnreadCount, setPmUnreadCount] = useState(0);
 
   useEffect(() => {
     let active = true;
     const supabase = supabaseBrowser();
     supabase.auth.getUser().then(({ data }) => {
       if (active) setUser(data.user ?? null);
+      if (active && data.user) {
+        supabase.auth.getSession().then(({ data: sd }) => {
+          const token = sd?.session?.access_token;
+          fetch("/api/pm/conversations", {
+            cache: "no-store",
+            credentials: "include",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => {
+              if (active && j?.ok) setPmUnreadCount(Number(j.totalUnread || 0));
+            })
+            .catch(() => {});
+        });
+      }
     });
     const {
       data: { subscription },
@@ -203,6 +219,18 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                     </div>
                   </div>
                   <Link
+                    href="/messages"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-sky-800 hover:bg-sky-50/70"
+                  >
+                    <span>💬 站內訊息</span>
+                    {pmUnreadCount > 0 ? (
+                      <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-black text-white">
+                        {pmUnreadCount}
+                      </span>
+                    ) : null}
+                  </Link>
+                  <Link
                     href="/?mode=sos"
                     onClick={() => setAccountMenuOpen(false)}
                     className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
@@ -321,6 +349,18 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                         {user.email || "已登入會員"}
                       </div>
                     </div>
+                    <Link
+                      href="/messages"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-sky-800 hover:bg-sky-50/70"
+                    >
+                      <span>💬 站內訊息</span>
+                      {pmUnreadCount > 0 ? (
+                        <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-black text-white">
+                          {pmUnreadCount}
+                        </span>
+                      ) : null}
+                    </Link>
                     <Link
                       href="/?mode=sos"
                       onClick={() => setAccountMenuOpen(false)}

@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
-import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
+import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -101,7 +101,7 @@ export async function PATCH(req: NextRequest) {
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
   const body = (await req.json().catch(() => null)) as {
-    action?: "approve_claim" | "reject_claim" | "update_claim" | "delete_claim" | "update_plan";
+    action?: "approve_claim" | "reject_claim" | "update_claim" | "delete_claim" | "update_plan" | "unclaim_place";
     claimId?: string;
     adminNote?: string;
     applicant_name?: string;
@@ -348,6 +348,59 @@ export async function PATCH(req: NextRequest) {
     const { error: updateErr } = await admin.from("guide_places").update(updatePayload).eq("id", placeId);
     if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 400 });
     return NextResponse.json({ ok: true });
+  }
+
+  if (body?.action === "unclaim_place") {
+    const placeId = String(body.placeId ?? "").trim();
+    if (!UUID_RE.test(placeId)) {
+      return NextResponse.json({ error: "Invalid placeId" }, { status: 400 });
+    }
+    const reason = String(body.adminNote ?? "").trim();
+
+    const { data: place } = await admin
+      .from("guide_places")
+      .select("id,name,merchant_id,metadata")
+      .eq("id", placeId)
+      .maybeSingle();
+    if (!place) return NextResponse.json({ error: "找不到該商戶地點" }, { status: 404 });
+
+    const meta =
+      place.metadata && typeof place.metadata === "object" && !Array.isArray(place.metadata)
+        ? (place.metadata as Record<string, unknown>)
+        : {};
+    const ownerEmail =
+      (await resolveUserEmailById(place.merchant_id)) ||
+      String(meta.merchant_contact_email || "").trim().toLowerCase();
+
+    const { error: unclaimErr } = await admin
+      .from("guide_places")
+      .update({
+        merchant_id: null,
+        business_status: "unclaimed",
+        plan_tier: "free",
+        is_featured: false,
+        featured_until: null,
+      })
+      .eq("id", placeId);
+    if (unclaimErr) return NextResponse.json({ error: unclaimErr.message }, { status: 500 });
+
+    if (ownerEmail) {
+      const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+      await sendDayDayPetEmail({
+        to: ownerEmail,
+        subject: `【日日寵 DayDayPet】「${place.name}」商戶認領權已取消通知`,
+        heading: `「${place.name}」已取消商戶認領`,
+        bodyLines: [
+          `你好，管理員已取消你對「${place.name}」嘅日日寵商戶認領權，店舖已恢復為未認領狀態。`,
+          ...(reason ? [`備註原因：${reason}`] : []),
+          "如有任何疑問，請隨時 WhatsApp 9359 7785 聯絡日日寵管理員。",
+        ],
+        ctaLabel: "前往日日寵商戶中心",
+        ctaUrl: `${siteUrl}/merchant`,
+      }).catch(() => {});
+    }
+
+    return NextResponse.json({ ok: true, emailNotified: Boolean(ownerEmail) });
   }
 
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

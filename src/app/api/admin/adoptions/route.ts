@@ -89,30 +89,44 @@ export async function PATCH(req: NextRequest) {
   const guard = await assertAdminServer();
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
-  const body = (await req.json().catch(() => null)) as {
-    id?: string;
-    status?: string;
-    admin_note?: string;
-  } | null;
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
 
   const id = String(body?.id || "").trim();
-  const status = String(body?.status || "").trim();
+  const status = body?.status !== undefined ? String(body.status || "").trim() : undefined;
   const adminNote = body?.admin_note !== undefined ? String(body.admin_note).trim() : undefined;
   if (!id) return NextResponse.json({ error: "缺少領養帖編號" }, { status: 400 });
-  if (!["pending", "approved", "adopted", "rejected"].includes(status)) {
+  if (status !== undefined && !["pending", "approved", "adopted", "rejected"].includes(status)) {
     return NextResponse.json({ error: "狀態無效" }, { status: 400 });
   }
   if (status === "rejected" && !adminNote) {
-    return NextResponse.json({ error: "退回前必須填寫原因" }, { status: 400 });
+    return NextResponse.json({ error: "未通過／下架前必須填寫原因" }, { status: 400 });
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (status !== undefined) updates.status = status;
+  if (adminNote !== undefined) updates.admin_note = adminNote || null;
+  if (typeof body?.pet_name === "string" && body.pet_name.trim()) updates.pet_name = body.pet_name.trim();
+  if (typeof body?.breed === "string") updates.breed = body.breed.trim() || null;
+  if (typeof body?.age_text === "string") updates.age_text = body.age_text.trim() || null;
+  if (typeof body?.district === "string" && body.district.trim()) updates.district = body.district.trim();
+  if (typeof body?.organization_name === "string") updates.organization_name = body.organization_name.trim() || null;
+  if (typeof body?.contact_info === "string") updates.contact_info = body.contact_info.trim() || null;
+  if (typeof body?.story === "string" && body.story.trim()) updates.story = body.story.trim();
+  if (body?.external_apply_url !== undefined) updates.external_apply_url = sanitizeHttpUrl(body.external_apply_url);
+  if (body?.image_url !== undefined) {
+    const img = sanitizeHttpUrl(body.image_url);
+    updates.image_url = img;
+    if (img) updates.image_urls = [img];
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "沒有需要更新的欄位" }, { status: 400 });
   }
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("pet_adoptions")
-    .update({
-      status,
-      ...(adminNote !== undefined ? { admin_note: adminNote || null } : {}),
-    })
+    .update(updates)
     .eq("id", id)
     .select("*")
     .single();

@@ -9,16 +9,31 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function GET() {
-  const user = await getSignedInUserServer();
+async function resolveRequestUser(req: NextRequest) {
+  const cookieUser = await getSignedInUserServer();
+  if (cookieUser) return cookieUser;
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+  try {
+    const admin = supabaseAdmin();
+    const { data } = await admin.auth.getUser(token);
+    return data?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(req: NextRequest) {
+  const user = await resolveRequestUser(req);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "請先登入查看你嘅報料" }, { status: 401 });
   }
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("pets")
-    .select("id,pet_name,pet_type,breed,case_type,status,district,location,manual_address,lost_time,features,phone,image_url,created_at")
+    .select("id,pet_name,pet_type,breed,case_type,status,district,location,manual_address,lost_time,features,phone,enable_privacy,image_url,created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -63,21 +78,28 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await getSignedInUserServer();
+  const user = await resolveRequestUser(req);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "請先登入" }, { status: 401 });
   }
 
   const body = (await req.json().catch(() => null)) as {
     id?: string;
     action?: "resolve" | "update";
+    pet_name?: string;
+    breed?: string | null;
+    district?: string | null;
+    location?: string;
+    manual_address?: string | null;
     features?: string;
     phone?: string;
+    enable_privacy?: boolean;
+    image_url?: string;
   } | null;
 
   const petId = String(body?.id ?? "").trim();
   if (!UUID_RE.test(petId)) {
-    return NextResponse.json({ error: "Invalid pet id" }, { status: 400 });
+    return NextResponse.json({ error: "無效的個案編號" }, { status: 400 });
   }
 
   const admin = supabaseAdmin();
@@ -96,12 +118,19 @@ export async function PATCH(req: NextRequest) {
   if (body?.action === "resolve") {
     updatePayload.status = "resolved";
   } else {
+    if (typeof body?.pet_name === "string" && body.pet_name.trim()) updatePayload.pet_name = body.pet_name.trim();
+    if (typeof body?.breed === "string") updatePayload.breed = body.breed.trim() || null;
+    if (typeof body?.district === "string") updatePayload.district = body.district.trim() || null;
+    if (typeof body?.location === "string" && body.location.trim()) updatePayload.location = body.location.trim();
+    if (typeof body?.manual_address === "string") updatePayload.manual_address = body.manual_address.trim() || null;
     if (typeof body?.features === "string") updatePayload.features = body.features.trim();
     if (typeof body?.phone === "string") updatePayload.phone = body.phone.trim();
+    if (typeof body?.enable_privacy === "boolean") updatePayload.enable_privacy = body.enable_privacy;
+    if (typeof body?.image_url === "string" && body.image_url.trim()) updatePayload.image_url = body.image_url.trim();
   }
 
   if (Object.keys(updatePayload).length === 0) {
-    return NextResponse.json({ error: "No fields to update" }, { status: 400 });
+    return NextResponse.json({ error: "沒有需要更新的欄位" }, { status: 400 });
   }
 
   const { data: updated, error: updateErr } = await admin
@@ -109,7 +138,7 @@ export async function PATCH(req: NextRequest) {
     .update(updatePayload)
     .eq("id", petId)
     .eq("user_id", user.id)
-    .select("id,pet_name,status,features,phone")
+    .select("id,pet_name,breed,district,location,manual_address,status,features,phone,enable_privacy,image_url")
     .single();
 
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 400 });

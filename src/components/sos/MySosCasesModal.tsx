@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { formatHongKongDateTime } from "@/components/sos/SosListPrimitives";
 import { getDisplayAddress } from "@/lib/pets/display";
+import { supabaseBrowser } from "@/lib/supabase/browser";
 
 type MyPetRow = {
   id: string;
@@ -18,6 +19,7 @@ type MyPetRow = {
   lost_time: string;
   features: string;
   phone: string;
+  enable_privacy?: boolean;
   image_url: string;
   created_at: string;
   rejection_reason?: string | null;
@@ -38,7 +40,26 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [editingRow, setEditingRow] = useState<MyPetRow | null>(null);
+  const [editPetName, setEditPetName] = useState("");
+  const [editBreed, setEditBreed] = useState("");
+  const [editLocation, setEditLocation] = useState("");
+  const [editFeatures, setEditFeatures] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editPrivacy, setEditPrivacy] = useState(true);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const getAuthHeaders = async () => {
+    const headers: Record<string, string> = {};
+    try {
+      const { data } = await supabaseBrowser().auth.getSession();
+      if (data?.session?.access_token) {
+        headers.Authorization = `Bearer ${data.session.access_token}`;
+      }
+    } catch {}
+    return headers;
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -47,7 +68,13 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
     setError(null);
     const run = async () => {
       try {
-        const res = await fetch("/api/pets/mine", { method: "GET", cache: "no-store" });
+        const headers = await getAuthHeaders();
+        const res = await fetch("/api/pets/mine", {
+          method: "GET",
+          cache: "no-store",
+          credentials: "include",
+          headers,
+        });
         const json = (await res.json().catch(() => null)) as { items?: MyPetRow[]; error?: string } | null;
         if (!res.ok) throw new Error(json?.error || "讀取我的報料失敗");
         if (!cancelled) {
@@ -77,9 +104,11 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
     setResolvingId(row.id);
     setError(null);
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch("/api/pets/mine", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ id: row.id, action: "resolve" }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
@@ -90,6 +119,50 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
       setError(err instanceof Error && err.message ? err.message : "結案失敗");
     } finally {
       setResolvingId(null);
+    }
+  };
+
+  const openEditRow = (row: MyPetRow) => {
+    setEditingRow(row);
+    setEditPetName(row.pet_name || "");
+    setEditBreed(row.breed || "");
+    setEditLocation(row.manual_address || row.location || "");
+    setEditFeatures(row.features || "");
+    setEditPhone(row.phone || "");
+    setEditPrivacy(row.enable_privacy !== false);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingRow || savingEdit) return;
+    setSavingEdit(true);
+    setError(null);
+    try {
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch("/api/pets/mine", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({
+          id: editingRow.id,
+          action: "update",
+          pet_name: editPetName,
+          breed: editBreed,
+          location: editLocation,
+          manual_address: editLocation,
+          features: editFeatures,
+          phone: editPhone,
+          enable_privacy: editPrivacy,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "儲存修改失敗");
+      setEditingRow(null);
+      setReloadNonce((n) => n + 1);
+      onResolvedCase?.();
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "儲存修改失敗");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -163,16 +236,98 @@ export default function MySosCasesModal({ open, onClose, onResolvedCase }: MySos
                     ) : null}
                   </div>
                   {row.status !== "resolved" && row.status !== "rejected" ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleResolve(row)}
-                      disabled={resolvingId === row.id}
-                      className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
-                    >
-                      {resolvingId === row.id ? "處理中…" : "🎉 標記已平安尋回"}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditRow(row)}
+                        className="rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-black text-slate-800 hover:bg-slate-200"
+                      >
+                        ✏️ 編輯資料
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleResolve(row)}
+                        disabled={resolvingId === row.id}
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {resolvingId === row.id ? "處理中…" : "🎉 標記已平安尋回"}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
+                {editingRow?.id === row.id ? (
+                  <div className="mt-3 space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-700">毛孩名字</span>
+                        <input
+                          value={editPetName}
+                          onChange={(e) => setEditPetName(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-700">品種</span>
+                        <input
+                          value={editBreed}
+                          onChange={(e) => setEditBreed(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        />
+                      </label>
+                    </div>
+                    <label className="block">
+                      <span className="text-xs font-bold text-slate-700">走失／發現地點</span>
+                      <input
+                        value={editLocation}
+                        onChange={(e) => setEditLocation(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-bold text-slate-700">聯絡電話</span>
+                      <input
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={editPrivacy}
+                        onChange={(e) => setEditPrivacy(e.target.checked)}
+                        className="h-4 w-4 rounded"
+                      />
+                      唔公開顯示電話號碼（撳聯絡掣先聯絡到）
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-bold text-slate-700">毛孩特徵與補充</span>
+                      <textarea
+                        rows={3}
+                        value={editFeatures}
+                        onChange={(e) => setEditFeatures(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                      />
+                    </label>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingRow(null)}
+                        className="rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-black text-slate-700"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingEdit}
+                        onClick={() => void handleSaveEdit()}
+                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {savingEdit ? "儲存中…" : "💾 儲存修改"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {row.features ? (
                   <div className="mt-2 line-clamp-2 text-xs font-medium text-slate-600">{row.features}</div>
                 ) : null}

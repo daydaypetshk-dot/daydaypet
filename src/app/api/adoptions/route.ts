@@ -203,16 +203,12 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await getSignedInUserServer();
+  const user = await resolveRequestUser(req);
   if (!user) return NextResponse.json({ error: "請先登入" }, { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { id?: string; status?: string } | null;
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const id = String(body?.id || "").trim();
-  const nextStatus = String(body?.status || "").trim();
-  if (!id) return NextResponse.json({ error: "缺少領養帖 ID" }, { status: 400 });
-  if (nextStatus !== "adopted" && nextStatus !== "approved") {
-    return NextResponse.json({ error: "只可切換為「已領養」或「開放領養」" }, { status: 400 });
-  }
+  if (!id) return NextResponse.json({ error: "缺少領養帖編號" }, { status: 400 });
 
   const admin = supabaseAdmin();
   const { data: existing, error: fetchErr } = await admin
@@ -223,16 +219,72 @@ export async function PATCH(req: NextRequest) {
 
   if (fetchErr || !existing) return NextResponse.json({ error: "找不到該領養帖" }, { status: 404 });
   if (existing.user_id !== user.id) {
-    return NextResponse.json({ error: "只有發佈者可以更新領養狀態" }, { status: 403 });
+    return NextResponse.json({ error: "只有發佈者可以更新此領養帖" }, { status: 403 });
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (body?.status !== undefined) {
+    const nextStatus = String(body.status || "").trim();
+    if (nextStatus !== "adopted" && nextStatus !== "approved") {
+      return NextResponse.json({ error: "只可切換為「已領養」或「開放領養」" }, { status: 400 });
+    }
+    updates.status = nextStatus;
+  }
+  if (typeof body?.pet_name === "string" && body.pet_name.trim()) updates.pet_name = body.pet_name.trim();
+  if (typeof body?.species === "string" && ["cat", "dog", "rabbit", "bird", "other"].includes(body.species)) {
+    updates.species = body.species;
+  }
+  if (typeof body?.breed === "string") updates.breed = body.breed.trim() || null;
+  if (typeof body?.gender === "string" && ["male", "female", "unknown"].includes(body.gender)) {
+    updates.gender = body.gender;
+  }
+  if (typeof body?.age_text === "string") updates.age_text = body.age_text.trim() || null;
+  if (typeof body?.district === "string" && body.district.trim()) updates.district = body.district.trim();
+  if (typeof body?.organization_name === "string") updates.organization_name = body.organization_name.trim() || null;
+  if (body?.external_apply_url !== undefined) updates.external_apply_url = sanitizeHttpUrl(body.external_apply_url);
+  if (typeof body?.contact_info === "string") updates.contact_info = body.contact_info.trim() || null;
+  if (typeof body?.story === "string" && body.story.trim()) updates.story = body.story.trim();
+  if (body?.image_url !== undefined) {
+    const cleanImg = sanitizeHttpUrl(body.image_url);
+    updates.image_url = cleanImg;
+    if (cleanImg) updates.image_urls = [cleanImg];
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "沒有需要更新的內容" }, { status: 400 });
   }
 
   const { data, error } = await admin
     .from("pet_adoptions")
-    .update({ status: nextStatus })
+    .update(updates)
     .eq("id", id)
     .select("*")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, item: data as AdoptionRow });
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await resolveRequestUser(req);
+  if (!user) return NextResponse.json({ error: "請先登入" }, { status: 401 });
+
+  const id = String(new URL(req.url).searchParams.get("id") || "").trim();
+  if (!id) return NextResponse.json({ error: "缺少領養帖編號" }, { status: 400 });
+
+  const admin = supabaseAdmin();
+  const { data: existing } = await admin
+    .from("pet_adoptions")
+    .select("id, user_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existing) return NextResponse.json({ error: "找不到該領養帖" }, { status: 404 });
+  if (existing.user_id !== user.id) {
+    return NextResponse.json({ error: "只有發佈者可以刪除此領養帖" }, { status: 403 });
+  }
+
+  const { error } = await admin.from("pet_adoptions").delete().eq("id", id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
 }

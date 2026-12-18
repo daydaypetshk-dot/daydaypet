@@ -30,6 +30,8 @@ type AdminGuideSubmissionsPanelProps = {
   visible: boolean;
   showToast: (msg: string, tone?: "error" | "success") => void;
   onPlaceCreated?: () => Promise<void>;
+  onlyMerchantNewStores?: boolean;
+  excludeMerchantNewStores?: boolean;
 };
 
 const TYPE_BADGES: Record<SubmissionRow["submission_type"], { label: string; cls: string }> = {
@@ -59,6 +61,8 @@ export default function AdminGuideSubmissionsPanel({
   visible,
   showToast,
   onPlaceCreated,
+  onlyMerchantNewStores = false,
+  excludeMerchantNewStores = false,
 }: AdminGuideSubmissionsPanelProps) {
   const [items, setItems] = useState<SubmissionRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -157,10 +161,15 @@ export default function AdminGuideSubmissionsPanel({
     }
   };
 
-  const pendingCount = items.filter((i) => i.status === "pending").length;
-  const visibleItems = items.filter((item) => {
+  const scopedItems = items.filter((item) => {
+    if (onlyMerchantNewStores) return item.submission_type === "merchant_new_place";
+    if (excludeMerchantNewStores) return item.submission_type !== "merchant_new_place";
+    return true;
+  });
+  const pendingCount = scopedItems.filter((i) => i.status === "pending").length;
+  const visibleItems = scopedItems.filter((item) => {
     if (statusFilter !== "all" && item.status !== statusFilter) return false;
-    if (typeFilter !== "all" && item.submission_type !== typeFilter) return false;
+    if (!onlyMerchantNewStores && typeFilter !== "all" && item.submission_type !== typeFilter) return false;
     return true;
   });
 
@@ -169,7 +178,9 @@ export default function AdminGuideSubmissionsPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <div>
           <h2 className="text-lg font-black text-slate-900">
-            📬 社群報料・資料更正・商戶新店申請
+            {onlyMerchantNewStores
+              ? "🏪 新商戶入駐申請（新店上架）"
+              : "📬 市民地點報料與資料更正"}
             {pendingCount > 0 ? (
               <span className="ml-2 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
                 {pendingCount} 筆待處理
@@ -177,7 +188,9 @@ export default function AdminGuideSubmissionsPanel({
             ) : null}
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            集中審核會員回報嘅資料更正、推薦新地點，以及商戶申請免費上架嘅全新店舖；新店申請可一鍵批准並自動入庫。
+            {onlyMerchantNewStores
+              ? "專門審批商戶申請免費上架嘅全新店舖；按「一鍵批准並入庫」會即時建立地點、綁定商戶管理權並寄出批核電郵。"
+              : "集中審核會員回報嘅資料更正及推薦新地點（新商戶入駐申請已集中至「🏪 商戶入駐・認領與轉手」分頁）。"}
           </p>
         </div>
         <button
@@ -203,10 +216,10 @@ export default function AdminGuideSubmissionsPanel({
           {(
             [
               ["pending", `待處理 (${pendingCount})`],
-              ["all", `全部 (${items.length})`],
+              ["all", `全部 (${scopedItems.length})`],
               ["approved", "已批准入庫"],
               ["resolved", "已跟進處理"],
-              ["rejected", "已退回"],
+              ["rejected", "未通過"],
             ] as const
           ).map(([val, label]) => (
             <button
@@ -225,13 +238,13 @@ export default function AdminGuideSubmissionsPanel({
           ))}
         </div>
 
+        {!onlyMerchantNewStores ? (
         <div className="flex flex-wrap gap-1.5">
           {(
             [
               ["all", "全部類型"],
               ["correction", "🛠️ 資料更正"],
               ["new_place", "📍 會員推薦"],
-              ["merchant_new_place", "🏪 商戶新店"],
             ] as const
           ).map(([val, label]) => (
             <button
@@ -249,6 +262,7 @@ export default function AdminGuideSubmissionsPanel({
             </button>
           ))}
         </div>
+        ) : null}
       </div>
 
       {/* 清單 */}
@@ -274,8 +288,8 @@ export default function AdminGuideSubmissionsPanel({
                 key={row.id}
                 className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="w-full min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${typeMeta.cls}`}>
                         {typeMeta.label}

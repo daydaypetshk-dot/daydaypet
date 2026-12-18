@@ -8,6 +8,7 @@ import { DISTRICTS_HK } from "@/lib/pets/district";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
+import StartPmButton from "@/components/pm/StartPmButton";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { useSiteLogo } from "@/lib/site-logo/client";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -97,6 +98,7 @@ export default function AdoptPageClient() {
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -271,17 +273,26 @@ export default function AdoptPageClient() {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    if (!noSaleAgreed) {
+    if (!editingId && !noSaleAgreed) {
       setFormError("請先勾選確認此為純領養，不含任何買賣或商業收費。");
       return;
     }
     setSubmitting(true);
     setFormError(null);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      try {
+        const { data: sessionData } = await supabaseBrowser().auth.getSession();
+        if (sessionData?.session?.access_token) {
+          headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+        }
+      } catch {}
       const res = await fetch("/api/adoptions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: editingId ? "PATCH" : "POST",
+        credentials: "include",
+        headers,
         body: JSON.stringify({
+          ...(editingId ? { id: editingId } : {}),
           source_type: sourceType,
           pet_name: petName,
           species,
@@ -304,9 +315,11 @@ export default function AdoptPageClient() {
         autoApproved?: boolean;
         error?: string;
       } | null;
-      if (!res.ok || !json?.ok) throw new Error(json?.error || "發佈失敗");
+      if (!res.ok || !json?.ok) throw new Error(json?.error || (editingId ? "儲存修改失敗" : "發佈失敗"));
 
+      const wasEditing = Boolean(editingId);
       setCreateOpen(false);
+      setEditingId(null);
       setPetName("");
       setBreed("");
       setAgeText("");
@@ -316,15 +329,69 @@ export default function AdoptPageClient() {
       setStory("");
       setImageUrl("");
       showToast(
-        json.autoApproved
-          ? "🎉 領養帖已即時公開上架！"
-          : "✅ 已提交領養帖！管理員審批通過後將公開顯示。",
+        wasEditing
+          ? "✅ 已儲存領養帖修改！"
+          : json.autoApproved
+            ? "🎉 領養帖已即時公開上架！"
+            : "✅ 已提交領養帖！管理員審批通過後將公開顯示。",
       );
       triggerReload();
     } catch (err) {
       setFormError(err instanceof Error && err.message ? err.message : "提交失敗");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEditAdoption = (item: AdoptionRow) => {
+    setEditingId(item.id);
+    setSourceType(item.source_type);
+    setPetName(item.pet_name || "");
+    setSpecies(item.species);
+    setBreed(item.breed || "");
+    setGender(item.gender);
+    setAgeText(item.age_text || "");
+    setDistrict(item.district || "全港");
+    setNeutered(Boolean(item.neutered));
+    setVaccinated(Boolean(item.vaccinated));
+    setMicrochipped(Boolean(item.microchipped));
+    setOrgName(item.organization_name || "");
+    setExternalUrl(item.external_apply_url || "");
+    setContactInfo(item.contact_info || "");
+    setStory(item.story || "");
+    setImageUrl(item.image_url || "");
+    setNoSaleAgreed(true);
+    setFormError(null);
+    setSelectedPet(null);
+    setCreateOpen(true);
+  };
+
+  const handleDeleteOwnAdoption = async (item: AdoptionRow) => {
+    if (busyId) return;
+    if (!window.confirm(`確定永久刪除「${item.pet_name}」嘅領養帖嗎？`)) return;
+    setBusyId(item.id);
+    try {
+      const headers: Record<string, string> = {};
+      try {
+        const { data: sessionData } = await supabaseBrowser().auth.getSession();
+        if (sessionData?.session?.access_token) {
+          headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+        }
+      } catch {}
+      const res = await fetch(`/api/adoptions?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除失敗");
+      showToast("🗑️ 已刪除領養帖");
+      setSelectedPet(null);
+      triggerReload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "刪除失敗");
+    } finally {
+      setBusyId("");
     }
   };
 
@@ -733,15 +800,24 @@ export default function AdoptPageClient() {
 
               <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
                 <div className="text-sm font-black text-emerald-950">
-                  📞 直接聯絡負責機構：{selectedPet.organization_name || "發佈機構／義工"}
+                  📞 聯絡發佈人／負責機構：{selectedPet.organization_name || "發佈人"}
                 </div>
                 <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-900">
-                  日日寵不經手收集實名領養／暫托申請表，請直接聯絡以上負責機構了解領養或暫托安排：
+                  日日寵唔會公開顯示發佈人電郵或完整電話，亦不經手收集實名領養申請表；請透過站內私訊或機構官方途徑直接聯絡：
                 </p>
-                {selectedPet.contact_info ? (
-                  <div className="mt-2 text-sm font-bold text-slate-900">{selectedPet.contact_info}</div>
-                ) : null}
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {selectedPet.user_id && selectedPet.user_id !== viewerUserId ? (
+                    <StartPmButton
+                      sourceType="adoption"
+                      sourceId={selectedPet.id}
+                      sourceTitle={`領養：${selectedPet.pet_name}`}
+                      sourceUrl="/adopt"
+                      ownerUserId={selectedPet.user_id}
+                      ownerLabel={selectedPet.organization_name || "領養發佈人"}
+                      buttonLabel="💬 聯絡發佈人（站內私訊）"
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-sky-600 px-4 py-2.5 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
+                    />
+                  ) : null}
                   {(() => {
                     const digits = String(selectedPet.contact_info || "").replace(/\D/g, "");
                     const hkMatch = digits.match(/(?:852)?([456789]\d{7})/);
@@ -776,14 +852,32 @@ export default function AdoptPageClient() {
               <div className="mt-5 flex flex-wrap items-center gap-3">
 
                 {viewerUserId && selectedPet.user_id === viewerUserId ? (
-                  <button
-                    type="button"
-                    disabled={busyId === selectedPet.id}
-                    onClick={() => void handleToggleAdopted(selectedPet)}
-                    className="rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
-                  >
-                    {selectedPet.status === "adopted" ? "重新開放領養" : "🏡 標記已搵到新家"}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyId === selectedPet.id}
+                      onClick={() => openEditAdoption(selectedPet)}
+                      className="rounded-2xl bg-slate-100 px-4 py-3 text-xs font-black text-slate-800 hover:bg-slate-200 disabled:opacity-60"
+                    >
+                      ✏️ 編輯帖文
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === selectedPet.id}
+                      onClick={() => void handleToggleAdopted(selectedPet)}
+                      className="rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      {selectedPet.status === "adopted" ? "重新開放領養" : "🏡 標記已搵到新家"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === selectedPet.id}
+                      onClick={() => void handleDeleteOwnAdoption(selectedPet)}
+                      className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-black text-red-700 hover:bg-red-100 disabled:opacity-60"
+                    >
+                      🗑️ 刪除
+                    </button>
+                  </>
                 ) : null}
               </div>
             </div>
@@ -803,7 +897,9 @@ export default function AdoptPageClient() {
           >
             <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
-                <h2 className="text-lg font-black text-slate-900">➕ 發佈寵物領養 POST</h2>
+                <h2 className="text-lg font-black text-slate-900">
+                  {editingId ? "✏️ 編輯領養帖" : "➕ 發佈寵物領養 POST"}
+                </h2>
                 <p className="text-xs font-semibold text-slate-500">
                   支援動保機構附官網連結，或平台義工直接刊登待領養毛孩
                 </p>

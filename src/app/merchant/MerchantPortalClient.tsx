@@ -12,6 +12,7 @@ import GuidePlaceReviewsSection from "@/components/guide/GuidePlaceReviewsSectio
 import MerchantAnalyticsCard from "@/components/merchant/MerchantAnalyticsCard";
 import MerchantCouponsManager from "@/components/merchant/MerchantCouponsManager";
 import MerchantEshopManager from "@/components/merchant/MerchantEshopManager";
+import MerchantTransferRequestModal from "@/components/merchant/MerchantTransferRequestModal";
 import TwoFactorSetupCard from "@/components/security/TwoFactorSetupCard";
 import { buildGoogleMapsPlaceUrl, parseGuidePlaceMetadata } from "@/lib/pets/guide-utils";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -93,6 +94,7 @@ export default function MerchantPortalClient() {
   const [toast, setToast] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [newStoreOpen, setNewStoreOpen] = useState(false);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkNotice, setMagicLinkNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -359,11 +361,20 @@ export default function MerchantPortalClient() {
               >
                 ＋ 立即免費申請商戶入駐（免開帳號）
               </button>
-              <div className="mt-4 text-xs font-semibold text-slate-500">
-                已經喺地圖見到你間舖？{" "}
-                <Link href="/?mode=life" className="font-black text-emerald-700 underline underline-offset-2 hover:text-emerald-800">
-                  前往寵物指南搜尋並免費認領 →
-                </Link>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-semibold text-slate-500">
+                <span>
+                  已經喺地圖見到你間舖？{" "}
+                  <Link href="/?mode=life" className="font-black text-emerald-700 underline underline-offset-2 hover:text-emerald-800">
+                    前往寵物指南搜尋並免費認領 →
+                  </Link>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTransferModalOpen(true)}
+                  className="font-black text-amber-800 underline underline-offset-2 hover:text-amber-900"
+                >
+                  🔄 已認領商戶轉手／更改負責人
+                </button>
               </div>
             </div>
 
@@ -1076,6 +1087,10 @@ export default function MerchantPortalClient() {
           </div>
         </section>
       </main>
+      <MerchantTransferRequestModal
+        open={transferModalOpen}
+        onClose={() => setTransferModalOpen(false)}
+      />
     </div>
   );
 }

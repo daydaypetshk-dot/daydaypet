@@ -40,12 +40,27 @@ function sanitizeHttpUrl(value: unknown): string | null {
   return null;
 }
 
+async function resolveRequestUser(req: NextRequest) {
+  const cookieUser = await getSignedInUserServer();
+  if (cookieUser) return cookieUser;
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+  try {
+    const admin = supabaseAdmin();
+    const { data } = await admin.auth.getUser(token);
+    return data?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const mine = url.searchParams.get("mine") === "1";
   const statusFilter = String(url.searchParams.get("status") || "approved").trim();
 
-  const user = await getSignedInUserServer();
+  const user = await resolveRequestUser(req);
   const admin = supabaseAdmin();
 
   let query = admin
@@ -158,16 +173,12 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await getSignedInUserServer();
+  const user = await resolveRequestUser(req);
   if (!user) return NextResponse.json({ error: "請先登入" }, { status: 401 });
 
-  const body = (await req.json().catch(() => null)) as { id?: string; status?: string } | null;
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const id = String(body?.id || "").trim();
-  const nextStatus = String(body?.status || "").trim();
-  if (!id) return NextResponse.json({ error: "缺少物品 ID" }, { status: 400 });
-  if (nextStatus !== "sold" && nextStatus !== "approved") {
-    return NextResponse.json({ error: "只可切換為「已售出／已贈出」或「出售中」" }, { status: 400 });
-  }
+  if (!id) return NextResponse.json({ error: "缺少物品編號" }, { status: 400 });
 
   const admin = supabaseAdmin();
   const { data: existing } = await admin
@@ -178,16 +189,73 @@ export async function PATCH(req: NextRequest) {
 
   if (!existing) return NextResponse.json({ error: "找不到該二手物品" }, { status: 404 });
   if (existing.user_id !== user.id) {
-    return NextResponse.json({ error: "只有發佈者可以更新狀態" }, { status: 403 });
+    return NextResponse.json({ error: "只有發佈者可以更新此物品" }, { status: 403 });
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (body?.status !== undefined) {
+    const nextStatus = String(body.status || "").trim();
+    if (nextStatus !== "sold" && nextStatus !== "approved") {
+      return NextResponse.json({ error: "只可切換為「已售出／已贈出」或「出售中」" }, { status: 400 });
+    }
+    updates.status = nextStatus;
+  }
+  if (typeof body?.title === "string" && body.title.trim()) updates.title = body.title.trim();
+  if (typeof body?.category === "string" && body.category.trim()) updates.category = body.category.trim();
+  if (typeof body?.condition === "string" && body.condition.trim()) updates.condition = body.condition.trim();
+  if (typeof body?.is_free === "boolean") {
+    updates.is_free = body.is_free;
+    if (body.is_free) updates.price_hkd = 0;
+  }
+  if (body?.price_hkd !== undefined && !updates.is_free) {
+    updates.price_hkd = Math.max(0, Number(body.price_hkd) || 0);
+  }
+  if (typeof body?.district === "string" && body.district.trim()) updates.district = body.district.trim();
+  if (typeof body?.trade_method === "string" && body.trade_method.trim()) updates.trade_method = body.trade_method.trim();
+  if (typeof body?.whatsapp_number === "string") updates.whatsapp_number = body.whatsapp_number.trim() || null;
+  if (typeof body?.contact_info === "string") updates.contact_info = body.contact_info.trim() || null;
+  if (typeof body?.description === "string" && body.description.trim()) updates.description = body.description.trim();
+  if (body?.image_url !== undefined) {
+    const cleanImg = sanitizeHttpUrl(body.image_url);
+    updates.image_url = cleanImg;
+    if (cleanImg) updates.image_urls = [cleanImg];
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "沒有需要更新的內容" }, { status: 400 });
   }
 
   const { data, error } = await admin
     .from("secondhand_items")
-    .update({ status: nextStatus })
+    .update(updates)
     .eq("id", id)
     .select("*")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, item: data as SecondhandItemRow });
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await resolveRequestUser(req);
+  if (!user) return NextResponse.json({ error: "請先登入" }, { status: 401 });
+
+  const id = String(new URL(req.url).searchParams.get("id") || "").trim();
+  if (!id) return NextResponse.json({ error: "缺少物品編號" }, { status: 400 });
+
+  const admin = supabaseAdmin();
+  const { data: existing } = await admin
+    .from("secondhand_items")
+    .select("id, user_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existing) return NextResponse.json({ error: "找不到該二手物品" }, { status: 404 });
+  if (existing.user_id !== user.id) {
+    return NextResponse.json({ error: "只有發佈者可以刪除此物品" }, { status: 403 });
+  }
+
+  const { error } = await admin.from("secondhand_items").delete().eq("id", id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
 }

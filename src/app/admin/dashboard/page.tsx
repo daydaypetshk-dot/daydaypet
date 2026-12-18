@@ -11,6 +11,7 @@ import AiPostParserBox from "@/components/admin/AiPostParserBox";
 import AdminAdoptionsPanel from "@/components/admin/AdminAdoptionsPanel";
 import AdminGuideSubmissionsPanel from "@/components/admin/AdminGuideSubmissionsPanel";
 import AdminMerchantPanel from "@/components/admin/AdminMerchantPanel";
+import AdminPmReportsPanel from "@/components/admin/AdminPmReportsPanel";
 import AdminSecondhandPanel from "@/components/admin/AdminSecondhandPanel";
 import AdminServicesPanel from "@/components/admin/AdminServicesPanel";
 import GooglePlacesImportPanel from "@/components/admin/GooglePlacesImportPanel";
@@ -170,6 +171,7 @@ type DashboardViewTab =
   | "merchants"
   | "adoptions"
   | "secondhand"
+  | "pm-reports"
   | "services"
   | "submissions"
   | "system";
@@ -3497,7 +3499,7 @@ export default function AdminDashboardPage() {
       group: "寵物指南與服務",
       items: [
         { key: "guide-places", label: "📍 指南地點管理" },
-        { key: "submissions", label: "📬 報料與更正審批" },
+        { key: "submissions", label: "📬 市民地點報料與更正" },
         { key: "services", label: "🚗 保險・Call車・上門" },
         { key: "staged-places", label: "🧾 數據審核控制台" },
         { key: "scraper-jobs", label: "🌐 Google Places 匯入" },
@@ -3508,9 +3510,10 @@ export default function AdminDashboardPage() {
     {
       group: "商戶與社群",
       items: [
-        { key: "merchants", label: "🏪 商戶認領與變現" },
+        { key: "merchants", label: "🏪 商戶入駐・認領與轉手" },
         { key: "adoptions", label: "❤️ 領養審批與發佈" },
         { key: "secondhand", label: "♻️ 二手市集審批" },
+        { key: "pm-reports", label: "🚩 訊息舉報處理" },
       ],
     },
     {
@@ -5471,8 +5474,26 @@ export default function AdminDashboardPage() {
             showToast={showToast}
           />
 
+          {activeDashboardTab === "merchants" ? (
+            <div className="mb-6">
+              <AdminGuideSubmissionsPanel
+                visible={true}
+                onlyMerchantNewStores={true}
+                showToast={showToast}
+                onPlaceCreated={async () => {
+                  await loadGuidePlaces();
+                }}
+              />
+            </div>
+          ) : null}
+
           <AdminMerchantPanel
             visible={activeDashboardTab === "merchants"}
+            showToast={showToast}
+          />
+
+          <AdminPmReportsPanel
+            visible={activeDashboardTab === "pm-reports"}
             showToast={showToast}
           />
 
@@ -5491,6 +5512,7 @@ export default function AdminDashboardPage() {
 
           <AdminGuideSubmissionsPanel
             visible={activeDashboardTab === "submissions"}
+            excludeMerchantNewStores={true}
             showToast={showToast}
             onPlaceCreated={async () => {
               await loadGuidePlaces();

@@ -560,8 +560,6 @@ export default function Home() {
         } satisfies LifeGuideItem;
       })
       .filter((item) => {
-        if (item.category_id !== selectedGuideCategory.id) return false;
-        if (lifeGuideSubcategory !== "all" && !guideItemMatchesTag(item, lifeGuideSubcategory)) return false;
         if (selected !== "全部" && item.district !== selected) return false;
         if (only24hEmergency && !item.parsedMetadata.is24hEmergency) return false;
         for (const tag of activeFacilityTags) {
@@ -571,7 +569,35 @@ export default function Home() {
         return true;
       });
 
-    items.sort((a, b) => {
+    const trimmedQuery = guideSearchQuery.trim().toLowerCase();
+    const inCurrentCategory = items.filter((item) => {
+      if (item.category_id !== selectedGuideCategory.id) return false;
+      if (lifeGuideSubcategory !== "all" && !guideItemMatchesTag(item, lifeGuideSubcategory)) return false;
+      return true;
+    });
+
+    // If user typed a keyword and current category has matches, stay in current category;
+    // if current category has 0 matches, fall back to cross-category matches so searching "N24" always finds N24 vet!
+    const finalItems =
+      trimmedQuery && inCurrentCategory.length === 0 ? items : inCurrentCategory;
+
+    const getQueryScore = (item: LifeGuideItem) => {
+      if (!trimmedQuery) return 0;
+      const name = String(item.name || "").toLowerCase();
+      const addr = String(item.address || "").toLowerCase();
+      const dist = String(item.district || "").toLowerCase();
+      if (name === trimmedQuery) return 120;
+      if (name.startsWith(trimmedQuery)) return 100;
+      if (name.includes(trimmedQuery)) return 80;
+      if (dist.includes(trimmedQuery) || addr.includes(trimmedQuery)) return 40;
+      return 10;
+    };
+
+    finalItems.sort((a, b) => {
+      if (trimmedQuery) {
+        const scoreDiff = getQueryScore(b) - getQueryScore(a);
+        if (scoreDiff !== 0) return scoreDiff;
+      }
       const featDiff = (isActiveFeaturedPlace(b) ? 1 : 0) - (isActiveFeaturedPlace(a) ? 1 : 0);
       if (featDiff !== 0) return featDiff;
       if (myLocation) {
@@ -584,7 +610,7 @@ export default function Home() {
       return 0;
     });
 
-    return items;
+    return finalItems;
   }, [
     facilityTags,
     guideCategoryMap,
@@ -2747,6 +2773,13 @@ export default function Home() {
                           {currentUser?.email || "已登入會員"}
                         </div>
                       </div>
+                      <Link
+                        href="/messages"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-sky-800 hover:bg-sky-50/70"
+                      >
+                        💬 站內訊息
+                      </Link>
                       <button
                         type="button"
                         onClick={() => {
@@ -2888,6 +2921,13 @@ export default function Home() {
                             {currentUser?.email || "已登入會員"}
                           </div>
                         </div>
+                        <Link
+                          href="/messages"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-sky-800 hover:bg-sky-50/70"
+                        >
+                          💬 站內訊息
+                        </Link>
                         <button
                           type="button"
                           onClick={() => {

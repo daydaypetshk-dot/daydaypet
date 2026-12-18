@@ -12,7 +12,7 @@ const STATUS_BADGES: Record<SecondhandItemRow["status"], { label: string; cls: s
   pending: { label: "⏳ 待審批", cls: "bg-amber-100 text-amber-800" },
   approved: { label: "✅ 出售／贈送中", cls: "bg-emerald-100 text-emerald-800" },
   sold: { label: "📦 已售出／已贈出", cls: "bg-slate-200 text-slate-700" },
-  rejected: { label: "❌ 已退回", cls: "bg-red-100 text-red-700" },
+  rejected: { label: "❌ 未通過／已下架", cls: "bg-red-100 text-red-700" },
 };
 
 export default function AdminSecondhandPanel({ showToast }: Props) {
@@ -25,6 +25,8 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
   const [rejectTarget, setRejectTarget] = useState<SecondhandItemRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState("");
+  const [editTarget, setEditTarget] = useState<SecondhandItemRow | null>(null);
+  const [editForm, setEditForm] = useState({ title: "", price_hkd: "0", is_free: false, condition: "", district: "", description: "", whatsapp_number: "", contact_info: "" });
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +88,7 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
     if (!rejectTarget) return;
     const trimmed = rejectReason.trim();
     if (!trimmed) {
-      setRejectError("請先填寫退回原因（必填）。");
+      setRejectError("請先填寫原因（必填）。");
       return;
     }
     setRejectError("");
@@ -94,6 +96,37 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
     if (ok) {
       setRejectTarget(null);
       setRejectReason("");
+    }
+  };
+
+  const handleSaveAdminEdit = async () => {
+    if (!editTarget || busyId) return;
+    setBusyId(editTarget.id);
+    try {
+      const res = await fetch("/api/admin/secondhand", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editTarget.id,
+          title: editForm.title,
+          price_hkd: Number(editForm.price_hkd) || 0,
+          is_free: editForm.is_free,
+          condition: editForm.condition,
+          district: editForm.district,
+          description: editForm.description,
+          whatsapp_number: editForm.whatsapp_number,
+          contact_info: editForm.contact_info,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "儲存失敗");
+      showToast("✅ 已更新二手物品資料", "success");
+      setEditTarget(null);
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "儲存失敗", "error");
+    } finally {
+      setBusyId("");
     }
   };
 
@@ -166,9 +199,9 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
               return (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 p-4"
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 lg:flex-row lg:items-start lg:justify-between"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="flex w-full min-w-0 flex-1 items-start gap-3">
                     {item.image_url ? (
                       <img
                         src={item.image_url}
@@ -182,34 +215,54 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-black text-slate-900">{item.title}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${badge.cls}`}>
+                        <span className="break-words text-base font-black text-slate-900">{item.title}</span>
+                        <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-black ${badge.cls}`}>
                           {badge.label}
                         </span>
-                        <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-black text-orange-800">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-black text-orange-800">
                           {item.is_free ? "🎁 免費贈送" : `HK$${Number(item.price_hkd).toLocaleString("en-HK")}`}
                         </span>
-                        <span className="text-[11px] font-bold text-slate-500">
-                          {item.category} · {item.condition} · {item.district}
-                        </span>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-xs font-medium text-slate-600">
+                      <div className="mt-1 text-xs font-bold text-slate-500">
+                        {item.category} · {item.condition} · {item.district}
+                      </div>
+                      <p className="mt-1.5 break-words text-sm font-medium text-slate-600">
                         {item.description}
                       </p>
-                      <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                      <div className="mt-1.5 text-xs font-semibold text-slate-500">
                         賣家：{item.seller_name || "會員"}
                         {item.whatsapp_number ? ` · WhatsApp ${item.whatsapp_number}` : ""}
                         {item.contact_info ? ` · ${item.contact_info}` : ""}
                       </div>
                       {item.status === "rejected" && item.admin_note ? (
                         <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800">
-                          退回原因：{item.admin_note}
+                          原因：{item.admin_note}
                         </div>
                       ) : null}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-3 lg:w-auto lg:shrink-0 lg:border-t-0 lg:pt-0">
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => {
+                        setEditTarget(item);
+                        setEditForm({
+                          title: item.title || "",
+                          price_hkd: String(item.price_hkd || 0),
+                          is_free: Boolean(item.is_free),
+                          condition: item.condition || "",
+                          district: item.district || "",
+                          description: item.description || "",
+                          whatsapp_number: item.whatsapp_number || "",
+                          contact_info: item.contact_info || "",
+                        });
+                      }}
+                      className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-800 hover:bg-slate-200 disabled:opacity-60"
+                    >
+                      ✏️ 編輯
+                    </button>
                     {item.status !== "approved" ? (
                       <button
                         type="button"
@@ -241,7 +294,7 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
                         }}
                         className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-200 disabled:opacity-60"
                       >
-                        退回（填原因）
+                        {item.status === "pending" ? "未通過（填原因）" : "下架（填原因）"}
                       </button>
                     ) : null}
                     <button
@@ -260,6 +313,59 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
         )}
       </div>
 
+      {editTarget ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => { if (!busyId) setEditTarget(null); }}
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-slate-900">✏️ 編輯二手物品：{editTarget.title}</h3>
+            <div className="mt-4 space-y-3">
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">物品標題</span>
+                <input value={editForm.title} onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">售價 (HK$)</span>
+                  <input type="number" disabled={editForm.is_free} value={editForm.price_hkd} onChange={(e) => setEditForm((f) => ({ ...f, price_hkd: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold disabled:bg-slate-100" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">新舊程度</span>
+                  <input value={editForm.condition} onChange={(e) => setEditForm((f) => ({ ...f, condition: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">地區</span>
+                  <input value={editForm.district} onChange={(e) => setEditForm((f) => ({ ...f, district: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <input type="checkbox" checked={editForm.is_free} onChange={(e) => setEditForm((f) => ({ ...f, is_free: e.target.checked }))} className="h-4 w-4 rounded" />
+                免費贈送
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">WhatsApp</span>
+                  <input value={editForm.whatsapp_number} onChange={(e) => setEditForm((f) => ({ ...f, whatsapp_number: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">其他聯絡方式</span>
+                  <input value={editForm.contact_info} onChange={(e) => setEditForm((f) => ({ ...f, contact_info: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+                </label>
+              </div>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">描述</span>
+                <textarea rows={3} value={editForm.description} onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" />
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditTarget(null)} className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700">取消</button>
+              <button type="button" disabled={Boolean(busyId)} onClick={() => void handleSaveAdminEdit()} className="min-h-[44px] rounded-2xl bg-emerald-600 px-5 py-2 text-sm font-black text-white hover:bg-emerald-700 disabled:opacity-60">💾 儲存修改</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {rejectTarget ? (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
@@ -275,10 +381,10 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="secondhand-reject-modal-title" className="text-lg font-black text-slate-900">
-              退回市集物品：{rejectTarget.title}
+              {rejectTarget.status === "pending" ? "未通過市集物品" : "下架市集物品"}：{rejectTarget.title}
             </h3>
             <p className="mt-1.5 text-sm font-semibold text-slate-600">
-              退回原因會記錄喺系統並以電郵通知賣家，請揀選或輸入清楚嘅原因。
+              原因會記錄喺系統並以電郵通知賣家，請揀選或輸入清楚嘅原因。
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {[
@@ -333,7 +439,11 @@ export default function AdminSecondhandPanel({ showToast }: Props) {
                 onClick={() => void handleConfirmReject()}
                 className="min-h-[44px] rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-black text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
               >
-                {busyId === rejectTarget.id ? "處理中…" : "確認退回並通知用戶"}
+                {busyId === rejectTarget.id
+                  ? "處理中…"
+                  : rejectTarget.status === "pending"
+                    ? "確認未通過並通知用戶"
+                    : "確認下架並通知用戶"}
               </button>
             </div>
           </div>

@@ -33,6 +33,7 @@ export type SosCase = {
   timeline: PetTimelineItem[];
   district: string | null;
   enablePrivacy?: boolean | null;
+  userId?: string | null;
 };
 
 function pad2(n: number) {
@@ -84,6 +85,7 @@ export function toSosCaseFromRow(p: PetRow): SosCase | null {
       : [];
     return {
       id: p.id,
+      userId: p.user_id ?? null,
       species,
       breed: typeof p.breed === "string" ? p.breed.trim() || null : null,
       caseType,

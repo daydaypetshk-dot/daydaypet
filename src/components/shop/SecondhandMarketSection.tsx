@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { SecondhandItemRow } from "@/app/api/secondhand/route";
 import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
+import StartPmButton from "@/components/pm/StartPmButton";
 import { DISTRICTS_HK } from "@/lib/pets/district";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -46,6 +47,7 @@ export default function SecondhandMarketSection() {
 
   const [selectedItem, setSelectedItem] = useState<SecondhandItemRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -180,17 +182,26 @@ export default function SecondhandMarketSection() {
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    if (!rulesAgreed) {
+    if (!editingId && !rulesAgreed) {
       setFormError("請先勾選確認遵守二手區規則（嚴禁活體動物及處方藥物）。");
       return;
     }
     setSubmitting(true);
     setFormError(null);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      try {
+        const { data: sessionData } = await supabaseBrowser().auth.getSession();
+        if (sessionData?.session?.access_token) {
+          headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+        }
+      } catch {}
       const res = await fetch("/api/secondhand", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: editingId ? "PATCH" : "POST",
+        credentials: "include",
+        headers,
         body: JSON.stringify({
+          ...(editingId ? { id: editingId } : {}),
           title,
           category,
           condition,
@@ -209,9 +220,11 @@ export default function SecondhandMarketSection() {
         autoApproved?: boolean;
         error?: string;
       } | null;
-      if (!res.ok || !json?.ok) throw new Error(json?.error || "發佈失敗");
+      if (!res.ok || !json?.ok) throw new Error(json?.error || (editingId ? "儲存修改失敗" : "發佈失敗"));
 
+      const wasEditing = Boolean(editingId);
       setCreateOpen(false);
+      setEditingId(null);
       setTitle("");
       setPriceHkd("");
       setIsFree(false);
@@ -220,15 +233,65 @@ export default function SecondhandMarketSection() {
       setDescription("");
       setImageUrl("");
       showToast(
-        json.autoApproved
-          ? "🎉 二手物品已即時公開上架！"
-          : "✅ 已提交二手物品！管理員審批通過後將公開顯示。",
+        wasEditing
+          ? "✅ 已儲存二手物品修改！"
+          : json.autoApproved
+            ? "🎉 二手物品已即時公開上架！"
+            : "✅ 已提交二手物品！管理員審批通過後將公開顯示。",
       );
       setReloadNonce((n) => n + 1);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "發佈失敗");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEditItem = (item: SecondhandItemRow) => {
+    setEditingId(item.id);
+    setTitle(item.title || "");
+    setCategory(item.category || "其他用品");
+    setCondition(item.condition || "9成新");
+    setIsFree(Boolean(item.is_free));
+    setPriceHkd(String(item.price_hkd || ""));
+    setDistrict(item.district || "全港");
+    setTradeMethod(item.trade_method || "港鐵站面交");
+    setWhatsappNumber(item.whatsapp_number || "");
+    setContactInfo(item.contact_info || "");
+    setDescription(item.description || "");
+    setImageUrl(item.image_url || "");
+    setRulesAgreed(true);
+    setFormError(null);
+    setSelectedItem(null);
+    setCreateOpen(true);
+  };
+
+  const handleDeleteOwnItem = async (item: SecondhandItemRow) => {
+    if (busyId) return;
+    if (!window.confirm(`確定永久刪除「${item.title}」嗎？`)) return;
+    setBusyId(item.id);
+    try {
+      const headers: Record<string, string> = {};
+      try {
+        const { data: sessionData } = await supabaseBrowser().auth.getSession();
+        if (sessionData?.session?.access_token) {
+          headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+        }
+      } catch {}
+      const res = await fetch(`/api/secondhand?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除失敗");
+      showToast("🗑️ 已刪除二手物品");
+      setSelectedItem(null);
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "刪除失敗");
+    } finally {
+      setBusyId("");
     }
   };
 
@@ -523,34 +586,65 @@ export default function SecondhandMarketSection() {
                 {selectedItem.description}
               </div>
 
-              {selectedItem.contact_info ? (
-                <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-                  <div className="text-xs font-black text-emerald-900">📞 賣家聯絡方式</div>
-                  <div className="mt-1 text-sm font-bold text-slate-900">{selectedItem.contact_info}</div>
-                </div>
-              ) : null}
+              <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+                <div className="text-xs font-black text-sky-900">🛡️ 私隱保護聯絡</div>
+                <p className="mt-1 text-xs font-semibold text-sky-800">
+                  為保障買賣雙方私隱，賣家電郵及完整電話唔會公開顯示。請使用下方站內私訊聯絡賣家。
+                </p>
+              </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
+                {selectedItem.user_id && selectedItem.user_id !== viewerUserId && selectedItem.status !== "sold" ? (
+                  <StartPmButton
+                    sourceType="secondhand"
+                    sourceId={selectedItem.id}
+                    sourceTitle={selectedItem.title}
+                    sourceUrl="/shop"
+                    ownerUserId={selectedItem.user_id}
+                    ownerLabel={selectedItem.seller_name || "賣家"}
+                    buttonLabel="💬 聯絡賣家（站內私訊）"
+                    className="min-h-[44px] flex-1 rounded-2xl bg-sky-600 px-5 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
+                  />
+                ) : null}
+
                 {buildWhatsAppHref(selectedItem) && selectedItem.status !== "sold" ? (
                   <a
                     href={buildWhatsAppHref(selectedItem)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 rounded-2xl bg-emerald-600 px-5 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+                    className="min-h-[44px] flex-1 rounded-2xl bg-emerald-600 px-5 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-emerald-700"
                   >
                     💬 WhatsApp 聯絡賣家
                   </a>
                 ) : null}
 
                 {viewerUserId && selectedItem.user_id === viewerUserId ? (
-                  <button
-                    type="button"
-                    disabled={busyId === selectedItem.id}
-                    onClick={() => void handleToggleSold(selectedItem)}
-                    className="rounded-2xl bg-slate-900 px-4 py-3 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    {selectedItem.status === "sold" ? "重新開放出售" : "✅ 標記已售出／已贈出"}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyId === selectedItem.id}
+                      onClick={() => openEditItem(selectedItem)}
+                      className="rounded-2xl bg-slate-100 px-4 py-3 text-xs font-black text-slate-800 hover:bg-slate-200 disabled:opacity-60"
+                    >
+                      ✏️ 編輯物品
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === selectedItem.id}
+                      onClick={() => void handleToggleSold(selectedItem)}
+                      className="rounded-2xl bg-slate-900 px-4 py-3 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {selectedItem.status === "sold" ? "重新開放出售" : "✅ 標記已售出／已贈出"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === selectedItem.id}
+                      onClick={() => void handleDeleteOwnItem(selectedItem)}
+                      className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-black text-red-700 hover:bg-red-100 disabled:opacity-60"
+                    >
+                      🗑️ 刪除
+                    </button>
+                  </>
                 ) : null}
               </div>
             </div>

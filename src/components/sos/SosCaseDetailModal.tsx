@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
+import StartPmButton from "@/components/pm/StartPmButton";
 import { downloadStoryPng } from "@/components/PosterGenerator";
 import { formatHongKongDateTime, type SosCase } from "@/components/sos/SosListPrimitives";
 import { getContactActionTarget } from "@/lib/pets/contact-identity";
@@ -216,6 +217,19 @@ export default function SosCaseDetailModal({
                       🧾 主 post / 原貼文連結
                     </button>
 
+                    {pet.userId ? (
+                      <StartPmButton
+                        sourceType="sos"
+                        sourceId={pet.id}
+                        sourceTitle={`尋寵：${pet.title}`}
+                        sourceUrl={`/sos/${pet.id}`}
+                        ownerUserId={pet.userId}
+                        ownerLabel={contactTarget || "主人"}
+                        buttonLabel={`💬 PM 聯絡${contactTarget || "主人"}（站內私訊）`}
+                        className="mb-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
+                      />
+                    ) : null}
+
                     <div className="grid grid-cols-2 gap-2">
                       <a
                         href={whatsappHref || "#"}
@@ -338,6 +352,19 @@ export default function SosCaseDetailModal({
                     <div className="mb-2.5 text-xs font-black text-orange-900">
                       🚀 免費一鍵擴散尋寵工具
                     </div>
+                    {pet.userId ? (
+                      <StartPmButton
+                        sourceType="sos"
+                        sourceId={pet.id}
+                        sourceTitle={`尋寵：${pet.title}`}
+                        sourceUrl={`/sos/${pet.id}`}
+                        ownerUserId={pet.userId}
+                        ownerLabel={contactTarget || "主人"}
+                        buttonLabel={`💬 PM 聯絡${contactTarget || "主人"}（站內私訊）`}
+                        className="mb-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
+                      />
+                    ) : null}
+
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
