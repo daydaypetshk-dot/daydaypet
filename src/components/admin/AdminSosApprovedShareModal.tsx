@@ -92,6 +92,8 @@ export default function AdminSosApprovedShareModal({
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [posterError, setPosterError] = useState("");
+  const [photoWarning, setPhotoWarning] = useState("");
+  const [allowPlaceholderOnce, setAllowPlaceholderOnce] = useState(false);
 
   if (!pet) return null;
 
@@ -114,11 +116,67 @@ export default function AdminSosApprovedShareModal({
     }
   };
 
-  const handleDownloadPoster = async () => {
+  const loadPosterPhoto = async (rawUrl: string): Promise<HTMLImageElement | null> => {
+    const clean = String(rawUrl || "").trim();
+    if (!clean) return null;
+
+    const loadFromBlobUrl = (blob: Blob) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const objUrl = URL.createObjectURL(blob);
+        const el = new Image();
+        el.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(el);
+        };
+        el.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          reject(new Error("圖片解碼失敗"));
+        };
+        el.src = objUrl;
+      });
+
+    const candidates: string[] = [];
+    if (clean.startsWith("/api/image-proxy") || clean.startsWith("data:image/")) {
+      candidates.push(clean);
+    } else if (/^https?:\/\//i.test(clean)) {
+      candidates.push(`/api/image-proxy?url=${encodeURIComponent(clean)}`);
+      candidates.push(clean);
+    } else {
+      candidates.push(clean);
+    }
+
+    for (const src of candidates) {
+      try {
+        const res = await fetch(src, { cache: "no-store" });
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        if (!blob.type.startsWith("image/") && blob.size === 0) continue;
+        return await loadFromBlobUrl(blob);
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  };
+
+  const handleDownloadPoster = async (forceWithoutPhoto = false) => {
     if (downloading) return;
     setDownloading(true);
     setPosterError("");
+    setPhotoWarning("");
     try {
+      const loadedImg = pet.image_url ? await loadPosterPhoto(pet.image_url) : null;
+      if (!loadedImg && !forceWithoutPhoto && !allowPlaceholderOnce) {
+        setPhotoWarning(
+          pet.image_url
+            ? "⚠️ 呢宗未載到相（原圖連結可能已失效或暫時無法讀取）。建議先更換相片；如仍要下載無相佔位版海報，請再按一次下方按鈕。"
+            : "⚠️ 呢宗個案未有相片，海報將會顯示佔位字樣。如確認要下載無相版海報，請再按一次下方按鈕。",
+        );
+        setAllowPlaceholderOnce(true);
+        return;
+      }
+      setAllowPlaceholderOnce(false);
+
       const W = 1080;
       const H = 1350;
       const canvas = document.createElement("canvas");
@@ -163,25 +221,21 @@ export default function AdminSosApprovedShareModal({
       ctx.fillStyle = "#f1f5f9";
       ctx.fillRect(imgX, imgY, imgW, imgH);
 
-      if (pet.image_url) {
-        try {
-          const proxySrc = `/api/image-proxy?url=${encodeURIComponent(pet.image_url)}`;
-          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const el = new Image();
-            el.crossOrigin = "anonymous";
-            el.onload = () => resolve(el);
-            el.onerror = () => reject(new Error("img load failed"));
-            el.src = proxySrc;
-          });
-          const scale = Math.min(imgW / img.width, imgH / img.height);
-          const drawW = img.width * scale;
-          const drawH = img.height * scale;
-          ctx.drawImage(img, imgX + (imgW - drawW) / 2, imgY + (imgH - drawH) / 2, drawW, drawH);
-        } catch {
-          ctx.fillStyle = "#94a3b8";
-          ctx.font = "700 32px sans-serif";
-          ctx.fillText("（毛孩相片請見個案連結）", imgX + 300, imgY + 280);
-        }
+      if (loadedImg) {
+        const scale = Math.min(imgW / loadedImg.width, imgH / loadedImg.height);
+        const drawW = loadedImg.width * scale;
+        const drawH = loadedImg.height * scale;
+        ctx.drawImage(
+          loadedImg,
+          imgX + (imgW - drawW) / 2,
+          imgY + (imgH - drawH) / 2,
+          drawW,
+          drawH,
+        );
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "700 32px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif";
+        ctx.fillText("（毛孩相片請見個案連結）", imgX + 300, imgY + 280);
       }
 
       // Details block
@@ -229,13 +283,23 @@ export default function AdminSosApprovedShareModal({
       ctx.font = "800 28px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif";
       ctx.fillText(`🔗 個案直入：https://www.daydaypethk.com/sos/${pet.id}`, 56, H - 46);
 
-      const dataUrl = canvas.toDataURL("image/png");
+      const filename = `daydaypet-sos-${(pet.pet_name || pet.id).replace(/[^\w\u4e00-\u9fff-]/g, "_")}.png`;
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
       const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = `daydaypet-sos-${(pet.pet_name || pet.id).replace(/[^\w\u4e00-\u9fff-]/g, "_")}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      a.download = filename;
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        a.href = url;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } else {
+        a.href = canvas.toDataURL("image/png");
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
     } catch (e) {
       setPosterError(e instanceof Error ? e.message : "下載海報失敗");
     } finally {
@@ -278,6 +342,12 @@ export default function AdminSosApprovedShareModal({
           className="mt-4 w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm font-semibold leading-relaxed text-slate-800"
         />
 
+        {photoWarning ? (
+          <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900">
+            {photoWarning}
+          </div>
+        ) : null}
+
         {posterError ? (
           <div className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
             {posterError}
@@ -298,7 +368,11 @@ export default function AdminSosApprovedShareModal({
             onClick={() => void handleDownloadPoster()}
             className="min-h-[44px] flex-1 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-slate-800 disabled:opacity-60"
           >
-            {downloading ? "產生海報中…" : "🖼️ 一鍵下載海報圖 (PNG)"}
+            {downloading
+              ? "產生海報中…"
+              : allowPlaceholderOnce
+                ? "⚠️ 仍要下載無相版海報 (PNG)"
+                : "🖼️ 一鍵下載海報圖 (PNG)"}
           </button>
         </div>
       </div>

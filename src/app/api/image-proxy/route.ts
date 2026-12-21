@@ -10,7 +10,21 @@ const ALLOWED_HOSTS = new Set([
   "b.basemaps.cartocdn.com",
   "c.basemaps.cartocdn.com",
   "d.basemaps.cartocdn.com",
+  "www.daydaypethk.com",
+  "daydaypethk.com",
 ]);
+
+function isAllowedImageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (ALLOWED_HOSTS.has(host)) return true;
+  if (host.endsWith(".supabase.co")) return true;
+  if (host.endsWith(".fbcdn.net") || host.endsWith(".fbsbx.com")) return true;
+  try {
+    const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (supaUrl && new URL(supaUrl).hostname.toLowerCase() === host) return true;
+  } catch {}
+  return false;
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -29,7 +43,7 @@ export async function GET(req: Request) {
   if (target.protocol !== "https:") {
     return Response.json({ error: "Invalid protocol" }, { status: 400 });
   }
-  if (!ALLOWED_HOSTS.has(target.hostname)) {
+  if (!isAllowedImageHost(target.hostname)) {
     return Response.json({ error: "Host not allowed" }, { status: 400 });
   }
 
@@ -54,11 +68,14 @@ export async function GET(req: Request) {
   }
 
   const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
+  if (!contentType.toLowerCase().startsWith("image/")) {
+    return Response.json({ error: "Upstream is not an image" }, { status: 400 });
+  }
   const body = await upstream.arrayBuffer();
   return new Response(body, {
     headers: {
       "Content-Type": contentType,
-      "Cache-Control": "no-store",
+      "Cache-Control": "public, max-age=300",
     },
   });
 }
