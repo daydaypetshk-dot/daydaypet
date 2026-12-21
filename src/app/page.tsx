@@ -416,6 +416,7 @@ export default function Home() {
   const [bodyMounted, setBodyMounted] = useState(false);
   const [reportForm, setReportForm] = useState<CitizenReportForm>(defaultCitizenReportForm);
   const [pickedInlineAddress, setPickedInlineAddress] = useState<string>("");
+  const lastAutoPickedAddressRef = useRef<string>("");
   const [isReverseGeocodingInline, setIsReverseGeocodingInline] = useState(false);
   const [petBreedOptions, setPetBreedOptions] = useState<PetBreedOption[]>([]);
   const [guideCategories, setGuideCategories] = useState<GuideCategoryOption[]>([]);
@@ -2315,12 +2316,20 @@ export default function Home() {
       const json = (await res.json().catch(() => null)) as Array<{ label?: string }> | null;
       const approx = Array.isArray(json) && typeof json[0]?.label === "string" ? json[0].label.trim() : "";
       if (approx) {
+        const prevAuto = lastAutoPickedAddressRef.current;
         setPickedInlineAddress(approx);
-        setReportForm((prev) => ({
-          ...prev,
-          location: prev.location.trim() ? prev.location : approx,
-          manualAddress: prev.manualAddress.trim() ? prev.manualAddress : approx,
-        }));
+        setReportForm((prev) => {
+          const locTrim = prev.location.trim();
+          const manTrim = prev.manualAddress.trim();
+          const shouldSyncLocation = !locTrim || locTrim === prevAuto;
+          const shouldSyncManual = !manTrim || manTrim === prevAuto;
+          return {
+            ...prev,
+            location: shouldSyncLocation ? approx : prev.location,
+            manualAddress: shouldSyncManual ? approx : prev.manualAddress,
+          };
+        });
+        lastAutoPickedAddressRef.current = approx;
       } else {
         setPickedInlineAddress("");
       }
