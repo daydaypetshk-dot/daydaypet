@@ -299,25 +299,37 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     });
   };
 
-  const handleUpdateTier = async (
+  const formatTierDisplay = (tier: "free" | "pro" | "featured") =>
+    tier === "featured"
+      ? "👑 精選置頂推廣版（HK$398／月）"
+      : tier === "pro"
+        ? "⭐ Pro 專業商戶版（HK$198／月）"
+        : "FREE 免費認證版（HK$0）";
+
+  const computePlanExpiryIso = (
     place: ClaimedPlaceRow,
     nextTier: "free" | "pro" | "featured",
     customDateStr?: string,
+  ): string | null => {
+    if (nextTier === "free") return null;
+    const pickedDate = (customDateStr ?? expiryDateByPlaceId[place.id] ?? "").trim();
+    if (pickedDate && /^\d{4}-\d{2}-\d{2}$/.test(pickedDate)) {
+      return `${pickedDate}T23:59:59+08:00`;
+    }
+    if (place.featured_until) {
+      return place.featured_until;
+    }
+    return getFeaturedExpiryIso(30);
+  };
+
+  const executeUpdateTier = async (
+    place: ClaimedPlaceRow,
+    nextTier: "free" | "pro" | "featured",
+    expiryIso: string | null,
   ) => {
     if (busyId) return;
     setBusyId(place.id);
     try {
-      const pickedDate = (customDateStr ?? expiryDateByPlaceId[place.id] ?? "").trim();
-      let expiryIso: string | null = null;
-      if (nextTier !== "free") {
-        if (pickedDate && /^\d{4}-\d{2}-\d{2}$/.test(pickedDate)) {
-          expiryIso = `${pickedDate}T23:59:59+08:00`;
-        } else if (place.featured_until) {
-          expiryIso = place.featured_until;
-        } else {
-          expiryIso = getFeaturedExpiryIso(30);
-        }
-      }
       const res = await fetch("/api/admin/merchant-claims", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -329,16 +341,82 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           featured_until: expiryIso,
         }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        emailNotified?: boolean;
+        inAppNotified?: boolean;
+      } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "更新商戶方案失敗");
       const dateLabel = expiryIso ? `（到期日：${expiryIso.slice(0, 10)}）` : "";
-      showToast(`✅ 已更新「${place.name}」為 ${nextTier.toUpperCase()} 方案${dateLabel}`, "success");
+      const notifyNote =
+        json.emailNotified && json.inAppNotified
+          ? "，已自動寄電郵及發送站內通知予商戶"
+          : json.emailNotified
+            ? "，已自動寄電郵通知商戶"
+            : json.inAppNotified
+              ? "，已發送站內通知予商戶"
+              : "";
+      showToast(`✅ 已更新「${place.name}」為 ${nextTier.toUpperCase()} 方案${dateLabel}${notifyNote}`, "success");
       reload();
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : "更新商戶方案失敗");
     } finally {
       setBusyId("");
     }
+  };
+
+  const requestUpdateTier = (
+    place: ClaimedPlaceRow,
+    nextTier: "free" | "pro" | "featured",
+    mode: "upgrade" | "downgrade" | "expiry",
+    customDateStr?: string,
+  ) => {
+    if (busyId) return;
+    const expiryIso = computePlanExpiryIso(place, nextTier, customDateStr);
+    const expiryDisplay = expiryIso ? expiryIso.slice(0, 10) : "不適用（免費方案無到期日）";
+    const todayHk = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Hong_Kong",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const title =
+      mode === "downgrade"
+        ? "⚠️ 確認降級至 FREE 免費版"
+        : mode === "expiry"
+          ? "📅 確認更改商戶方案到期日"
+          : "💳 核對付款並確認開通商戶方案";
+
+    const confirmLabel =
+      mode === "downgrade"
+        ? "確認降級至 FREE"
+        : mode === "expiry"
+          ? "確認更新到期日"
+          : "✅ 確認已收付款，開通";
+
+    const message = [
+      `商戶名稱：${place.name}`,
+      `新方案：${formatTierDisplay(nextTier)}`,
+      `生效日期：${todayHk}`,
+      `到期日期：${expiryDisplay}`,
+      "",
+      mode === "upgrade"
+        ? "請先核對已收到商戶 FPS／付款憑證。確認後會即時開通，並自動寄電郵及發送站內通知予商戶負責人。"
+        : "確認後會即時生效，並自動寄電郵及發送站內通知予商戶負責人。",
+    ].join("\n");
+
+    setConfirmDialog({
+      title,
+      message,
+      confirmLabel,
+      tone: mode === "downgrade" ? "red" : "emerald",
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void executeUpdateTier(place, nextTier, expiryIso);
+      },
+    });
   };
 
   const handleUnclaimPlace = async (place: ClaimedPlaceRow) => {
@@ -808,7 +886,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                       <button
                         type="button"
                         disabled={busyId === p.id}
-                        onClick={() => void handleUpdateTier(p, "free", "")}
+                        onClick={() => requestUpdateTier(p, "free", "downgrade", "")}
                         className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200 disabled:opacity-60"
                       >
                         FREE 免費版（$0）
@@ -816,7 +894,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                       <button
                         type="button"
                         disabled={busyId === p.id}
-                        onClick={() => void handleUpdateTier(p, "pro")}
+                        onClick={() => requestUpdateTier(p, "pro", "upgrade")}
                         className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-black text-white hover:bg-sky-700 disabled:opacity-60"
                       >
                         ⭐ Pro（$198/月）
@@ -824,7 +902,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                       <button
                         type="button"
                         disabled={busyId === p.id}
-                        onClick={() => void handleUpdateTier(p, "featured")}
+                        onClick={() => requestUpdateTier(p, "featured", "upgrade")}
                         className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:opacity-60"
                       >
                         👑 精選置頂（$398/月）
@@ -852,7 +930,7 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                     <button
                       type="button"
                       disabled={busyId === p.id || currentTier === "free" || !currentDateVal}
-                      onClick={() => void handleUpdateTier(p, currentTier, currentDateVal)}
+                      onClick={() => requestUpdateTier(p, currentTier, "expiry", currentDateVal)}
                       title={currentTier === "free" ? "請先開通 Pro 或精選置頂方案" : ""}
                       className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-black text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >

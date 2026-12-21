@@ -326,6 +326,15 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Invalid placeId" }, { status: 400 });
     }
 
+    const { data: existingPlace } = await admin
+      .from("guide_places")
+      .select("id,name,merchant_id,plan_tier,featured_until,metadata")
+      .eq("id", placeId)
+      .maybeSingle();
+    if (!existingPlace) {
+      return NextResponse.json({ error: "找不到該商戶地點" }, { status: 404 });
+    }
+
     const tier =
       body.plan_tier === "featured" || body.plan_tier === "pro" || body.plan_tier === "free"
         ? body.plan_tier
@@ -347,7 +356,64 @@ export async function PATCH(req: NextRequest) {
 
     const { error: updateErr } = await admin.from("guide_places").update(updatePayload).eq("id", placeId);
     if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 400 });
-    return NextResponse.json({ ok: true });
+
+    const tierLabelMap: Record<"free" | "pro" | "featured", string> = {
+      free: "FREE 免費認證商戶（HK$0）",
+      pro: "Pro 專業商戶版（HK$198／月）",
+      featured: "精選置頂推廣版（HK$398／月）",
+    };
+    const newTierLabel = tierLabelMap[tier];
+    const effectiveDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Hong_Kong",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const expiryDate = featuredUntil ? featuredUntil.slice(0, 10) : "不適用";
+
+    const meta =
+      existingPlace.metadata && typeof existingPlace.metadata === "object" && !Array.isArray(existingPlace.metadata)
+        ? (existingPlace.metadata as Record<string, unknown>)
+        : {};
+    let ownerEmail =
+      existingPlace.merchant_id ? await resolveUserEmailById(existingPlace.merchant_id) : null;
+    if (!ownerEmail) {
+      const metaEmail = String(meta.merchant_email || meta.owner_email || meta.email || "").trim().toLowerCase();
+      if (EMAIL_RE.test(metaEmail)) ownerEmail = metaEmail;
+    }
+
+    let emailNotified = false;
+    if (ownerEmail) {
+      const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+      const emailRes = await sendDayDayPetEmail({
+        to: ownerEmail,
+        subject: `【日日寵 DayDayPet】「${existingPlace.name}」商戶方案已更新為 ${newTierLabel}`,
+        heading: `「${existingPlace.name}」商戶方案更新通知`,
+        bodyLines: [
+          `你好，你管理嘅「${existingPlace.name}」日日寵商戶方案已經完成更新：`,
+          `• 新方案：${newTierLabel}`,
+          `• 生效日期：${effectiveDate}`,
+          `• 到期日期：${expiryDate}`,
+          `你可以隨時登入日日寵商戶管理中心查看最新方案權益、上架商品及管理優惠券。如有任何查詢，歡迎 WhatsApp 9359 7785 聯絡我們。`,
+        ],
+        ctaLabel: "前往商戶管理中心",
+        ctaUrl: `${siteUrl}/merchant`,
+      }).catch(() => ({ ok: false }));
+      emailNotified = Boolean(emailRes?.ok);
+    }
+
+    let inAppNotified = false;
+    if (existingPlace.merchant_id) {
+      const { error: notifErr } = await admin.from("notifications").insert({
+        user_id: existingPlace.merchant_id,
+        title: `🏪「${existingPlace.name}」商戶方案已更新`,
+        content: `新方案：${newTierLabel}｜生效日：${effectiveDate}｜到期日：${expiryDate}`,
+        is_read: false,
+      });
+      inAppNotified = !notifErr;
+    }
+
+    return NextResponse.json({ ok: true, emailNotified, inAppNotified });
   }
 
   if (body?.action === "unclaim_place") {
