@@ -199,6 +199,10 @@ const SosMapCanvas = dynamic(() => import("@/components/SosMapCanvas"), {
   ssr: false,
 });
 
+const InlineReportMiniMap = dynamic(() => import("@/components/AdminMiniMap"), {
+  ssr: false,
+});
+
 const defaultCitizenReportForm = (): CitizenReportForm => ({
   caseType: "lost",
   petType: "cat",
@@ -411,6 +415,8 @@ export default function Home() {
   const [goldenHourOpen, setGoldenHourOpen] = useState(false);
   const [bodyMounted, setBodyMounted] = useState(false);
   const [reportForm, setReportForm] = useState<CitizenReportForm>(defaultCitizenReportForm);
+  const [pickedInlineAddress, setPickedInlineAddress] = useState<string>("");
+  const [isReverseGeocodingInline, setIsReverseGeocodingInline] = useState(false);
   const [petBreedOptions, setPetBreedOptions] = useState<PetBreedOption[]>([]);
   const [guideCategories, setGuideCategories] = useState<GuideCategoryOption[]>([]);
   const [guidePlaces, setGuidePlaces] = useState<GuidePlaceRow[]>([]);
@@ -2288,6 +2294,42 @@ export default function Home() {
     }
     return [lat, lng];
   }, [reportForm.latitude, reportForm.longitude]);
+
+  const inlineReportPinIcon = useMemo<DivIcon | null>(() => {
+    if (!leafletModule) return null;
+    return leafletModule.divIcon({
+      className: "",
+      html: `<div style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px;background:#dc2626;color:#fff;font-size:18px;box-shadow:0 4px 12px rgba(220,38,38,0.45);border:3px solid #fff;">📍</div>`,
+      iconSize: [36, 36],
+      iconAnchor: [18, 34],
+    });
+  }, [leafletModule]);
+
+  const handleInlineReportMapPick = useCallback(async ({ lat, lng }: { lat: number; lng: number }) => {
+    setReportForm((prev) => ({ ...prev, latitude: lat, longitude: lng }));
+    setReportMapFocus({ center: [lat, lng], zoom: 16 });
+    setIsReverseGeocodingInline(true);
+    try {
+      const qs = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+      const res = await fetch(`/api/geocoding?${qs.toString()}`, { cache: "no-store" });
+      const json = (await res.json().catch(() => null)) as Array<{ label?: string }> | null;
+      const approx = Array.isArray(json) && typeof json[0]?.label === "string" ? json[0].label.trim() : "";
+      if (approx) {
+        setPickedInlineAddress(approx);
+        setReportForm((prev) => ({
+          ...prev,
+          location: prev.location.trim() ? prev.location : approx,
+          manualAddress: prev.manualAddress.trim() ? prev.manualAddress : approx,
+        }));
+      } else {
+        setPickedInlineAddress("");
+      }
+    } catch {
+      setPickedInlineAddress("");
+    } finally {
+      setIsReverseGeocodingInline(false);
+    }
+  }, []);
 
   const quickDownloadPoster = async () => {
     if (!selectedPet) return;
@@ -4720,32 +4762,58 @@ export default function Home() {
                   ) : null}
 
                   <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-                    <div className="text-sm font-black text-slate-900">座標與定位</div>
-                    <div className="mt-2 text-sm font-semibold text-slate-600">
-                      {Number.isFinite(reportForm.latitude) && Number.isFinite(reportForm.longitude)
-                        ? `已選座標：${reportForm.latitude?.toFixed(5)}, ${reportForm.longitude?.toFixed(5)}`
-                        : reportForm.manualAddress.trim()
-                          ? "目前未有座標，將以手動地址作後備提交"
-                          : "尚未選擇座標"}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsPickLocationMode(true);
-                          setReportModalOpen(false);
-                        }}
-                        className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-black text-white"
-                      >
-                        🗺️ 地圖點擊選點
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-black text-slate-900">🗺️ 點擊下方地圖直接揀選位置</div>
+                        <div className="mt-0.5 text-xs font-semibold text-slate-500">
+                          喺地圖上直接點一下即可放下紅點標記（可放大縮小拖動），唔使離開張表。
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={handleUseCurrentLocation}
-                        className="rounded-2xl bg-sky-600 px-4 py-3 text-sm font-black text-white"
+                        className="shrink-0 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-sky-700"
                       >
                         📍 獲取目前手機定位
                       </button>
+                    </div>
+
+                    <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-inner">
+                      <InlineReportMiniMap
+                        center={reportMarkerPosition ?? [22.3193, 114.1694]}
+                        zoom={reportMarkerPosition ? 16 : 12}
+                        focusCenter={reportMapFocus?.center ?? reportMarkerPosition ?? null}
+                        focusZoom={reportMapFocus?.zoom ?? (reportMarkerPosition ? 16 : undefined)}
+                        invalidateSizeKey={reportModalOpen ? 1 : 0}
+                        pickEnabled={true}
+                        showZoomControl={true}
+                        onPick={(pt) => void handleInlineReportMapPick(pt)}
+                        markerPosition={reportMarkerPosition}
+                        markerIcon={inlineReportPinIcon}
+                        className="h-56 w-full sm:h-64"
+                      />
+                    </div>
+
+                    <div className="mt-2.5 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200/80">
+                      {Number.isFinite(reportForm.latitude) && Number.isFinite(reportForm.longitude) ? (
+                        <div className="space-y-0.5">
+                          <div className="font-black text-emerald-700">
+                            ✅ 已揀選位置
+                            {isReverseGeocodingInline
+                              ? "（正在查詢大概地址…）"
+                              : pickedInlineAddress || reportForm.manualAddress.trim()
+                                ? `：${pickedInlineAddress || reportForm.manualAddress.trim()}`
+                                : ""}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            座標：{reportForm.latitude?.toFixed(5)}, {reportForm.longitude?.toFixed(5)}（可再次點地圖微調）
+                          </div>
+                        </div>
+                      ) : reportForm.manualAddress.trim() ? (
+                        <div>目前未有地圖標記，將以手動地址作後備提交；建議點一下上方地圖放標記。</div>
+                      ) : (
+                        <div>👆 請直接點一下上方地圖標示走失／目擊位置，或使用「獲取目前手機定位」／下方地址搜尋。</div>
+                      )}
                     </div>
                   </div>
 

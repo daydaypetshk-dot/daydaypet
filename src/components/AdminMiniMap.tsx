@@ -28,6 +28,7 @@ export type AdminMiniMapProps = {
   onPick: (point: { lat: number; lng: number }) => void;
   markerPosition?: [number, number] | null;
   markerIcon?: DivIcon | null;
+  showZoomControl?: boolean;
 };
 
 function MapSizeInvalidator({ invalidateSizeKey }: { invalidateSizeKey: number }) {
@@ -54,6 +55,7 @@ export default function AdminMiniMap({
   onPick,
   markerPosition,
   markerIcon,
+  showZoomControl = false,
 }: AdminMiniMapProps) {
   const centerObj = center ? { lat: (center as any)[0], lng: (center as any)[1] } : null;
   if (!centerObj || centerObj.lat === undefined || centerObj.lng === undefined) {
@@ -89,7 +91,7 @@ export default function AdminMiniMap({
       <MapContainer
         center={[centerLat, centerLng]}
         zoom={safeZoom}
-        zoomControl={false}
+        zoomControl={showZoomControl}
         attributionControl={false}
         className="relative z-0 h-full w-full"
       >
