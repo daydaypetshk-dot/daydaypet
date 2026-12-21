@@ -2560,7 +2560,6 @@ export default function Home() {
       missing.push("走失地點或詳細地址");
     }
     if (!reportForm.sourceType) missing.push("聯絡人身份");
-    if (!reportForm.phone.trim()) missing.push("聯絡電話");
     if (needsSourceLink(reportForm.sourceType) && !reportForm.sourceLink.trim()) {
       missing.push("原帖連結");
     }
@@ -2570,9 +2569,11 @@ export default function Home() {
     if (missing.length > 0) {
       throw new Error(`仲漏填咗以下資料：${missing.join("、")}。請補填後再提交。`);
     }
-    const phoneCheck = validateHkPhone(reportForm.phone);
-    if (!phoneCheck.ok) {
-      throw new Error(phoneCheck.error);
+    if (reportForm.phone.trim()) {
+      const phoneCheck = validateHkPhone(reportForm.phone);
+      if (!phoneCheck.ok) {
+        throw new Error(phoneCheck.error);
+      }
     }
     if (
       (!Number.isFinite(reportForm.latitude) || !Number.isFinite(reportForm.longitude)) &&
@@ -4607,14 +4608,17 @@ export default function Home() {
                     </label>
 
                     <label className="block">
-                      <div className="text-sm font-bold text-slate-700">聯絡電話</div>
+                      <div className="text-sm font-bold text-slate-700">聯絡電話（選填）</div>
                       <input
                         value={reportForm.phone}
                         onChange={(e) => updateReportForm("phone", e.target.value)}
                         className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        placeholder="9123 4567"
+                        placeholder="選填（如 9123 4567），留空可用站內訊息聯絡"
                       />
-                      <div className="mt-3 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                      <div className="mt-1.5 text-xs font-semibold text-slate-600">
+                        電話選填，唔填都可以，其他人會用站內訊息聯絡你。
+                      </div>
+                      <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
                         <input
                           type="checkbox"
                           id="formPrivacyToggle"
