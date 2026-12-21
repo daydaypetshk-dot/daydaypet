@@ -13,7 +13,6 @@ import MerchantAnalyticsCard from "@/components/merchant/MerchantAnalyticsCard";
 import MerchantCouponsManager from "@/components/merchant/MerchantCouponsManager";
 import MerchantEshopManager from "@/components/merchant/MerchantEshopManager";
 import MerchantTransferRequestModal from "@/components/merchant/MerchantTransferRequestModal";
-import TwoFactorSetupCard from "@/components/security/TwoFactorSetupCard";
 import { buildGoogleMapsPlaceUrl, parseGuidePlaceMetadata } from "@/lib/pets/guide-utils";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -99,53 +98,6 @@ export default function MerchantPortalClient() {
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkNotice, setMagicLinkNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [fpsCopied, setFpsCopied] = useState(false);
-  const [merchant2faNeeded, setMerchant2faNeeded] = useState(false);
-  const [merchant2faCode, setMerchant2faCode] = useState("");
-  const [merchant2faBusy, setMerchant2faBusy] = useState(false);
-  const [merchant2faError, setMerchant2faError] = useState("");
-
-  useEffect(() => {
-    if (!signedInEmail) {
-      setMerchant2faNeeded(false);
-      return;
-    }
-    let active = true;
-    fetch("/api/auth/2fa", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (active && json?.ok) {
-          setMerchant2faNeeded(Boolean(json.enabled && !json.verifiedThisSession));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [signedInEmail]);
-
-  const handleVerifyMerchant2fa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (merchant2faBusy || !merchant2faCode.trim()) return;
-    setMerchant2faBusy(true);
-    setMerchant2faError("");
-    try {
-      const res = await fetch("/api/auth/2fa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "verify", code: merchant2faCode.trim() }),
-      });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || "驗證碼不正確，請重試");
-      }
-      setMerchant2faNeeded(false);
-      setMerchant2faCode("");
-    } catch (err) {
-      setMerchant2faError(err instanceof Error ? err.message : "驗證失敗");
-    } finally {
-      setMerchant2faBusy(false);
-    }
-  };
 
   const handleCopyFpsId = async () => {
     try {
@@ -1032,51 +984,8 @@ export default function MerchantPortalClient() {
                 </div>
               </div>
             )}
-
-            {/* Optional Merchant 2FA Setup Card (never forced) */}
-            <div className="mt-8">
-              <TwoFactorSetupCard role="merchant" />
-            </div>
           </>
         )}
-        {signedInEmail && merchant2faNeeded ? (
-          <div className="fixed inset-0 z-[9995] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-            <form
-              onSubmit={(e) => void handleVerifyMerchant2fa(e)}
-              className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
-            >
-              <div className="text-center">
-                <div className="text-2xl">🔐</div>
-                <h2 className="mt-1 text-lg font-black text-slate-900">商戶中心雙重驗證</h2>
-                <p className="mt-1 text-xs font-semibold text-slate-600">
-                  你已為此商戶帳戶開啟 2FA 保護，請輸入手機驗證 App 顯示嘅 6 位數字（或 8 位後備碼）。
-                </p>
-              </div>
-              {merchant2faError ? (
-                <div className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
-                  ❌ {merchant2faError}
-                </div>
-              ) : null}
-              <input
-                type="text"
-                autoComplete="one-time-code"
-                required
-                autoFocus
-                value={merchant2faCode}
-                onChange={(e) => setMerchant2faCode(e.target.value)}
-                placeholder="輸入 6 位數字或後備碼"
-                className="min-h-[44px] w-full rounded-2xl border border-slate-300 px-4 py-3 text-center font-mono text-lg font-black tracking-[0.2em]"
-              />
-              <button
-                type="submit"
-                disabled={merchant2faBusy}
-                className="min-h-[44px] w-full rounded-2xl bg-orange-600 px-4 py-3 text-sm font-black text-white shadow-sm hover:bg-orange-700 disabled:opacity-60"
-              >
-                {merchant2faBusy ? "驗證中…" : "✅ 確認並進入商戶中心"}
-              </button>
-            </form>
-          </div>
-        ) : null}
         <section className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white px-5 py-4 text-xs font-bold text-slate-600 shadow-sm">
           <span>🏢 日日寵 DayDayPet（hkmamishop）｜屯門澤豐花園商場地庫 LG30 號舖</span>
           <div className="flex flex-wrap items-center gap-4">
@@ -1097,6 +1006,7 @@ export default function MerchantPortalClient() {
       <MerchantTransferRequestModal
         open={transferModalOpen}
         onClose={() => setTransferModalOpen(false)}
+        myPlaces={places.map((p) => ({ id: p.id, name: p.name, district: p.district || "全港" }))}
       />
     </div>
   );

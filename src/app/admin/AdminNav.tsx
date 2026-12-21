@@ -54,6 +54,18 @@ export default function AdminNav() {
       pathname.startsWith(href) ? "bg-red-600 text-white" : "bg-white text-slate-800 hover:bg-slate-100",
     ].join(" ");
 
+  const forceReloadLatest = async () => {
+    try {
+      if ("caches" in window) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((k) => window.caches.delete(k)));
+      }
+    } catch {}
+    const u = new URL(window.location.href);
+    u.searchParams.set("_v", String(Date.now()));
+    window.location.replace(u.toString());
+  };
+
   const signOut = async () => {
     try {
       const supabase = supabaseBrowser();
@@ -113,6 +125,17 @@ export default function AdminNav() {
                 🔐
               </Link>
             </div>
+            <button
+              type="button"
+              onClick={() => void forceReloadLatest()}
+              title="清除快取並強制重新載入最新後台版本"
+              className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+            >
+              🔄 <span className="hidden sm:inline">強制更新</span>
+              <span className="hidden font-mono text-[10px] text-slate-400 md:inline">
+                {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "latest").slice(0, 7)}
+              </span>
+            </button>
             <a
               href="/?mode=life"
               target="_blank"

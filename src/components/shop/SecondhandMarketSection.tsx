@@ -43,6 +43,14 @@ export default function SecondhandMarketSection() {
   const [districtFilter, setDistrictFilter] = useState("all");
   const [onlyFree, setOnlyFree] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"approved" | "sold" | "mine">("approved");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("mine") === "1") {
+      setStatusFilter("mine");
+    }
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedItem, setSelectedItem] = useState<SecondhandItemRow | null>(null);

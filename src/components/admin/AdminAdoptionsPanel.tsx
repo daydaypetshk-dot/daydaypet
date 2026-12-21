@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { AdoptionRow } from "@/app/api/adoptions/route";
+import type { AdoptionAgencyRecord } from "@/app/api/adopt/agency/route";
 
 type Props = {
   showToast: (text: string, tone?: "success" | "error") => void;
@@ -17,6 +18,7 @@ const STATUS_BADGES: Record<AdoptionRow["status"], { label: string; cls: string 
 
 export default function AdminAdoptionsPanel({ showToast }: Props) {
   const [items, setItems] = useState<AdoptionRow[]>([]);
+  const [agencies, setAgencies] = useState<AdoptionAgencyRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [migrationPending, setMigrationPending] = useState(false);
   const [busyId, setBusyId] = useState("");
@@ -45,17 +47,25 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
     let cancelled = false;
     const run = async () => {
       try {
-        const res = await fetch("/api/admin/adoptions", { cache: "no-store" });
+        const [res, agRes] = await Promise.all([
+          fetch("/api/admin/adoptions", { cache: "no-store" }),
+          fetch("/api/admin/agencies", { cache: "no-store" }),
+        ]);
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           items?: AdoptionRow[];
           migrationPending?: boolean;
           error?: string;
         } | null;
+        const agJson = (await agRes.json().catch(() => null)) as {
+          ok?: boolean;
+          items?: AdoptionAgencyRecord[];
+        } | null;
         if (cancelled) return;
         if (!res.ok || !json?.ok) throw new Error(json?.error || "讀取領養清單失敗");
         setMigrationPending(Boolean(json.migrationPending));
         setItems(Array.isArray(json.items) ? json.items : []);
+        if (agJson?.ok && Array.isArray(agJson.items)) setAgencies(agJson.items);
       } catch (err) {
         if (!cancelled) showToast(err instanceof Error ? err.message : "讀取失敗", "error");
       } finally {
@@ -192,8 +202,75 @@ export default function AdminAdoptionsPanel({ showToast }: Props) {
   const visibleItems = filter === "all" ? items : items.filter((i) => i.status === filter);
   const pendingCount = items.filter((i) => i.status === "pending").length;
 
+  const handleReviewAgency = async (ag: AdoptionAgencyRecord, status: "approved" | "rejected") => {
+    if (busyId) return;
+    setBusyId(ag.id);
+    try {
+      const res = await fetch("/api/admin/agencies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: ag.id,
+          status,
+          ...(status === "rejected" ? { admin_note: "未能核實機構資格，請補充資料再試" } : {}),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "操作失敗");
+      showToast(status === "approved" ? `✅ 已批核「${ag.org_name}」機構工作台權限` : `已標記「${ag.org_name}」未通過`, "success");
+      triggerReload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "操作失敗", "error");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {agencies.length > 0 ? (
+        <div className="rounded-3xl border border-indigo-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-black text-slate-900">🏛️ 認證領養機構申請審批（{agencies.length}）</h2>
+          <div className="mt-3 space-y-2.5">
+            {agencies.map((ag) => (
+              <div key={ag.id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-black text-slate-900">{ag.org_name}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-700">
+                      {ag.status === "approved" ? "✅ 已認證" : ag.status === "rejected" ? "❌ 未通過" : "⏳ 待批核"}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs font-semibold text-slate-600">
+                    聯絡人：{ag.contact_name} · 📞 {ag.contact_phone} · ✉️ {ag.user_email}
+                  </div>
+                  {ag.note ? <div className="mt-0.5 text-xs text-slate-500">{ag.note}</div> : null}
+                </div>
+                {ag.status === "pending" ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === ag.id}
+                      onClick={() => void handleReviewAgency(ag, "approved")}
+                      className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      ✅ 批准開通工作台
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === ag.id}
+                      onClick={() => void handleReviewAgency(ag, "rejected")}
+                      className="rounded-xl bg-amber-100 px-3.5 py-2 text-xs font-black text-amber-900 hover:bg-amber-200 disabled:opacity-60"
+                    >
+                      未通過
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {migrationPending ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
           尚未建立 `pet_adoptions` 資料表，請先在 Supabase SQL Editor 執行 `supabase/migrations/047_pet_adoptions.sql`。

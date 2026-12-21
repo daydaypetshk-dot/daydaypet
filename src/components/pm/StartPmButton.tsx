@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { PmSourceType } from "@/lib/pm/store";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -32,8 +32,23 @@ export default function StartPmButton({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [viewerId, setViewerId] = useState<string | null>(null);
 
-  if (!ownerUserId) return null;
+  useEffect(() => {
+    let active = true;
+    supabaseBrowser()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (active) setViewerId(data.user?.id ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Never show PM button on user's own post (Item #7)
+  if (!ownerUserId || (viewerId && viewerId === ownerUserId)) return null;
 
   const handleClick = async () => {
     if (busy) return;

@@ -1,41 +1,97 @@
 import type { MetadataRoute } from "next";
 
 import { PET_ENCYCLOPEDIA_CATEGORIES } from "@/lib/breeds/encyclopedia-data";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://www.daydaypethk.com"
-  ).replace(/\/+$/, "");
+export const dynamic = "force-dynamic";
 
+const BASE_URL = "https://www.daydaypethk.com";
+const QA_TEST_RE = /(?:【QA|QA測試|QA商戶|測試商戶|測試試食|測試個案|請勿上架|\bQA\b)/i;
+
+function isQaTestItem(text: string | null | undefined): boolean {
+  return QA_TEST_RE.test(String(text || ""));
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const staticRoutes = [
-    { path: "", priority: 1.0, changeFrequency: "daily" as const },
-    { path: "/breeds", priority: 0.9, changeFrequency: "weekly" as const },
+  const staticRoutes: MetadataRoute.Sitemap = [
+    { url: `${BASE_URL}/`, lastModified: now, changeFrequency: "daily", priority: 1.0 },
+    { url: `${BASE_URL}/breeds`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
     ...PET_ENCYCLOPEDIA_CATEGORIES.map((c) => ({
-      path: `/breeds/${c.key}`,
-      priority: 0.85,
+      url: `${BASE_URL}/breeds/${c.key}`,
+      lastModified: now,
       changeFrequency: "weekly" as const,
+      priority: 0.85,
     })),
-    { path: "/birds", priority: 0.8, changeFrequency: "weekly" as const },
-    { path: "/golden-hours", priority: 0.85, changeFrequency: "monthly" as const },
-    { path: "/reunited", priority: 0.8, changeFrequency: "daily" as const },
-    { path: "/services", priority: 0.85, changeFrequency: "weekly" as const },
-    { path: "/adopt", priority: 0.85, changeFrequency: "daily" as const },
-    { path: "/shop", priority: 0.8, changeFrequency: "daily" as const },
-    { path: "/coupons", priority: 0.8, changeFrequency: "daily" as const },
-    { path: "/articles", priority: 0.85, changeFrequency: "weekly" as const },
-    { path: "/merchant", priority: 0.75, changeFrequency: "monthly" as const },
-    { path: "/about", priority: 0.6, changeFrequency: "monthly" as const },
-    { path: "/privacy", priority: 0.4, changeFrequency: "yearly" as const },
-    { path: "/terms", priority: 0.4, changeFrequency: "yearly" as const },
+    { url: `${BASE_URL}/birds`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${BASE_URL}/golden-hours`, lastModified: now, changeFrequency: "monthly", priority: 0.85 },
+    { url: `${BASE_URL}/reunited`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${BASE_URL}/services`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${BASE_URL}/adopt`, lastModified: now, changeFrequency: "daily", priority: 0.85 },
+    { url: `${BASE_URL}/shop`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${BASE_URL}/coupons`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${BASE_URL}/articles`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${BASE_URL}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${BASE_URL}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
+    { url: `${BASE_URL}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
   ];
 
-  return staticRoutes.map((route) => ({
-    url: `${baseUrl}${route.path}`,
-    lastModified: now,
-    changeFrequency: route.changeFrequency,
-    priority: route.priority,
-  }));
+  const dynamicRoutes: MetadataRoute.Sitemap = [];
+
+  try {
+    const admin = supabaseAdmin();
+    const [petsRes, placesRes, articlesRes] = await Promise.all([
+      admin
+        .from("pets")
+        .select("id, pet_name, updated_at, created_at")
+        .in("status", ["approved", "resolved"])
+        .order("created_at", { ascending: false })
+        .limit(500),
+      admin
+        .from("guide_places")
+        .select("id, name, updated_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(1500),
+      admin
+        .from("pet_articles")
+        .select("slug, title, published_at, updated_at")
+        .eq("is_published", true)
+        .order("published_at", { ascending: false })
+        .limit(200),
+    ]);
+
+    for (const p of petsRes.data ?? []) {
+      if (isQaTestItem(p.pet_name)) continue;
+      dynamicRoutes.push({
+        url: `${BASE_URL}/sos/${p.id}`,
+        lastModified: new Date(p.updated_at || p.created_at || now),
+        changeFrequency: "daily",
+        priority: 0.75,
+      });
+    }
+
+    for (const g of placesRes.data ?? []) {
+      if (isQaTestItem(g.name)) continue;
+      dynamicRoutes.push({
+        url: `${BASE_URL}/guide/${g.id}`,
+        lastModified: new Date(g.updated_at || g.created_at || now),
+        changeFrequency: "weekly",
+        priority: 0.7,
+      });
+    }
+
+    for (const a of articlesRes.data ?? []) {
+      if (!a.slug || isQaTestItem(a.title)) continue;
+      dynamicRoutes.push({
+        url: `${BASE_URL}/articles/${encodeURIComponent(a.slug)}`,
+        lastModified: new Date(a.updated_at || a.published_at || now),
+        changeFrequency: "monthly",
+        priority: 0.8,
+      });
+    }
+  } catch {
+    // Return static routes if DB query fails during build
+  }
+
+  return [...staticRoutes, ...dynamicRoutes];
 }

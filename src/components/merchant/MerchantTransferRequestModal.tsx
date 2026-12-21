@@ -11,9 +11,11 @@ type ClaimedPlaceLite = {
 export default function MerchantTransferRequestModal({
   open,
   onClose,
+  myPlaces,
 }: {
   open: boolean;
   onClose: () => void;
+  myPlaces?: ClaimedPlaceLite[];
 }) {
   const [places, setPlaces] = useState<ClaimedPlaceLite[]>([]);
   const [search, setSearch] = useState("");
@@ -30,21 +32,45 @@ export default function MerchantTransferRequestModal({
 
   useEffect(() => {
     if (!open) return;
-    fetch("/api/guide-places", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((json) => {
-        const list = Array.isArray(json?.places) ? json.places : Array.isArray(json?.items) ? json.items : [];
-        const claimed = list
-          .filter((p: Record<string, unknown>) => p.business_status === "claimed")
-          .map((p: Record<string, unknown>) => ({
+    if (Array.isArray(myPlaces) && myPlaces.length > 0) {
+      setPlaces(myPlaces);
+      return;
+    }
+    // Try loading logged-in merchant's managed places first, then fall back to all claimed places
+    Promise.all([
+      fetch("/api/merchant/places", { cache: "no-store", credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/guide-places", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([mineJson, allJson]) => {
+      const mineList = Array.isArray(mineJson?.places) ? mineJson.places : [];
+      if (mineList.length > 0) {
+        setPlaces(
+          mineList.map((p: Record<string, unknown>) => ({
             id: String(p.id),
             name: String(p.name || ""),
             district: String(p.district || ""),
-          }));
-        setPlaces(claimed);
-      })
-      .catch(() => {});
-  }, [open]);
+          })),
+        );
+        return;
+      }
+      const list = Array.isArray(allJson?.places)
+        ? allJson.places
+        : Array.isArray(allJson?.items)
+          ? allJson.items
+          : [];
+      const claimed = list
+        .filter((p: Record<string, unknown>) => p.business_status === "claimed" || Boolean(p.merchant_id))
+        .map((p: Record<string, unknown>) => ({
+          id: String(p.id),
+          name: String(p.name || ""),
+          district: String(p.district || ""),
+        }));
+      setPlaces(claimed);
+    });
+  }, [open, myPlaces]);
 
   if (!open) return null;
 
@@ -136,7 +162,7 @@ export default function MerchantTransferRequestModal({
                 onChange={(e) => setPlaceId(e.target.value)}
                 className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
               >
-                <option value="">請選擇需要轉手嘅商戶（共 {filtered.length} 間已認領商戶）</option>
+                <option value="">請選擇需要轉手嘅商戶（共 {filtered.length} 間商戶）</option>
                 {filtered.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}（{p.district}）

@@ -448,6 +448,8 @@ export default function Home() {
   const [pendingContactKind, setPendingContactKind] = useState<"whatsapp" | "tel" | null>(null);
   const [followDistricts, setFollowDistricts] = useState<SubscriptionDistrict[]>([ALL_DISTRICTS_TOKEN]);
   const [notificationPanelOpen, setNotificationPanelOpen] = useState(false);
+  const [pmUnreadCount, setPmUnreadCount] = useState(0);
+  const prevPmUnreadRef = useRef(-1);
   const [notifications, setNotifications] = useState<DistrictNotification[]>([]);
   const [appNotifications, setAppNotifications] = useState<AppNotification[]>([]);
   const [liveNotification, setLiveNotification] = useState<DistrictNotification | null>(null);
@@ -800,7 +802,43 @@ export default function Home() {
     () => appNotifications.reduce((acc, n) => acc + (n.isRead ? 0 : 1), 0),
     [appNotifications],
   );
-  const unreadCount = unreadDistrictCount + unreadAppCount;
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setPmUnreadCount(0);
+      prevPmUnreadRef.current = -1;
+      return;
+    }
+    let active = true;
+    const poll = async () => {
+      try {
+        const { data: sd } = await supabaseBrowser().auth.getSession();
+        const token = sd?.session?.access_token;
+        if (!token) return;
+        const r = await fetch("/api/pm/conversations", {
+          cache: "no-store",
+          credentials: "include",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!r.ok) return;
+        const j = (await r.json().catch(() => null)) as { ok?: boolean; totalUnread?: number } | null;
+        if (!active || !j?.ok) return;
+        const next = Number(j.totalUnread || 0);
+        if (prevPmUnreadRef.current >= 0 && next > prevPmUnreadRef.current) {
+          showToast("💬 你收到新站內訊息！請喺右上角「我的 → 站內訊息」查看", "success");
+        }
+        prevPmUnreadRef.current = next;
+        setPmUnreadCount(next);
+      } catch {}
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 25_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isLoggedIn]);
+
+  const unreadCount = unreadDistrictCount + unreadAppCount + pmUnreadCount;
   const currentUserLabel = useMemo(() => {
     const email = currentUser?.email?.trim();
     if (email) return email.split("@")[0] || email;
@@ -2801,6 +2839,20 @@ export default function Home() {
                         🐾 我的尋寵報料
                       </button>
                       <Link
+                        href="/adopt?tab=mine"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-rose-800 hover:bg-rose-50/70"
+                      >
+                        ❤️ 我的領養帖
+                      </Link>
+                      <Link
+                        href="/shop?tab=secondhand&mine=1"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                      >
+                        ♻️ 我的二手帖
+                      </Link>
+                      <Link
                         href="/coupons"
                         onClick={() => setAccountMenuOpen(false)}
                         className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
@@ -2897,8 +2949,13 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setAccountMenuOpen((prev) => !prev)}
-                      className="flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-slate-100 px-2 font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80 text-xs"
+                      className="relative flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-slate-100 px-2 font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80 text-xs"
                     >
+                      {pmUnreadCount > 0 ? (
+                        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white">
+                          {pmUnreadCount > 99 ? "99+" : pmUnreadCount}
+                        </span>
+                      ) : null}
                       {currentUserAvatar ? (
                         <img
                           src={currentUserAvatar}
@@ -2948,6 +3005,20 @@ export default function Home() {
                         >
                           🐾 我的尋寵報料
                         </button>
+                        <Link
+                          href="/adopt?tab=mine"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-rose-800 hover:bg-rose-50/70"
+                        >
+                          ❤️ 我的領養帖
+                        </Link>
+                        <Link
+                          href="/shop?tab=secondhand&mine=1"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                        >
+                          ♻️ 我的二手帖
+                        </Link>
                         <Link
                           href="/coupons"
                           onClick={() => setAccountMenuOpen(false)}

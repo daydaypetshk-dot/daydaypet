@@ -28,28 +28,44 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [pushLabel, setPushLabel] = useState("開啟通知");
   const [pmUnreadCount, setPmUnreadCount] = useState(0);
+  const [pmToast, setPmToast] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const supabase = supabaseBrowser();
+    let prevUnread = -1;
+    const pollPmUnread = async () => {
+      try {
+        const { data: sd } = await supabase.auth.getSession();
+        const token = sd?.session?.access_token;
+        if (!token) return;
+        const r = await fetch("/api/pm/conversations", {
+          cache: "no-store",
+          credentials: "include",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!r.ok) return;
+        const j = (await r.json().catch(() => null)) as { ok?: boolean; totalUnread?: number } | null;
+        if (!active || !j?.ok) return;
+        const nextUnread = Number(j.totalUnread || 0);
+        if (prevUnread >= 0 && nextUnread > prevUnread) {
+          setPmToast("💬 你收到新站內訊息！點擊立即查看");
+          window.setTimeout(() => {
+            if (active) setPmToast(null);
+          }, 6000);
+        }
+        prevUnread = nextUnread;
+        setPmUnreadCount(nextUnread);
+      } catch {}
+    };
+
     supabase.auth.getUser().then(({ data }) => {
       if (active) setUser(data.user ?? null);
-      if (active && data.user) {
-        supabase.auth.getSession().then(({ data: sd }) => {
-          const token = sd?.session?.access_token;
-          fetch("/api/pm/conversations", {
-            cache: "no-store",
-            credentials: "include",
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((j) => {
-              if (active && j?.ok) setPmUnreadCount(Number(j.totalUnread || 0));
-            })
-            .catch(() => {});
-        });
-      }
+      if (active && data.user) void pollPmUnread();
     });
+    const pollInterval = window.setInterval(() => {
+      if (active) void pollPmUnread();
+    }, 25_000);
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -66,6 +82,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
     return () => {
       active = false;
+      window.clearInterval(pollInterval);
       subscription.unsubscribe();
     };
   }, []);
@@ -170,6 +187,11 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           >
             <span className="text-base">🔔</span>
             <span className="truncate text-xs font-black">{pushLabel}</span>
+            {pmUnreadCount > 0 ? (
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-black text-white shadow">
+                {pmUnreadCount > 99 ? "99+" : pmUnreadCount}
+              </span>
+            ) : null}
           </button>
 
           <Link
@@ -192,8 +214,13 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 rounded-2xl bg-slate-100 px-2.5 py-2 text-sm font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                className="relative flex items-center gap-2 rounded-2xl bg-slate-100 px-2.5 py-2 text-sm font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
               >
+                {pmUnreadCount > 0 ? (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-black text-white shadow">
+                    {pmUnreadCount > 99 ? "99+" : pmUnreadCount}
+                  </span>
+                ) : null}
                 {currentUserAvatar ? (
                   <img
                     src={currentUserAvatar}
@@ -243,6 +270,20 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                     className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
                   >
                     🐾 我的尋寵報料
+                  </Link>
+                  <Link
+                    href="/adopt?tab=mine"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-rose-800 hover:bg-rose-50/70"
+                  >
+                    ❤️ 我的領養帖
+                  </Link>
+                  <Link
+                    href="/shop?tab=secondhand&mine=1"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                  >
+                    ♻️ 我的二手帖
                   </Link>
                   <Link
                     href="/coupons"
@@ -301,6 +342,11 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
             >
               <span className="text-sm">🔔</span>
               <span>通知</span>
+              {pmUnreadCount > 0 ? (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white">
+                  {pmUnreadCount > 99 ? "99+" : pmUnreadCount}
+                </span>
+              ) : null}
             </button>
 
             <Link
@@ -325,8 +371,13 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((prev) => !prev)}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-slate-100 px-2 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                  className="relative flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-slate-100 px-2 text-xs font-black text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
                 >
+                  {pmUnreadCount > 0 ? (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white">
+                      {pmUnreadCount > 99 ? "99+" : pmUnreadCount}
+                    </span>
+                  ) : null}
                   {currentUserAvatar ? (
                     <img
                       src={currentUserAvatar}
@@ -374,6 +425,20 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                       className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
                     >
                       🐾 我的尋寵報料
+                    </Link>
+                    <Link
+                      href="/adopt?tab=mine"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-rose-800 hover:bg-rose-50/70"
+                    >
+                      ❤️ 我的領養帖
+                    </Link>
+                    <Link
+                      href="/shop?tab=secondhand&mine=1"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-emerald-800 hover:bg-emerald-50/70"
+                    >
+                      ♻️ 我的二手帖
                     </Link>
                     <Link
                       href="/coupons"
@@ -437,6 +502,15 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           </Link>
         </div>
       </div>
+      {pmToast ? (
+        <Link
+          href="/messages"
+          onClick={() => setPmToast(null)}
+          className="fixed bottom-5 right-5 z-[9999] flex items-center gap-2 rounded-2xl bg-sky-600 px-4 py-3 text-sm font-black text-white shadow-2xl ring-2 ring-white transition hover:bg-sky-700"
+        >
+          <span>{pmToast}</span>
+        </Link>
+      ) : null}
     </header>
   );
 }

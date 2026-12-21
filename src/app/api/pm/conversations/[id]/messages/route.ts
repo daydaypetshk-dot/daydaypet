@@ -159,10 +159,19 @@ export async function POST(
     created_at: nowIso,
   };
 
-  // Debounced email notification: at most 1 email per 15 mins per recipient per conversation, NO message body!
-  const DEBOUNCE_MS = 15 * 60 * 1000;
+  // Smart email notification rules (Item #6):
+  // - Merge multiple messages within 15 mins (max 1 email / 15 mins)
+  // - If recipient had read the conversation (unread === 0) and a new PM arrives -> send email again
+  // - If recipient still has unread messages AND last email was > 60 mins ago -> send reminder email again
+  const MERGE_WINDOW_MS = 15 * 60 * 1000;
+  const UNREAD_REMINDER_MS = 60 * 60 * 1000;
   const lastEmailAt = isOwner ? conv.last_email_notified_initiator_at : conv.last_email_notified_owner_at;
-  const shouldEmail = !lastEmailAt || now - Date.parse(lastEmailAt) >= DEBOUNCE_MS;
+  const recipientUnreadBefore = isOwner ? (conv.initiator_unread_count || 0) : (conv.owner_unread_count || 0);
+  const elapsedSinceEmail = lastEmailAt ? now - Date.parse(lastEmailAt) : Number.MAX_SAFE_INTEGER;
+  const shouldEmail =
+    !lastEmailAt ||
+    (recipientUnreadBefore === 0 && elapsedSinceEmail >= MERGE_WINDOW_MS) ||
+    (recipientUnreadBefore > 0 && elapsedSinceEmail >= UNREAD_REMINDER_MS);
 
   const updatedConv = {
     ...conv,

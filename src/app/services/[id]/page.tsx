@@ -20,7 +20,13 @@ async function loadServiceAndMerchantState(id: string) {
     .maybeSingle();
 
   if (!service) return null;
-  const item = service as PetServiceItem;
+  const rawItem = service as PetServiceItem;
+  const item: PetServiceItem =
+    rawItem.category === "other" &&
+    Array.isArray(rawItem.highlights) &&
+    rawItem.highlights.includes("寵物相關課程")
+      ? { ...rawItem, category: "courses" }
+      : rawItem;
 
   let claimed = false;
   let planTier: "free" | "pro" | "featured" = "free";

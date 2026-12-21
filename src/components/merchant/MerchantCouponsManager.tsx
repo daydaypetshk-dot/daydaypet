@@ -76,8 +76,15 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
           expires_at: expiresAt || null,
         }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        coupon?: MerchantCouponRow;
+        error?: string;
+      } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "發佈優惠券失敗");
+      if (json.coupon) {
+        setCoupons((prev) => [json.coupon!, ...prev.filter((c) => c.id !== json.coupon!.id)]);
+      }
       setTitle("");
       setDiscountLabel("");
       setDescription("");
@@ -85,7 +92,7 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
       setTotalQuota("");
       setExpiresAt("");
       setFeedback({ tone: "success", text: "✅ 優惠券已上架至「🎟️ 優惠券專區」！" });
-      void reload();
+      await reload();
     } catch (err) {
       setFeedback({ tone: "error", text: err instanceof Error ? err.message : "發佈失敗" });
     } finally {

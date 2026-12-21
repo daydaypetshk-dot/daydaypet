@@ -28,6 +28,9 @@ export type GuidePlaceMetadata = {
   isTemporarilyClosed: boolean;
   temporaryNotice: string;
   temporaryNoticeUntil: string;
+  clinicWhatsapp: string;
+  nightEmergencyHours: string;
+  hospitalizationCare: string;
 };
 
 export type GuidePlaceRow = {
@@ -165,6 +168,9 @@ export function parseGuidePlaceMetadata(metadata: unknown): GuidePlaceMetadata {
     isTemporarilyClosed: isNoticeExpired ? false : obj.is_temporarily_closed === true,
     temporaryNotice: isNoticeExpired ? "" : String(obj.temporary_notice ?? "").trim(),
     temporaryNoticeUntil,
+    clinicWhatsapp: String(obj.clinic_whatsapp ?? "").trim(),
+    nightEmergencyHours: String(obj.night_emergency_hours ?? "").trim(),
+    hospitalizationCare: String(obj.hospitalization_care ?? "").trim(),
   };
 }
 
@@ -347,8 +353,16 @@ export function guideItemMatchesKeyword(item: LifeGuideItem, rawQuery: string): 
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
   const meta = item.parsedMetadata;
+  const rawMeta =
+    item.metadata && typeof item.metadata === "object" && !Array.isArray(item.metadata)
+      ? (item.metadata as Record<string, unknown>)
+      : {};
+  const aliases = Array.isArray(rawMeta.search_aliases)
+    ? rawMeta.search_aliases.map((a) => String(a || ""))
+    : [];
   const haystack = [
     item.title,
+    ...aliases,
     item.address,
     item.district,
     item.category_name,
@@ -357,7 +371,9 @@ export function guideItemMatchesKeyword(item: LifeGuideItem, rawQuery: string): 
     ...item.featureBadges.map((b) => b.label),
     ...meta.specialistServices,
     ...meta.petTypesSupported,
+    meta.editorialSummary,
     meta.phone,
+    String(rawMeta.clinic_whatsapp || ""),
   ]
     .join(" ")
     .toLowerCase();

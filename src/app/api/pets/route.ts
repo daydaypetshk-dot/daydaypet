@@ -218,7 +218,7 @@ export async function POST(req: NextRequest) {
 
     const adminDeepLink = `${siteUrl}/admin/dashboard?tab=pending&case=${encodeURIComponent(inserted.id)}`;
     await sendAdminWhatsAppAlert(
-      `🚨【新市民報料待審批】${petName}\n📍 地點：${location || manualAddress}\n⏰ 時間：${lostTime}\n🛠️ 直達後台審批：${adminDeepLink}`,
+      `🔴 來源：用戶報料（優先批）\n🚨【新用戶報料待審批】${petName}\n📍 地點：${location || manualAddress}\n⏰ 時間：${lostTime}\n🛠️ 直達後台審批：${adminDeepLink}`,
     ).catch(() => {});
 
     const settings = await getSystemSettings();

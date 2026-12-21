@@ -12,6 +12,7 @@ import AdminAdoptionsPanel from "@/components/admin/AdminAdoptionsPanel";
 import AdminGuideSubmissionsPanel from "@/components/admin/AdminGuideSubmissionsPanel";
 import AdminMerchantPanel from "@/components/admin/AdminMerchantPanel";
 import AdminPmReportsPanel from "@/components/admin/AdminPmReportsPanel";
+import AdminSosApprovedShareModal from "@/components/admin/AdminSosApprovedShareModal";
 import AdminSecondhandPanel from "@/components/admin/AdminSecondhandPanel";
 import AdminServicesPanel from "@/components/admin/AdminServicesPanel";
 import GooglePlacesImportPanel from "@/components/admin/GooglePlacesImportPanel";
@@ -538,6 +539,14 @@ export default function AdminDashboardPage() {
     pending: [],
     resolved: [],
   });
+  const [boardCounts, setBoardCounts] = useState<{ approved: number; pending: number; resolved: number }>({
+    approved: 0,
+    pending: 0,
+    resolved: 0,
+  });
+  const [boardPage, setBoardPage] = useState(1);
+  const [boardTotal, setBoardTotal] = useState(0);
+  const [approvedSharePet, setApprovedSharePet] = useState<PetRow | null>(null);
   const [form, setForm] = useState<PetInsert>({
     user_id: null,
     pet_name: "",
@@ -744,21 +753,49 @@ export default function AdminDashboardPage() {
   const GUIDE_PLACES_PAGE_SIZE = 20;
   const STAGED_PLACES_PAGE_SIZE = 20;
 
-  const fetchListByStatus = async (status: TabKey) => {
-    if (status === "rejected") return [];
-    const res = await fetch(`/api/admin/pets?status=${encodeURIComponent(status)}`, { cache: "no-store" });
-    const json = (await res.json().catch(() => null)) as { ok?: boolean; items?: PetRow[]; error?: string } | null;
+  const fetchListByStatus = async (status: TabKey, page = 1, q = "") => {
+    if (status === "rejected") {
+      return {
+        items: [] as PetRow[],
+        total: 0,
+        counts: null as null | { approved: number; pending: number; resolved: number },
+      };
+    }
+    const qs = new URLSearchParams({ status, page: String(page), limit: "20" });
+    if (q.trim()) qs.set("q", q.trim());
+    const res = await fetch(`/api/admin/pets?${qs.toString()}`, { cache: "no-store" });
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      items?: PetRow[];
+      total?: number;
+      counts?: { approved: number; pending: number; resolved: number };
+      error?: string;
+    } | null;
     if (!res.ok || !json?.ok) {
       throw new Error(json?.error || "讀取案件失敗（請確認登入狀態）");
     }
-    return (json.items ?? []) as PetRow[];
+    return {
+      items: (json.items ?? []) as PetRow[],
+      total: Number(json.total ?? (json.items?.length ?? 0)),
+      counts: json.counts ?? null,
+    };
   };
 
-  const loadList = async (nextTab = tab) => {
+  const loadList = async (nextTab = tab, page = 1, q = "") => {
+    if (nextTab === "rejected") return;
     setLoadingList(true);
     try {
-      const data = await fetchListByStatus(nextTab);
-      setBoardItems((prev) => ({ ...prev, [nextTab]: data }));
+      const result = await fetchListByStatus(nextTab, page, q);
+      setBoardItems((prev) => ({
+        ...prev,
+        [nextTab]:
+          page > 1
+            ? [...prev[nextTab as "approved" | "pending" | "resolved"], ...result.items]
+            : result.items,
+      }));
+      setBoardPage(page);
+      setBoardTotal(result.total);
+      if (result.counts) setBoardCounts(result.counts);
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : "讀取資料失敗";
       showToast(msg);
@@ -768,32 +805,27 @@ export default function AdminDashboardPage() {
   };
 
   const refreshAllBoards = async (nextActiveTab: TabKey = tab) => {
-    setLoadingList(true);
-    try {
-      const [approved, pending, resolved] = await Promise.all([
-        fetchListByStatus("approved"),
-        fetchListByStatus("pending"),
-        fetchListByStatus("resolved"),
-      ]);
-      setBoardItems({ approved, pending, resolved });
-      setTab(nextActiveTab);
-    } catch (err) {
-      const msg = err instanceof Error && err.message ? err.message : "刷新資料失敗";
-      showToast(msg);
-    } finally {
-      setLoadingList(false);
-    }
+    setTab(nextActiveTab);
+    await loadList(nextActiveTab, 1, "");
   };
 
   useEffect(() => {
     const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
     const t = (sp?.get("tab") || "").trim().toLowerCase();
     const initialBoardTab: TabKey =
-      t === "pending" || t === "approved" || t === "resolved" || t === "rejected" ? (t as TabKey) : "approved";
-    void refreshAllBoards(initialBoardTab);
-    void loadGuidePlaces();
-    void loadStagedPlaces();
+      t === "pending" || t === "approved" || t === "resolved" || t === "rejected" ? (t as TabKey) : "pending";
+    setTab(initialBoardTab);
+    void loadList(initialBoardTab, 1, "");
   }, []);
+
+  useEffect(() => {
+    if (activeDashboardTab === "guide-places" && guidePlaces.length === 0) {
+      void loadGuidePlaces();
+    }
+    if (activeDashboardTab === "staged-places" && stagedPlaces.length === 0) {
+      void loadStagedPlaces();
+    }
+  }, [activeDashboardTab]);
 
   useEffect(() => {
     let active = true;
@@ -2970,8 +3002,14 @@ export default function AdminDashboardPage() {
         pending: prev.pending.filter((item) => item.id !== pet.id),
         approved: [{ ...pet, status: "approved", district: resolvedDistrict ?? pet.district ?? null }, ...prev.approved.filter((item) => item.id !== pet.id)],
       }));
+      const approvedPetSnapshot: PetRow = {
+        ...pet,
+        status: "approved",
+        district: resolvedDistrict ?? pet.district ?? null,
+      };
+      setApprovedSharePet(approvedPetSnapshot);
       await refreshAllBoards("approved");
-      showToast("✅ 已批准上線", "success");
+      showToast("✅ 已批准上線！可即時複製分享文案及下載海報", "success");
       await broadcastDistrictEvent(resolvedDistrict ?? pet.district, "NEW_CASE", {
         petId: pet.id,
         petName: pet.pet_name,
@@ -3529,6 +3567,10 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-[100svh] bg-slate-50">
+      <AdminSosApprovedShareModal
+        pet={approvedSharePet}
+        onClose={() => setApprovedSharePet(null)}
+      />
       <AppToast message={toastMessage} tone={toastTone} onClose={() => setToastMessage(null)} />
 
       <div className="flex min-h-[100svh] w-full">
@@ -6740,7 +6782,7 @@ export default function AdminDashboardPage() {
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                onClick={() => setTab("approved")}
+                onClick={() => { setTab("approved"); void loadList("approved", 1, ""); }}
                 className={[
                   "rounded-full px-4 py-2 text-sm font-black",
                   tab === "approved"
@@ -6748,27 +6790,27 @@ export default function AdminDashboardPage() {
                     : "bg-slate-100 text-slate-900",
                 ].join(" ")}
               >
-                🟢 已發佈案件
+                🟢 已發佈（{boardCounts.approved}）
               </button>
               <button
                 type="button"
-                onClick={() => setTab("pending")}
+                onClick={() => { setTab("pending"); void loadList("pending", 1, ""); }}
                 className={[
                   "rounded-full px-4 py-2 text-sm font-black",
                   tab === "pending" ? "bg-yellow-400 text-black" : "bg-slate-100 text-slate-900",
                 ].join(" ")}
               >
-                🟡 待審批案件
+                🟡 待審批（{boardCounts.pending}）
               </button>
               <button
                 type="button"
-                onClick={() => setTab("resolved")}
+                onClick={() => { setTab("resolved"); void loadList("resolved", 1, ""); }}
                 className={[
                   "rounded-full px-4 py-2 text-sm font-black",
                   tab === "resolved" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-900",
                 ].join(" ")}
               >
-                🎉 已尋回 / 結案
+                🎉 已尋回 / 結案（{boardCounts.resolved}）
               </button>
               <button
                 type="button"
@@ -7113,6 +7155,29 @@ export default function AdminDashboardPage() {
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:flex sm:w-48 sm:shrink-0 sm:flex-col sm:border-t-0 sm:pt-0">
+                          {tab === "pending" ? (
+                            <span
+                              className={[
+                                "col-span-2 inline-flex items-center justify-center rounded-xl px-2.5 py-1.5 text-xs font-black",
+                                p.user_id && !/^repost_/i.test(String(p.source_type || "")) && !String(p.source_url || "").includes("facebook.com")
+                                  ? "bg-rose-600 text-white"
+                                  : "bg-slate-200 text-slate-700",
+                              ].join(" ")}
+                            >
+                              {p.user_id && !/^repost_/i.test(String(p.source_type || "")) && !String(p.source_url || "").includes("facebook.com")
+                                ? "🔴 來源：用戶報料（優先批）"
+                                : "🤖 自動收料（cc／Apify）"}
+                            </span>
+                          ) : null}
+                          {tab === "approved" ? (
+                            <button
+                              type="button"
+                              onClick={() => setApprovedSharePet(p)}
+                              className="col-span-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                            >
+                              📋 分享文案／下載海報
+                            </button>
+                          ) : null}
                           <label className="cursor-pointer rounded-xl bg-sky-600 px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-sky-700">
                             {uploadingCardImageId === p.id
                               ? "⏳ 上載中…"

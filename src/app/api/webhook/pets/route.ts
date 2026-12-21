@@ -612,11 +612,12 @@ export async function POST(req: Request) {
                 .map((r, idx) => `${idx + 1}. ${r.pet_name}`)
                 .join("、");
 
-        const message = renderSystemTemplate(adminTemplate, {
+        const rawMessage = renderSystemTemplate(adminTemplate, {
           pet_name: summaryName,
           description: summaryFeatures,
           admin_url: adminUrl,
         });
+        const message = `來源：自動收料（cc／Apify）\n${rawMessage}`;
 
         const whatsappResult =
           adminWhatsappNumber && /\d{8}/.test(adminWhatsappNumber)

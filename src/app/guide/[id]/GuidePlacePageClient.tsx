@@ -182,6 +182,16 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                 🚑 24 小時急症服務
               </span>
             ) : null}
+            {meta.nightEmergencyHours ? (
+              <span className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-black text-white">
+                🌙 夜間急診（{meta.nightEmergencyHours}）
+              </span>
+            ) : null}
+            {meta.hospitalizationCare ? (
+              <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-black text-sky-900 ring-1 ring-sky-200">
+                🏥 24小時住院醫護（非24小時門診）
+              </span>
+            ) : null}
             {meta.isTemporarilyClosed ? (
               <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white">
                 🚧 暫時關閉
@@ -291,13 +301,30 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                 ) : null}
                 {meta.phone ? (
                   <div>
-                    <span className="font-black">📞 電話：</span>
+                    <span className="font-black">📞 診所電話：</span>
                     <a
                       href={telHref}
                       onClick={() => trackGuidePlaceEvent(place.id, "call")}
                       className="font-black text-emerald-700 underline"
                     >
                       {meta.phone}
+                    </a>
+                  </div>
+                ) : null}
+                {meta.clinicWhatsapp ? (
+                  <div>
+                    <span className="font-black">💬 診所 WhatsApp（非日日寵客服）：</span>
+                    <a
+                      href={`https://wa.me/${
+                        meta.clinicWhatsapp.replace(/\D/g, "").length === 8
+                          ? `852${meta.clinicWhatsapp.replace(/\D/g, "")}`
+                          : meta.clinicWhatsapp.replace(/\D/g, "")
+                      }`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-black text-emerald-700 underline"
+                    >
+                      {meta.clinicWhatsapp}
                     </a>
                   </div>
                 ) : null}

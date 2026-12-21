@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 
+import { loadFreeSampleClaims, loadFreeSampleMetaMap } from "@/lib/shop/free-samples";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type ShopProductItem = {
@@ -31,6 +32,10 @@ export type ShopProductItem = {
     merchant_id: string | null;
   };
   isFeaturedPriority: boolean;
+  sample_quota?: number | null;
+  sample_expires_at?: string | null;
+  sample_claimed_count?: number;
+  sample_remaining?: number | null;
 };
 
 function isFeaturedActive(place: {
@@ -71,13 +76,20 @@ export async function GET() {
     return NextResponse.json({ ok: true, migrationPending: false, items: [], categories: [] });
   }
 
-  const [{ data: places }, { data: cats }] = await Promise.all([
+  const [{ data: places }, { data: cats }, sampleMetaMap, sampleClaims] = await Promise.all([
     admin
       .from("guide_places")
       .select("id, name, district, category_id, merchant_id, plan_tier, is_featured, featured_until, metadata")
       .in("id", placeIds),
     admin.from("guide_categories").select("id, name, icon").order("sort_order", { ascending: true }),
+    loadFreeSampleMetaMap(),
+    loadFreeSampleClaims(),
   ]);
+
+  const sampleClaimCountMap = new Map<string, number>();
+  for (const cl of sampleClaims) {
+    sampleClaimCountMap.set(cl.product_id, (sampleClaimCountMap.get(cl.product_id) ?? 0) + 1);
+  }
 
   const catMap = new Map(
     (cats ?? []).map((c) => [c.id, { name: String(c.name || ""), icon: String(c.icon || "🛍️") }]),
@@ -123,6 +135,13 @@ export async function GET() {
         merchant_id: place.merchant_id ? String(place.merchant_id) : null,
       },
       isFeaturedPriority: featured,
+      sample_quota: sampleMetaMap[prod.id]?.quota ?? null,
+      sample_expires_at: sampleMetaMap[prod.id]?.expires_at ?? null,
+      sample_claimed_count: sampleClaimCountMap.get(prod.id) ?? 0,
+      sample_remaining:
+        sampleMetaMap[prod.id]?.quota != null
+          ? Math.max(0, Number(sampleMetaMap[prod.id].quota) - (sampleClaimCountMap.get(prod.id) ?? 0))
+          : null,
     });
   }
 

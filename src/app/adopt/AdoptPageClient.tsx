@@ -94,6 +94,16 @@ export default function AdoptPageClient() {
   const [speciesFilter, setSpeciesFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"approved" | "adopted" | "mine">("approved");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("tab") === "mine" || sp.get("mine") === "1") {
+      setStatusFilter("mine");
+      setSpeciesFilter("all");
+      setSourceFilter("all");
+    }
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
@@ -318,6 +328,9 @@ export default function AdoptPageClient() {
       if (!res.ok || !json?.ok) throw new Error(json?.error || (editingId ? "儲存修改失敗" : "發佈失敗"));
 
       const wasEditing = Boolean(editingId);
+      try {
+        window.localStorage.removeItem("daydaypet_adopt_draft_v1");
+      } catch {}
       setCreateOpen(false);
       setEditingId(null);
       setPetName("");

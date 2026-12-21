@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import type { ShopProductItem } from "@/app/api/shop/route";
+import type { FreeSampleClaim } from "@/lib/shop/free-samples";
 import StartPmButton from "@/components/pm/StartPmButton";
 import SecondhandMarketSection from "@/components/shop/SecondhandMarketSection";
 import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
@@ -44,6 +45,14 @@ function buildWhatsAppOrderHref(item: ShopProductItem) {
 export default function ShopPageClient() {
   const { effectiveLogoUrl } = useSiteLogo();
   const [marketTab, setMarketTab] = useState<"eshop" | "samples" | "secondhand">("eshop");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "secondhand" || t === "samples" || t === "eshop") {
+      setMarketTab(t);
+    }
+  }, []);
   const [selectedProduct, setSelectedProduct] = useState<ShopProductItem | null>(null);
   const [items, setItems] = useState<ShopProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryChip[]>([]);
@@ -54,6 +63,98 @@ export default function ShopPageClient() {
   const [selectedDistrict, setSelectedDistrict] = useState("all");
   const [onlyFeatured, setOnlyFeatured] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [mySampleClaims, setMySampleClaims] = useState<FreeSampleClaim[]>([]);
+  const [claimingSampleId, setClaimingSampleId] = useState("");
+  const [sampleFeedback, setSampleFeedback] = useState<{
+    tone: "success" | "info" | "error";
+    text: string;
+    code?: string;
+    needLogin?: boolean;
+  } | null>(null);
+
+  const loadMySampleClaims = async () => {
+    try {
+      const res = await fetch("/api/shop/sample-claim", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        claims?: FreeSampleClaim[];
+      } | null;
+      if (json?.ok && Array.isArray(json.claims)) {
+        setMySampleClaims(json.claims);
+      }
+    } catch {
+      // Ignore unauthenticated errors
+    }
+  };
+
+  useEffect(() => {
+    void loadMySampleClaims();
+  }, []);
+
+  const handleClaimFreeSample = async (item: ShopProductItem) => {
+    if (claimingSampleId) return;
+    setClaimingSampleId(item.id);
+    setSampleFeedback(null);
+    try {
+      const res = await fetch("/api/shop/sample-claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_id: item.id }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        alreadyClaimed?: boolean;
+        claim?: FreeSampleClaim;
+        claimedCount?: number;
+        remaining?: number | null;
+        message?: string;
+        error?: string;
+      } | null;
+      if (res.status === 401) {
+        setSampleFeedback({
+          tone: "error",
+          text: json?.error || "請先登入會員，即可免費領取試食。",
+          needLogin: true,
+        });
+        return;
+      }
+      if (!res.ok || !json?.ok || !json.claim) {
+        setSampleFeedback({ tone: "error", text: json?.error || "領取試食失敗，請稍後再試。" });
+        return;
+      }
+      setSampleFeedback({
+        tone: json.alreadyClaimed ? "info" : "success",
+        text: json.alreadyClaimed
+          ? `你已領取過「${item.title}」，以下為你原有領取編碼：`
+          : `🎉 成功領取「${item.title}」！請保存領取編碼並聯絡商戶安排取貨：`,
+        code: json.claim.claim_code,
+      });
+      setItems((prev) =>
+        prev.map((p) =>
+          p.id === item.id
+            ? {
+                ...p,
+                sample_claimed_count: json.claimedCount ?? p.sample_claimed_count,
+                sample_remaining: json.remaining !== undefined ? json.remaining : p.sample_remaining,
+              }
+            : p,
+        ),
+      );
+      setSelectedProduct((prev) =>
+        prev && prev.id === item.id
+          ? {
+              ...prev,
+              sample_claimed_count: json.claimedCount ?? prev.sample_claimed_count,
+              sample_remaining: json.remaining !== undefined ? json.remaining : prev.sample_remaining,
+            }
+          : prev,
+      );
+      await loadMySampleClaims();
+    } finally {
+      setClaimingSampleId("");
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -236,6 +337,63 @@ export default function ShopPageClient() {
                     </p>
                   </div>
                 ) : null}
+
+                {mySampleClaims.length > 0 ? (
+                  <div className="mt-4 rounded-2xl border border-emerald-200 bg-white p-4">
+                    <div className="text-xs font-black text-emerald-900">
+                      🎁 我的免費試食領取記錄（共 {mySampleClaims.length} 份）
+                    </div>
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {mySampleClaims.map((cl) => (
+                        <div
+                          key={cl.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-black text-slate-900">{cl.product_title}</div>
+                            <div className="truncate text-[11px] font-semibold text-slate-600">
+                              {cl.place_name} ·{" "}
+                              {new Date(cl.claimed_at).toLocaleDateString("zh-HK")}
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-black text-emerald-800 ring-1 ring-emerald-200">
+                            {cl.claim_code}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {sampleFeedback ? (
+                  <div
+                    className={[
+                      "mt-4 rounded-2xl p-3.5 text-xs font-bold ring-1",
+                      sampleFeedback.tone === "success"
+                        ? "bg-emerald-50 text-emerald-900 ring-emerald-200"
+                        : sampleFeedback.tone === "info"
+                          ? "bg-amber-50 text-amber-900 ring-amber-200"
+                          : "bg-red-50 text-red-700 ring-red-200",
+                    ].join(" ")}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>{sampleFeedback.text}</span>
+                      {sampleFeedback.code ? (
+                        <span className="rounded-lg bg-white px-3 py-1 font-mono text-sm font-black text-orange-600 ring-1 ring-orange-200">
+                          {sampleFeedback.code}
+                        </span>
+                      ) : null}
+                      {sampleFeedback.needLogin ? (
+                        <Link
+                          href="/login?next=/shop?tab=samples"
+                          className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-black text-white"
+                        >
+                          前往登入 →
+                        </Link>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </section>
             ) : null}
         {/* Filter bar */}
@@ -319,7 +477,7 @@ export default function ShopPageClient() {
             <div className="mt-1.5 text-sm font-semibold text-slate-600">
               {searchQuery.trim()
                 ? "請嘗試其他關鍵字或清除搜尋條件瀏覽全部商品。"
-                : "Pro 及 Featured 認證商戶可於商戶後台上架商品，Featured 精選商戶更享市集置頂曝光！"}
+                : "免費認證商戶最多可上架 5 件商品、Pro（HK$198／月）最多 30 件、精選置頂（HK$398／月）無限件並享市集置頂曝光！"}
             </div>
             {searchQuery.trim() ? (
               <button
@@ -405,9 +563,11 @@ export default function ShopPageClient() {
                       <div className="flex-1" />
                     )}
 
-                    <div className="mt-4 flex items-baseline gap-2">
+                    <div className="mt-4 flex flex-wrap items-baseline gap-2">
                       <span className="text-xl font-black text-orange-600">
-                        HK${Number(item.price_hkd).toLocaleString("en-HK")}
+                        {Number(item.price_hkd) === 0 && isFreeSampleItem(item)
+                          ? "免費試食"
+                          : `HK$${Number(item.price_hkd).toLocaleString("en-HK")}`}
                       </span>
                       {hasDiscount ? (
                         <span className="text-sm font-semibold text-slate-400 line-through">
@@ -416,10 +576,54 @@ export default function ShopPageClient() {
                       ) : null}
                     </div>
 
+                    {isFreeSampleItem(item) && (item.sample_quota != null || item.sample_expires_at) ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold text-amber-900">
+                        {item.sample_quota != null ? (
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5">
+                            {item.sample_remaining != null && item.sample_remaining <= 0
+                              ? "名額已滿"
+                              : `剩餘 ${item.sample_remaining ?? item.sample_quota} / ${item.sample_quota} 份`}
+                          </span>
+                        ) : null}
+                        {item.sample_expires_at ? (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600">
+                            到期日：{item.sample_expires_at}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     <div
                       className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3.5"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {isFreeSampleItem(item) ? (
+                        (() => {
+                          const existing = mySampleClaims.find((c) => c.product_id === item.id);
+                          const isExpired = Boolean(
+                            item.sample_expires_at && item.sample_expires_at < new Date().toISOString().slice(0, 10),
+                          );
+                          const isFull = item.sample_remaining != null && item.sample_remaining <= 0;
+                          return (
+                            <button
+                              type="button"
+                              disabled={claimingSampleId === item.id || (!existing && (isExpired || isFull))}
+                              onClick={() => void handleClaimFreeSample(item)}
+                              className="min-h-[40px] flex-1 rounded-xl bg-amber-500 px-3.5 py-2 text-center text-xs font-black text-slate-950 shadow-sm transition hover:bg-amber-400 disabled:bg-slate-200 disabled:text-slate-500"
+                            >
+                              {claimingSampleId === item.id
+                                ? "領取中…"
+                                : existing
+                                  ? `✅ 已領取（${existing.claim_code}）`
+                                  : isExpired
+                                    ? "活動已過期"
+                                    : isFull
+                                      ? "名額已滿"
+                                      : "🎁 立即免費領取"}
+                            </button>
+                          );
+                        })()
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => setSelectedProduct(item)}
@@ -535,6 +739,74 @@ export default function ShopPageClient() {
               {selectedProduct.description ? (
                 <div className="mt-4 whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 text-sm font-medium leading-relaxed text-slate-700">
                   {selectedProduct.description}
+                </div>
+              ) : null}
+
+              {isFreeSampleItem(selectedProduct) ? (
+                <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-amber-900">
+                    <span>🥣 免費試食領取詳情</span>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedProduct.sample_quota != null ? (
+                        <span>
+                          剩餘 {selectedProduct.sample_remaining ?? selectedProduct.sample_quota} /{" "}
+                          {selectedProduct.sample_quota} 份
+                        </span>
+                      ) : (
+                        <span>名額供應中</span>
+                      )}
+                      {selectedProduct.sample_expires_at ? (
+                        <span>· 截止 {selectedProduct.sample_expires_at}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  {(() => {
+                    const existing = mySampleClaims.find((c) => c.product_id === selectedProduct.id);
+                    const isExpired = Boolean(
+                      selectedProduct.sample_expires_at &&
+                        selectedProduct.sample_expires_at < new Date().toISOString().slice(0, 10),
+                    );
+                    const isFull =
+                      selectedProduct.sample_remaining != null && selectedProduct.sample_remaining <= 0;
+                    return (
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          disabled={claimingSampleId === selectedProduct.id || (!existing && (isExpired || isFull))}
+                          onClick={() => void handleClaimFreeSample(selectedProduct)}
+                          className="min-h-[44px] w-full rounded-2xl bg-amber-500 px-4 py-3 text-sm font-black text-slate-950 shadow-sm transition hover:bg-amber-400 disabled:bg-slate-200 disabled:text-slate-500"
+                        >
+                          {claimingSampleId === selectedProduct.id
+                            ? "領取中…"
+                            : existing
+                              ? `✅ 你已領取此試食（編碼：${existing.claim_code}）`
+                              : isExpired
+                                ? "試食活動已過期"
+                                : isFull
+                                  ? "名額已滿"
+                                  : "🎁 立即免費領取試食"}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  {sampleFeedback ? (
+                    <div className="mt-2.5 rounded-xl bg-white p-2.5 text-xs font-bold text-slate-800 ring-1 ring-amber-200">
+                      <div>{sampleFeedback.text}</div>
+                      {sampleFeedback.code ? (
+                        <div className="mt-1 font-mono text-base font-black text-orange-600">
+                          {sampleFeedback.code}
+                        </div>
+                      ) : null}
+                      {sampleFeedback.needLogin ? (
+                        <Link
+                          href="/login?next=/shop?tab=samples"
+                          className="mt-2 inline-block rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-black text-white"
+                        >
+                          立即登入會員 →
+                        </Link>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

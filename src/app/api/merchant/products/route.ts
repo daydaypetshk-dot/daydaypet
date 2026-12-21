@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer, getUserRoleServer } from "@/lib/auth/role";
+import { loadFreeSampleMetaMap, saveFreeSampleMeta } from "@/lib/shop/free-samples";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type MerchantProductRow = {
@@ -22,6 +23,8 @@ export type MerchantProductRow = {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  sample_quota?: number | null;
+  sample_expires_at?: string | null;
 };
 
 import { MERCHANT_PRODUCT_LIMITS } from "@/lib/merchant/plans";
@@ -105,18 +108,28 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({
-      ok: true,
-      migrationPending: false,
-      planTier: auth.planTier,
-      maxAllowed:
-        auth.planTier === "featured"
-          ? null
-          : auth.planTier === "pro"
-            ? PRO_MAX_PRODUCTS
-            : FREE_MAX_PRODUCTS,
-      items: (data ?? []) as MerchantProductRow[],
-    });
+    const sampleMetaMap = await loadFreeSampleMetaMap();
+    const enrichedItems = ((data ?? []) as MerchantProductRow[]).map((row) => ({
+      ...row,
+      sample_quota: sampleMetaMap[row.id]?.quota ?? null,
+      sample_expires_at: sampleMetaMap[row.id]?.expires_at ?? null,
+    }));
+
+    return NextResponse.json(
+      {
+        ok: true,
+        migrationPending: false,
+        planTier: auth.planTier,
+        maxAllowed:
+          auth.planTier === "featured"
+            ? null
+            : auth.planTier === "pro"
+              ? PRO_MAX_PRODUCTS
+              : FREE_MAX_PRODUCTS,
+        items: enrichedItems,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   // Public storefront read
@@ -208,7 +221,24 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data as MerchantProductRow });
+
+  const created = data as MerchantProductRow;
+  const rawQuota = body.sample_quota !== undefined && body.sample_quota !== "" && body.sample_quota !== null
+    ? Number(body.sample_quota)
+    : null;
+  const sampleQuota = rawQuota != null && Number.isFinite(rawQuota) && rawQuota > 0 ? Math.floor(rawQuota) : null;
+  const sampleExpiresAt =
+    typeof body.sample_expires_at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.sample_expires_at.trim())
+      ? body.sample_expires_at.trim()
+      : null;
+
+  if (sampleQuota != null || sampleExpiresAt != null) {
+    await saveFreeSampleMeta(created.id, { quota: sampleQuota, expires_at: sampleExpiresAt });
+    created.sample_quota = sampleQuota;
+    created.sample_expires_at = sampleExpiresAt;
+  }
+
+  return NextResponse.json({ ok: true, item: created });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -244,7 +274,25 @@ export async function PATCH(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: data as MerchantProductRow });
+
+  const updated = data as MerchantProductRow;
+  if (body && ("sample_quota" in body || "sample_expires_at" in body)) {
+    const rawQuota =
+      body.sample_quota !== undefined && body.sample_quota !== "" && body.sample_quota !== null
+        ? Number(body.sample_quota)
+        : null;
+    const sampleQuota =
+      rawQuota != null && Number.isFinite(rawQuota) && rawQuota > 0 ? Math.floor(rawQuota) : null;
+    const sampleExpiresAt =
+      typeof body.sample_expires_at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.sample_expires_at.trim())
+        ? body.sample_expires_at.trim()
+        : null;
+    await saveFreeSampleMeta(updated.id, { quota: sampleQuota, expires_at: sampleExpiresAt });
+    updated.sample_quota = sampleQuota;
+    updated.sample_expires_at = sampleExpiresAt;
+  }
+
+  return NextResponse.json({ ok: true, item: updated });
 }
 
 export async function DELETE(req: NextRequest) {

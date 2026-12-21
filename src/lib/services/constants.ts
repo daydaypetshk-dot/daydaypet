@@ -4,6 +4,7 @@ export type PetServiceCategory =
   | "sitting"
   | "mobile_care"
   | "relocation"
+  | "courses"
   | "other";
 
 export type PetServiceItem = {
@@ -67,6 +68,13 @@ export const PET_SERVICE_CATEGORIES: Array<{
     shortLabel: "寵物移民",
     icon: "✈️",
     description: "移民檢疫文件代辦、機場接送、中港跨境專車",
+  },
+  {
+    key: "courses",
+    label: "寵物相關課程",
+    shortLabel: "寵物課程",
+    icon: "🎓",
+    description: "寵物服裝製作、美容護理、急救、行為訓練等進修及實習課程",
   },
   {
     key: "other",

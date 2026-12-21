@@ -89,10 +89,16 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   const imageUrl = toAbsoluteUrl(origin, pet?.image_url) || `${origin}/logo.png`;
 
+  const isQaOrUnpublished =
+    !pet ||
+    (pet.status !== "approved" && pet.status !== "resolved") ||
+    /(?:【QA|QA測試|測試個案|測試貓|測試狗|\bQA\b)/i.test(pet.pet_name || "");
+
   return {
     metadataBase: new URL(origin),
     title,
     description,
+    ...(isQaOrUnpublished ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical: shareUrl,
     },

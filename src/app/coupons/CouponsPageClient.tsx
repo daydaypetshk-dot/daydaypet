@@ -7,6 +7,21 @@ import type { MerchantCouponRow } from "@/app/api/coupons/route";
 import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 
+type MyClaimedCouponItem = {
+  id: string;
+  coupon_id: string;
+  claim_code: string;
+  status: string;
+  claimed_at: string;
+  redeemed_at?: string | null;
+  coupon_title: string;
+  discount_label: string;
+  expires_at: string | null;
+  place_id: string;
+  place_name: string;
+  place_district: string;
+};
+
 export default function CouponsPageClient() {
   const [items, setItems] = useState<MerchantCouponRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -17,6 +32,8 @@ export default function CouponsPageClient() {
   const [claimPhone, setClaimPhone] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState("");
+  const [myClaims, setMyClaims] = useState<MyClaimedCouponItem[]>([]);
+  const [myClaimsAuthed, setMyClaimsAuthed] = useState(false);
   const [issuedTicket, setIssuedTicket] = useState<{
     code: string;
     couponTitle: string;
@@ -25,6 +42,27 @@ export default function CouponsPageClient() {
     address: string;
     alreadyClaimed?: boolean;
   } | null>(null);
+
+  const loadMyClaims = async () => {
+    try {
+      const r = await fetch("/api/coupons/mine", { cache: "no-store" });
+      if (!r.ok) return;
+      const j = (await r.json().catch(() => null)) as {
+        ok?: boolean;
+        items?: MyClaimedCouponItem[];
+      } | null;
+      if (j?.ok) {
+        setMyClaimsAuthed(true);
+        setMyClaims(Array.isArray(j.items) ? j.items : []);
+      }
+    } catch {
+      // ignore unauthenticated
+    }
+  };
+
+  useEffect(() => {
+    void loadMyClaims();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,6 +137,7 @@ export default function CouponsPageClient() {
       setClaimTarget(null);
       setClaimName("");
       setClaimPhone("");
+      void loadMyClaims();
     } catch (err) {
       setClaimError(err instanceof Error ? err.message : "領券失敗");
     } finally {
@@ -120,6 +159,73 @@ export default function CouponsPageClient() {
           <p className="mt-2 max-w-2xl text-xs font-semibold leading-relaxed text-slate-600 sm:text-sm">
             免費領取各區寵物店、美容院、獸醫診所及酒店優惠券，到店向店員出示專屬優惠碼（DDP-XXXXXX）即可使用。商戶免費認證版即可免費出券，Pro／精選置頂方案專享置頂推廣！
           </p>
+        </section>
+
+        {/* Member's own claimed coupons list */}
+        <section className="mt-5 rounded-3xl border border-emerald-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-black text-slate-900">🎟️ 我已領取的優惠券（{myClaims.length}）</h2>
+              <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                隨時喺呢度搵返你嘅優惠碼、商戶名稱、到期日同使用狀態，到店直接出示即可使用。
+              </p>
+            </div>
+            {!myClaimsAuthed ? (
+              <Link
+                href="/login?next=/coupons"
+                className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-black text-white hover:bg-slate-800"
+              >
+                登入查看我的優惠券 →
+              </Link>
+            ) : null}
+          </div>
+          {myClaimsAuthed ? (
+            myClaims.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs font-semibold text-slate-500">
+                你暫時未有已領取嘅優惠券，喺下面揀心水優惠券免費領取啦！
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {myClaims.map((cl) => (
+                  <div
+                    key={cl.id}
+                    className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-lg bg-orange-500 px-2 py-0.5 text-[11px] font-black text-white">
+                          {cl.discount_label || "優惠"}
+                        </span>
+                        <span
+                          className={[
+                            "rounded-full px-2 py-0.5 text-[11px] font-black",
+                            cl.status === "redeemed"
+                              ? "bg-slate-200 text-slate-600"
+                              : "bg-emerald-100 text-emerald-800",
+                          ].join(" ")}
+                        >
+                          {cl.status === "redeemed" ? "✅ 已使用" : "🎟️ 未使用"}
+                        </span>
+                      </div>
+                      <div className="mt-2 text-sm font-black text-slate-900">{cl.coupon_title}</div>
+                      <div className="mt-0.5 text-xs font-bold text-emerald-800">
+                        🏪 {cl.place_name}
+                        {cl.place_district ? `（${cl.place_district}）` : ""}
+                      </div>
+                      {cl.expires_at ? (
+                        <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                          有效期至：{cl.expires_at}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="mt-3 rounded-xl bg-white px-3 py-2 text-center font-mono text-base font-black tracking-wider text-orange-600 ring-1 ring-emerald-200">
+                      {cl.claim_code}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : null}
         </section>
 
         {migrationPending ? (
@@ -196,9 +302,13 @@ export default function CouponsPageClient() {
                     <span className="rounded-xl bg-orange-500 px-3 py-1 text-sm font-black text-white shadow-sm">
                       {coupon.discount_label}
                     </span>
-                    {coupon.isPromoted ? (
+                    {coupon.place?.plan_tier === "featured" || coupon.place?.is_featured ? (
+                      <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-[11px] font-black text-slate-950">
+                        👑 精選置頂
+                      </span>
+                    ) : coupon.isPromoted ? (
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-900">
-                        ⭐ Pro 置頂推廣
+                        ⭐ Pro 優先推廣
                       </span>
                     ) : null}
                   </div>

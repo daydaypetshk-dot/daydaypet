@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     .order("created_at", { ascending: false })
     .limit(200);
 
-  if (category && category !== "all" && isValidPetServiceCategory(category)) {
+  if (category && category !== "all" && category !== "courses" && isValidPetServiceCategory(category)) {
     query = query.eq("category", category);
   }
 
@@ -34,7 +34,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  let items = data ?? [];
+  let items = (data ?? []).map((item) => {
+    const hl = Array.isArray(item.highlights) ? item.highlights.map(String) : [];
+    const isCourse = item.category === "courses" || hl.includes("寵物相關課程");
+    return isCourse ? { ...item, category: "courses" } : item;
+  });
+  if (category === "courses") {
+    items = items.filter((item) => item.category === "courses");
+  } else if (category === "other") {
+    items = items.filter((item) => item.category === "other");
+  }
   if (q) {
     items = items.filter((item) => {
       const hay = [

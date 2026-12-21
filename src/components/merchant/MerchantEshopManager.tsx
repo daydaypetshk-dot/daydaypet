@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { MerchantProductRow } from "@/app/api/merchant/products/route";
+import type { FreeSampleClaim } from "@/lib/shop/free-samples";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -38,28 +39,46 @@ export default function MerchantEshopManager({
   const [purchaseUrl, setPurchaseUrl] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [description, setDescription] = useState("");
+  const [sampleQuota, setSampleQuota] = useState("");
+  const [sampleExpiresAt, setSampleExpiresAt] = useState("");
+  const [sampleClaims, setSampleClaims] = useState<FreeSampleClaim[]>([]);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const isFreeSampleDraft =
+    badgeText.includes("試食") ||
+    title.includes("試食") ||
+    (priceHkd === "0" && (badgeText.includes("免費") || title.includes("免費")));
 
   useEffect(() => {
     if (!placeId) return;
     let cancelled = false;
     const run = async () => {
       try {
-        const res = await fetch(
-          `/api/merchant/products?placeId=${encodeURIComponent(placeId)}&manage=1`,
-          { cache: "no-store" },
-        );
+        const [res, sampleRes] = await Promise.all([
+          fetch(`/api/merchant/products?placeId=${encodeURIComponent(placeId)}&manage=1`, {
+            cache: "no-store",
+          }),
+          fetch(`/api/shop/sample-claim?placeId=${encodeURIComponent(placeId)}`, {
+            cache: "no-store",
+          }).catch(() => null),
+        ]);
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           items?: MerchantProductRow[];
           migrationPending?: boolean;
           error?: string;
         } | null;
+        const sampleJson = sampleRes
+          ? ((await sampleRes.json().catch(() => null)) as { ok?: boolean; claims?: FreeSampleClaim[] } | null)
+          : null;
         if (cancelled) return;
         if (res.ok && json?.ok) {
           setMigrationPending(Boolean(json.migrationPending));
           setItems(Array.isArray(json.items) ? json.items : []);
+        }
+        if (sampleJson?.ok && Array.isArray(sampleJson.claims)) {
+          setSampleClaims(sampleJson.claims);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -107,16 +126,27 @@ export default function MerchantEshopManager({
           purchase_url: purchaseUrl,
           image_url: imageUrl,
           description,
+          sample_quota: isFreeSampleDraft && sampleQuota ? Number(sampleQuota) : null,
+          sample_expires_at: isFreeSampleDraft && sampleExpiresAt ? sampleExpiresAt : null,
         }),
       });
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        item?: MerchantProductRow;
+        error?: string;
+      } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "新增商品失敗");
+      if (json.item) {
+        setItems((prev) => [json.item!, ...prev.filter((p) => p.id !== json.item!.id)]);
+      }
       setTitle("");
       setPriceHkd("");
       setOriginalPriceHkd("");
       setPurchaseUrl("");
       setImageUrl("");
       setDescription("");
+      setSampleQuota("");
+      setSampleExpiresAt("");
       setFeedback({ tone: "success", text: "✅ 商品已上架至店舖 E-Shop 櫥窗！" });
       setReloadNonce((n) => n + 1);
     } catch (err) {
@@ -304,6 +334,36 @@ export default function MerchantEshopManager({
               />
             </div>
 
+            {isFreeSampleDraft ? (
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-black text-amber-900">
+                    🥣 免費試食名額（必填／派完自動停）
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={sampleQuota}
+                    onChange={(e) => setSampleQuota(e.target.value)}
+                    placeholder="例如：50（留空表示不限名額）"
+                    className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-black text-amber-900">
+                    📅 試食領取到期日（過期自動停）
+                  </label>
+                  <input
+                    type="date"
+                    value={sampleExpiresAt}
+                    onChange={(e) => setSampleExpiresAt(e.target.value)}
+                    className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold"
+                  />
+                </div>
+              </div>
+            ) : null}
+
             <textarea
               rows={2}
               value={description}
@@ -360,6 +420,22 @@ export default function MerchantEshopManager({
                             已下架
                           </span>
                         ) : null}
+                        {item.sample_quota != null ? (
+                          (() => {
+                            const usedCount = sampleClaims.filter((c) => c.product_id === item.id).length;
+                            const left = Math.max(0, item.sample_quota - usedCount);
+                            return (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                                🥣 試食已領 {usedCount}／剩餘 {left} 份
+                                {item.sample_expires_at ? ` · 截 ${item.sample_expires_at}` : ""}
+                              </span>
+                            );
+                          })()
+                        ) : item.sample_expires_at ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                            🥣 試食截 {item.sample_expires_at}
+                          </span>
+                        ) : null}
                       </div>
                       {item.description ? (
                         <div className="mt-0.5 truncate text-xs font-medium text-slate-500">
@@ -390,6 +466,35 @@ export default function MerchantEshopManager({
               ))
             )}
           </div>
+
+          {sampleClaims.length > 0 ? (
+            <div className="mt-4 space-y-1.5">
+              <div className="text-xs font-black text-amber-900">
+                🥣 免費試食會員領取記錄（共 {sampleClaims.length} 筆）
+              </div>
+              <div className="max-h-48 divide-y divide-amber-100 overflow-y-auto rounded-2xl border border-amber-200 bg-amber-50/40">
+                {sampleClaims.slice(0, 30).map((cl) => (
+                  <div key={cl.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-black text-amber-900">{cl.claim_code}</span>
+                      <span className="font-bold text-slate-800">{cl.product_title}</span>
+                      <span className="font-semibold text-slate-600">
+                        {cl.user_name}（{cl.user_email}）
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      {new Date(cl.claimed_at).toLocaleString("zh-HK", {
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </>
       ) : null}
     </div>

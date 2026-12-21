@@ -300,116 +300,26 @@ export default function ServicesPageClient() {
                       >
                         {item.name}
                       </Link>
-                      {item.tagline && (
-                        <p className="mt-1 text-xs font-bold text-sky-700">{item.tagline}</p>
-                      )}
-                      {item.description && (
-                        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
-                          {item.description}
-                        </p>
-                      )}
 
-                      {item.highlights && item.highlights.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {item.highlights.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700"
-                            >
-                              ✓ {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                      <div className="mt-3 space-y-1.5 text-sm font-semibold text-slate-600">
                         {item.service_areas && item.service_areas.length > 0 && (
                           <div className="flex items-start gap-1.5">
                             <span className="shrink-0">📍</span>
-                            <span>服務範圍：{item.service_areas.join("・")}</span>
-                          </div>
-                        )}
-                        {item.price_note && (
-                          <div className="flex items-start gap-1.5 font-semibold text-emerald-700">
-                            <span className="shrink-0">💰</span>
-                            <span>{item.price_note}</span>
+                            <span>{item.service_areas.join("・")}</span>
                           </div>
                         )}
                       </div>
 
-                      {(() => {
-                        const btnCount = [waUrl, item.website_url, item.phone].filter(Boolean).length;
-                        const hasAllThree = btnCount === 3;
-                        const singleBtn = btnCount === 1;
-                        return (
-                          <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
-                            {waUrl && (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={[
-                                  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-emerald-600 px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700",
-                                  singleBtn ? "col-span-2" : "",
-                                ].join(" ")}
-                              >
-                                💬 WhatsApp 查詢
-                              </a>
-                            )}
-                            {item.website_url && (
-                              <a
-                                href={item.website_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={[
-                                  "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-sky-600 px-3 py-2.5 text-xs font-black text-white shadow-sm transition hover:bg-sky-700",
-                                  singleBtn ? "col-span-2" : "",
-                                ].join(" ")}
-                              >
-                                🌐 官網詳情 ↗
-                              </a>
-                            )}
-                            {item.phone && (
-                              <a
-                                href={`tel:${item.phone.replace(/[^\d+]/g, "")}`}
-                                className={[
-                                  "inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200",
-                                  hasAllThree || singleBtn ? "col-span-2" : "",
-                                ].join(" ")}
-                              >
-                                📞 {item.phone}
-                              </a>
-                            )}
-                            <Link
-                              href={`/services/${encodeURIComponent(item.id)}`}
-                              className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-black text-slate-800 shadow-sm transition hover:bg-slate-50"
-                            >
-                              {item.category === "insurance" ? "📄 查看詳情" : "🏪 專頁／評論／認領"}
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const origin =
-                                  typeof window !== "undefined"
-                                    ? window.location.origin
-                                    : "https://www.daydaypethk.com";
-                                const res = await shareWithNativeFallback({
-                                  title: item.name,
-                                  text: `${item.name}（${cat.shortLabel}）｜日日寵 DayDayPet`,
-                                  url: `${origin}/services/${encodeURIComponent(item.id)}`,
-                                });
-                                if (res === "copied") {
-                                  setCopiedId(item.id);
-                                  window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2200);
-                                }
-                              }}
-                              className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-black text-slate-700 transition hover:bg-slate-100"
-                            >
-                              {copiedId === item.id ? "✅ 已複製連結" : "📤 分享"}
-                            </button>
-                          </div>
-                        );
-                      })()}
+                      <div className="mt-auto pt-4">
+                        <Link
+                          href={`/services/${encodeURIComponent(item.id)}`}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700"
+                        >
+                          {item.category === "insurance"
+                            ? "📄 查看詳情與聯絡方法 →"
+                            : "📄 查看詳情、聯絡及評論 →"}
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 );

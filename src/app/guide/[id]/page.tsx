@@ -89,9 +89,12 @@ export async function generateMetadata({
   const description = descParts.join(" · ");
   const ogImage = place.image_urls.length > 0 ? place.image_urls[0] : "/logo.png";
 
+  const isQaItem = /(?:【QA|QA測試|QA商戶|測試商戶|請勿上架|\bQA\b)/i.test(place.name || "");
+
   return {
     title,
     description,
+    ...(isQaItem ? { robots: { index: false, follow: false } } : {}),
     openGraph: {
       title,
       description,
