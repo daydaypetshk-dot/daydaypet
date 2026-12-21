@@ -109,6 +109,22 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
   const [rejectModalClaim, setRejectModalClaim] = useState<AdminClaimRow | null>(null);
   const [rejectReasonPreset, setRejectReasonPreset] = useState<string>("證明文件唔清晰");
   const [rejectCustomNote, setRejectCustomNote] = useState<string>("");
+  const [reviewsList, setReviewsList] = useState<
+    Array<{
+      id: string;
+      place_id: string;
+      place_name: string;
+      place_district: string;
+      author_name: string;
+      rating: number;
+      content: string;
+      is_hidden: boolean;
+      merchant_reply: string | null;
+      created_at: string;
+    }>
+  >([]);
+  const [reviewsSearch, setReviewsSearch] = useState("");
+  const [reviewsLoading, setReviewsLoading] = useState(false);
   const [editDraft, setEditDraft] = useState({
     applicant_name: "",
     applicant_phone: "",
@@ -450,6 +466,104 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
       onConfirm: () => {
         setConfirmDialog(null);
         void executeUpdateTier(place, nextTier, expiryIso);
+      },
+    });
+  };
+
+  const loadAdminReviews = useCallback(async (q = "") => {
+    setReviewsLoading(true);
+    try {
+      const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+      const res = await fetch(`/api/admin/reviews${qs}`, { cache: "no-store" });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        items?: typeof reviewsList;
+      } | null;
+      if (res.ok && json?.ok && Array.isArray(json.items)) {
+        setReviewsList(json.items);
+      }
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAdminReviews();
+  }, [loadAdminReviews]);
+
+  const handleRequestDeletePlace = (place: ClaimedPlaceRow) => {
+    if (busyId) return;
+    setConfirmDialog({
+      title: "🗑️ 永久刪除商戶／指南地點？",
+      message: [
+        `即將永久刪除：「${place.name}」（${place.district}）`,
+        "",
+        "此操作會同時永久清走：",
+        "• 公開商戶／指南專頁（唔會再公開顯示）",
+        "• 所有 E-Shop 商品及免費試食",
+        "• 所有優惠券及領券紀錄",
+        "• 所有用戶評論及商戶回覆",
+        "• 認領申請紀錄",
+        "",
+        "此操作無法復原，確定永久刪除？",
+      ].join("\n"),
+      confirmLabel: "🗑️ 確認永久刪除商戶",
+      tone: "red",
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void (async () => {
+          setBusyId(place.id);
+          try {
+            const res = await fetch(`/api/admin/guide-places?id=${encodeURIComponent(place.id)}`, {
+              method: "DELETE",
+            });
+            const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+            if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除商戶失敗");
+            showToast(`✅ 已永久刪除「${place.name}」連同相關商品、優惠券及評論`, "success");
+            reload();
+            void loadAdminReviews(reviewsSearch);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : "刪除商戶失敗");
+          } finally {
+            setBusyId("");
+          }
+        })();
+      },
+    });
+  };
+
+  const handleRequestDeleteReview = (rev: (typeof reviewsList)[number]) => {
+    if (busyId) return;
+    setConfirmDialog({
+      title: "🗑️ 確認刪除用戶評論（連商戶回覆）？",
+      message: [
+        `商戶／地點：${rev.place_name}`,
+        `評論用戶：${rev.author_name}（${rev.rating}★）`,
+        `評論內容：${rev.content.slice(0, 120)}`,
+        ...(rev.merchant_reply ? [`商戶回覆：${rev.merchant_reply.slice(0, 80)}`] : []),
+        "",
+        "刪除後將永久移除此評論及商戶回覆，無法復原。",
+      ].join("\n"),
+      confirmLabel: "🗑️ 確認永久刪除評論",
+      tone: "red",
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void (async () => {
+          setBusyId(rev.id);
+          try {
+            const res = await fetch(`/api/admin/reviews?id=${encodeURIComponent(rev.id)}`, {
+              method: "DELETE",
+            });
+            const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+            if (!res.ok || !json?.ok) throw new Error(json?.error || "刪除評論失敗");
+            setReviewsList((prev) => prev.filter((item) => item.id !== rev.id));
+            showToast(`✅ 已永久刪除「${rev.place_name}」嘅用戶評論`, "success");
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : "刪除評論失敗");
+          } finally {
+            setBusyId("");
+          }
+        })();
       },
     });
   };
@@ -950,6 +1064,14 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
                       >
                         取消認領（通知商戶）
                       </button>
+                      <button
+                        type="button"
+                        disabled={busyId === p.id}
+                        onClick={() => handleRequestDeletePlace(p)}
+                        className="rounded-xl bg-red-600 px-3 py-1.5 text-xs font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+                      >
+                        🗑️ 永久刪除商戶
+                      </button>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
@@ -978,6 +1100,92 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           )}
         </div>
       </div>
+
+      {/* Platform Reviews Management (Admin Delete Any Review + Merchant Reply) */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-black text-slate-900">
+              💬 評價管理（共 {reviewsList.length} 則 · 可刪除任何用戶評論連商戶回覆）
+            </h3>
+            <p className="mt-0.5 text-xs font-semibold text-slate-500">
+              支援以商戶名稱、用戶名或評論內容搜尋；管理員可永久刪除測試評論或違規評價（連同商戶回覆一併移除）。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={reviewsSearch}
+              onChange={(e) => setReviewsSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void loadAdminReviews(reviewsSearch);
+              }}
+              placeholder="搜尋商戶名、QA、用戶名…"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+            />
+            <button
+              type="button"
+              onClick={() => void loadAdminReviews(reviewsSearch)}
+              className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-black text-white hover:bg-slate-800"
+            >
+              🔍 搜尋
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2.5">
+          {reviewsLoading ? (
+            <div className="rounded-2xl bg-slate-50 p-5 text-center text-xs font-semibold text-slate-500">
+              載入評論紀錄中…
+            </div>
+          ) : reviewsList.length === 0 ? (
+            <div className="rounded-2xl bg-slate-50 p-5 text-center text-xs font-semibold text-slate-500">
+              暫時未有符合條件的評論紀錄。
+            </div>
+          ) : (
+            reviewsList.map((rev) => (
+              <div
+                key={rev.id}
+                className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 p-3.5"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-black text-slate-900">🏪 {rev.place_name}</span>
+                    {rev.place_district ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                        {rev.place_district}
+                      </span>
+                    ) : null}
+                    <span className="font-black text-amber-600">{"★".repeat(Math.max(1, Math.min(5, rev.rating)))}</span>
+                    <span className="font-semibold text-slate-500">
+                      {rev.author_name} · {rev.created_at ? new Date(rev.created_at).toLocaleDateString("zh-HK") : ""}
+                    </span>
+                    {rev.is_hidden ? (
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-600">
+                        已隱藏
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="text-xs font-medium text-slate-800 whitespace-pre-wrap">{rev.content}</div>
+                  {rev.merchant_reply ? (
+                    <div className="rounded-xl bg-emerald-50/70 px-3 py-1.5 text-[11px] font-semibold text-emerald-900">
+                      商戶回覆：{rev.merchant_reply}
+                    </div>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId === rev.id}
+                  onClick={() => handleRequestDeleteReview(rev)}
+                  className="shrink-0 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+                >
+                  🗑️ 刪除評論
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
       {rejectModalClaim ? (
         <div
           className="fixed inset-0 z-[1550] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"

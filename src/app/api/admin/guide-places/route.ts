@@ -337,6 +337,35 @@ export async function DELETE(req: NextRequest) {
     .select("id,name,address")
     .in("id", ids);
 
+  // Cascade delete all associated merchant products, coupons, claims, reviews, and free sample claims
+  const cascadeDeletes = [
+    admin.from("coupon_claims").delete().in("place_id", ids),
+    admin.from("merchant_coupons").delete().in("place_id", ids),
+    admin.from("merchant_products").delete().in("place_id", ids),
+    admin.from("guide_place_reviews").delete().in("place_id", ids),
+    admin.from("merchant_claim_requests").delete().in("place_id", ids),
+  ];
+  await Promise.allSettled(cascadeDeletes);
+
+  try {
+    const { data: sampleRow } = await admin
+      .from("system_settings")
+      .select("value")
+      .eq("key", "free_sample_claims_v1")
+      .maybeSingle();
+    if (Array.isArray(sampleRow?.value)) {
+      const idSet = new Set(ids);
+      const cleaned = sampleRow.value.filter(
+        (c: unknown) => !idSet.has(String((c as { place_id?: string })?.place_id || "")),
+      );
+      if (cleaned.length !== sampleRow.value.length) {
+        await admin
+          .from("system_settings")
+          .upsert({ key: "free_sample_claims_v1", value: cleaned }, { onConflict: "key" });
+      }
+    }
+  } catch {}
+
   const { error } = await admin.from("guide_places").delete().in("id", ids);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
