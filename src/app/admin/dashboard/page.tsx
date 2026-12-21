@@ -9,6 +9,7 @@ import type { DivIcon } from "leaflet";
 
 import AiPostParserBox from "@/components/admin/AiPostParserBox";
 import AdminAdoptionsPanel from "@/components/admin/AdminAdoptionsPanel";
+import AdminBackupPanel from "@/components/admin/AdminBackupPanel";
 import AdminGuideSubmissionsPanel from "@/components/admin/AdminGuideSubmissionsPanel";
 import AdminMerchantPanel from "@/components/admin/AdminMerchantPanel";
 import AdminPmReportsPanel from "@/components/admin/AdminPmReportsPanel";
@@ -463,6 +464,8 @@ export default function AdminDashboardPage() {
       setActiveDashboardTab("adoptions");
     } else if (tabParam === "secondhand") {
       setActiveDashboardTab("secondhand");
+    } else if (tabParam === "settings" || tabParam === "system" || tabParam === "backup") {
+      setActiveDashboardTab("system");
     } else if (tabParam === "pending" || tabParam === "approved" || tabParam === "resolved" || tabParam === "rejected") {
       setActiveDashboardTab("board");
       setTab(tabParam as TabKey);
@@ -3744,6 +3747,12 @@ export default function AdminDashboardPage() {
               : "",
           ].join(" ")}
         >
+          {activeDashboardTab === "system" ? (
+            <div className="mb-4">
+              <AdminBackupPanel />
+            </div>
+          ) : null}
+
           <div
             className={[
               activeDashboardTab === "system" ? "" : "hidden",
