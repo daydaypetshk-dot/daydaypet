@@ -416,7 +416,9 @@ export default function Home() {
   const [bodyMounted, setBodyMounted] = useState(false);
   const [reportForm, setReportForm] = useState<CitizenReportForm>(defaultCitizenReportForm);
   const [pickedInlineAddress, setPickedInlineAddress] = useState<string>("");
-  const lastAutoPickedAddressRef = useRef<string>("");
+  const locationManuallyEditedRef = useRef<boolean>(false);
+  const manualAddressManuallyEditedRef = useRef<boolean>(false);
+  const inlinePickSeqRef = useRef<number>(0);
   const [isReverseGeocodingInline, setIsReverseGeocodingInline] = useState(false);
   const [petBreedOptions, setPetBreedOptions] = useState<PetBreedOption[]>([]);
   const [guideCategories, setGuideCategories] = useState<GuideCategoryOption[]>([]);
@@ -995,6 +997,9 @@ export default function Home() {
   const resetReportForm = useCallback(() => {
     setReportForm(defaultCitizenReportForm());
     setReportMapFocus(null);
+    setPickedInlineAddress("");
+    locationManuallyEditedRef.current = false;
+    manualAddressManuallyEditedRef.current = false;
   }, []);
 
   const showToast = useCallback((message: string, tone: "error" | "success" = "error") => {
@@ -2307,36 +2312,38 @@ export default function Home() {
   }, [leafletModule]);
 
   const handleInlineReportMapPick = useCallback(async ({ lat, lng }: { lat: number; lng: number }) => {
+    const seq = ++inlinePickSeqRef.current;
     setReportForm((prev) => ({ ...prev, latitude: lat, longitude: lng }));
     setReportMapFocus({ center: [lat, lng], zoom: 16 });
+    setPickedInlineAddress("");
     setIsReverseGeocodingInline(true);
     try {
       const qs = new URLSearchParams({ lat: String(lat), lng: String(lng) });
       const res = await fetch(`/api/geocoding?${qs.toString()}`, { cache: "no-store" });
       const json = (await res.json().catch(() => null)) as Array<{ label?: string }> | null;
-      const approx = Array.isArray(json) && typeof json[0]?.label === "string" ? json[0].label.trim() : "";
-      if (approx) {
-        const prevAuto = lastAutoPickedAddressRef.current;
-        setPickedInlineAddress(approx);
-        setReportForm((prev) => {
-          const locTrim = prev.location.trim();
-          const manTrim = prev.manualAddress.trim();
-          const shouldSyncLocation = !locTrim || locTrim === prevAuto;
-          const shouldSyncManual = !manTrim || manTrim === prevAuto;
-          return {
-            ...prev,
-            location: shouldSyncLocation ? approx : prev.location,
-            manualAddress: shouldSyncManual ? approx : prev.manualAddress,
-          };
-        });
-        lastAutoPickedAddressRef.current = approx;
-      } else {
-        setPickedInlineAddress("");
-      }
+      if (seq !== inlinePickSeqRef.current) return;
+      const approx =
+        (Array.isArray(json) && typeof json[0]?.label === "string" ? json[0].label.trim() : "") ||
+        `已選位置（${lat.toFixed(4)}, ${lng.toFixed(4)}）`;
+      setPickedInlineAddress(approx);
+      setReportForm((prev) => ({
+        ...prev,
+        location: !locationManuallyEditedRef.current ? approx : prev.location,
+        manualAddress: !manualAddressManuallyEditedRef.current ? approx : prev.manualAddress,
+      }));
     } catch {
-      setPickedInlineAddress("");
+      if (seq !== inlinePickSeqRef.current) return;
+      const fallbackLabel = `已選位置（${lat.toFixed(4)}, ${lng.toFixed(4)}）`;
+      setPickedInlineAddress(fallbackLabel);
+      setReportForm((prev) => ({
+        ...prev,
+        location: !locationManuallyEditedRef.current ? fallbackLabel : prev.location,
+        manualAddress: !manualAddressManuallyEditedRef.current ? fallbackLabel : prev.manualAddress,
+      }));
     } finally {
-      setIsReverseGeocodingInline(false);
+      if (seq === inlinePickSeqRef.current) {
+        setIsReverseGeocodingInline(false);
+      }
     }
   }, []);
 
@@ -2463,8 +2470,15 @@ export default function Home() {
   }, [reportForm.manualAddress, reportModalOpen]);
 
   const selectManualAddressSuggestion = (s: AddressSuggestion) => {
-    updateReportForm("manualAddress", s.label);
-    setReportForm((prev) => ({ ...prev, latitude: s.lat, longitude: s.lng }));
+    manualAddressManuallyEditedRef.current = false;
+    setPickedInlineAddress(s.label);
+    setReportForm((prev) => ({
+      ...prev,
+      manualAddress: s.label,
+      location: !locationManuallyEditedRef.current ? s.label : prev.location,
+      latitude: s.lat,
+      longitude: s.lng,
+    }));
     setReportMapFocus({ center: [s.lat, s.lng], zoom: 17 });
     setManualAddressDropdownOpen(false);
     setManualAddressSuggestions([]);
@@ -4668,7 +4682,11 @@ export default function Home() {
                     <div className="text-sm font-bold text-slate-700">地點文字描述</div>
                     <input
                       value={reportForm.location}
-                      onChange={(e) => updateReportForm("location", e.target.value)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        locationManuallyEditedRef.current = v.trim().length > 0;
+                        updateReportForm("location", v);
+                      }}
                       className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
                       placeholder="大角咀埃華街附近"
                     />
@@ -4831,7 +4849,11 @@ export default function Home() {
                     <div className="relative mt-2">
                       <input
                         value={reportForm.manualAddress}
-                        onChange={(e) => updateReportForm("manualAddress", e.target.value)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          manualAddressManuallyEditedRef.current = v.trim().length > 0;
+                          updateReportForm("manualAddress", v);
+                        }}
                         onFocus={() => {
                           if (manualAddressSuggestions.length > 0) setManualAddressDropdownOpen(true);
                         }}

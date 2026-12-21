@@ -221,19 +221,102 @@ export async function GET(request: Request) {
       const lng = asNumber(lngRaw);
       if (lat == null || lng == null) return NextResponse.json([] satisfies NormalizedGeocodeItem[]);
 
-      const photonUrl = `https://photon.komoot.io/reverse?lat=${encodeURIComponent(
-        String(lat),
-      )}&lon=${encodeURIComponent(String(lng))}&limit=1`;
+      // 1. Try OpenStreetMap Nominatim (zh-HK) for accurate HK Chinese street/building names
+      try {
+        const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
+          String(lat),
+        )}&lon=${encodeURIComponent(String(lng))}&zoom=18&addressdetails=1&accept-language=zh-HK`;
+        const nomRes = await fetch(nomUrl, {
+          method: "GET",
+          headers: {
+            "User-Agent": "DayDayPetHK/1.0 (https://www.daydaypethk.com)",
+            "Accept-Language": "zh-HK,zh;q=0.9,en;q=0.8",
+          },
+          cache: "no-store",
+          signal: AbortSignal.timeout(4000),
+        });
+        if (nomRes.ok) {
+          const nomJson = (await nomRes.json().catch(() => null)) as {
+            name?: string;
+            display_name?: string;
+            address?: Record<string, string | undefined>;
+          } | null;
+          const a = nomJson?.address ?? {};
+          const district = a.city_district || a.suburb || a.borough || a.county || a.town || "";
+          const road = a.road || a.pedestrian || a.footway || a.neighbourhood || "";
+          const house = a.house_number ? `${a.house_number}號` : "";
+          const placeName = nomJson?.name || a.building || a.amenity || a.shop || a.leisure || "";
+          const parts = [district, road ? `${road}${house}` : "", placeName]
+            .map((s) => String(s || "").trim())
+            .filter(Boolean);
+          const uniqueParts = parts.filter((p, idx) => parts.indexOf(p) === idx);
+          const label =
+            uniqueParts.join(" ") ||
+            String(nomJson?.display_name || "")
+              .split(",")
+              .slice(0, 3)
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .join(", ");
+          if (label) {
+            return NextResponse.json([{ label, lat, lng }] satisfies NormalizedGeocodeItem[]);
+          }
+        }
+      } catch {}
 
-      const response = await fetch(photonUrl, { method: "GET", cache: "no-store" });
-      if (!response.ok) {
-        console.error("Photon API error:", response.status);
-        return NextResponse.json([] satisfies NormalizedGeocodeItem[]);
+      // 2. Fallback to Photon reverse geocoder
+      try {
+        const photonUrl = `https://photon.komoot.io/reverse?lat=${encodeURIComponent(
+          String(lat),
+        )}&lon=${encodeURIComponent(String(lng))}&limit=1`;
+        const response = await fetch(photonUrl, {
+          method: "GET",
+          cache: "no-store",
+          signal: AbortSignal.timeout(4000),
+        });
+        if (response.ok) {
+          const geojson = (await response.json()) as PhotonGeoJson;
+          const features = Array.isArray(geojson?.features) ? geojson.features : [];
+          const normalized = normalizePhotonFeatures(features, "");
+          if (normalized.length > 0 && normalized[0].label) {
+            return NextResponse.json(normalized);
+          }
+        }
+      } catch {}
+
+      // 3. Guaranteed local fallback: nearest Hong Kong 18-district label
+      const HK_DISTRICT_CENTERS: Array<[string, number, number]> = [
+        ["中西區", 22.2867, 114.1557],
+        ["灣仔區", 22.2797, 114.1717],
+        ["東區", 22.2841, 114.2241],
+        ["南區", 22.2473, 114.1588],
+        ["油尖旺區", 22.3116, 114.1707],
+        ["深水埗區", 22.3294, 114.1606],
+        ["九龍城區", 22.3233, 114.1903],
+        ["黃大仙區", 22.3422, 114.196],
+        ["觀塘區", 22.3104, 114.2231],
+        ["葵青區", 22.3549, 114.1261],
+        ["荃灣區", 22.3686, 114.1131],
+        ["屯門區", 22.3916, 113.9709],
+        ["元朗區", 22.4456, 114.0222],
+        ["北區", 22.4947, 114.1381],
+        ["大埔區", 22.4508, 114.1642],
+        ["沙田區", 22.3757, 114.183],
+        ["西貢區", 22.3814, 114.2705],
+        ["離島區", 22.2611, 113.9461],
+      ];
+      let nearest = "香港";
+      let bestDist = Infinity;
+      for (const [name, dLat, dLng] of HK_DISTRICT_CENTERS) {
+        const dist = (lat - dLat) ** 2 + (lng - dLng) ** 2;
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = name;
+        }
       }
-
-      const geojson = (await response.json()) as PhotonGeoJson;
-      const features = Array.isArray(geojson?.features) ? geojson.features : [];
-      return NextResponse.json(normalizePhotonFeatures(features, ""));
+      return NextResponse.json([
+        { label: `${nearest}附近（${lat.toFixed(4)}, ${lng.toFixed(4)}）`, lat, lng },
+      ] satisfies NormalizedGeocodeItem[]);
     }
 
     if (!q) {
