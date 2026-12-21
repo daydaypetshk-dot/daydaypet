@@ -126,16 +126,19 @@ export default function SosCaseDetailModal({
           className="relative z-50 mx-auto w-full max-h-[85vh] md:max-h-[90vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="sticky top-0 z-10 bg-white pb-3 border-b border-gray-100 pt-4 md:pt-6">
-            <div className="px-4 md:px-6 flex items-start justify-between gap-4">
-              <div className="pr-10 text-2xl sm:text-[2.2rem] font-black leading-tight text-gray-900">
+          <div className="sticky top-0 z-10 border-b border-gray-100 bg-white py-2.5 md:pb-3 md:pt-6">
+            <div className="flex items-center justify-between gap-4 px-4 md:items-start md:px-6">
+              <div className="text-sm font-black text-slate-600 md:hidden">
+                🚨 尋寵個案詳情
+              </div>
+              <div className="hidden pr-10 text-2xl font-black leading-tight text-gray-900 md:block md:text-[2.2rem]">
                 {pet.title}
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="關閉彈窗"
-                className="p-2 text-gray-500 hover:text-gray-800 transition-colors shrink-0"
+                className="shrink-0 p-1.5 text-gray-500 transition-colors hover:text-gray-800 md:p-2"
               >
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M18 6 6 18" />
@@ -145,78 +148,106 @@ export default function SosCaseDetailModal({
             </div>
           </div>
 
-          <div className="max-h-[calc(85vh-5.5rem)] md:max-h-[calc(90vh-6rem)] overflow-y-auto pt-4 md:pt-6">
-            <div className="px-4 pb-6 md:px-6">
+          <div className="max-h-[calc(85vh-3.5rem)] overflow-y-auto pt-0 md:max-h-[calc(90vh-6rem)] md:pt-6">
+            {/* Mobile-only ① Full-width Hero Photo + ② Pet Name & Breed */}
+            <div className="md:hidden">
+              {pet.photoUrl ? (
+                <div className="relative w-full bg-slate-100">
+                  <img
+                    src={pet.photoUrl}
+                    alt={pet.title}
+                    className="aspect-[4/3] max-h-[42vh] w-full object-cover"
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      right: "10px",
+                      bottom: "10px",
+                      zIndex: 20,
+                      backgroundColor: "rgba(255, 255, 255, 0.52)",
+                      backdropFilter: "blur(4px)",
+                      WebkitBackdropFilter: "blur(4px)",
+                      color: "rgba(15, 23, 42, 0.72)",
+                      padding: "4px 10px",
+                      borderRadius: "9999px",
+                      boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+                      fontWeight: 800,
+                      fontSize: "11px",
+                      letterSpacing: "0.08em",
+                      whiteSpace: "nowrap",
+                      border: "1px solid rgba(255, 255, 255, 0.5)",
+                      pointerEvents: "none",
+                      userSelect: "none",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span style={{ letterSpacing: "normal", marginRight: "4px", fontSize: "12px" }}>🐾</span>
+                    日日寵 尋寵地圖
+                  </div>
+                </div>
+              ) : (
+                <div className="flex aspect-[16/9] w-full items-center justify-center bg-slate-100 text-sm font-semibold text-slate-500">
+                  暫無相片
+                </div>
+              )}
+
+              <div className="px-4 pt-3.5 pb-1">
+                <h2 className="text-2xl font-black leading-tight text-slate-900">{pet.title}</h2>
+                {pet.breed ? (
+                  <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-black text-orange-800 ring-1 ring-orange-200">
+                    <span>🏷️</span>
+                    <span>{pet.breed}</span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="px-4 pb-6 pt-3 md:px-6 md:pt-0">
               <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-                <div className="space-y-4">
-                  <div className="rounded-2xl bg-white p-1">
-                    <div className="space-y-3">
-                      <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
-                        <div className="text-base font-medium text-slate-800">
-                          <span className="font-black">👤 聯絡人身份：</span>
-                          {pet.contactIdentity}
-                        </div>
-                        <div className="text-base font-medium text-slate-800">
-                          <span className="font-black">📍 詳細地點：</span>
-                          {pet.locationName}
-                        </div>
-                        <div className="text-base font-medium text-slate-800">
-                          <span className="font-black">⏰ 發生時間：</span>
-                          {formatHongKongDateTime(pet.lostTime)}
-                        </div>
-                        {pet.breed ? (
-                          <div className="text-base font-medium text-slate-800">
-                            <span className="font-black">🏷️ 品種：</span>
-                            {pet.breed}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
-                        <div className="text-sm font-bold text-slate-600">
-                          {isPublicRepost
-                            ? "📞 原帖公開聯絡方法"
-                            : isPrivacyProtectionEnabled
-                              ? "📞 主人已隱藏聯絡電話"
-                              : "📞 聯絡方式"}
-                        </div>
-                        <div className="mt-1.5 text-base font-bold leading-relaxed text-red-700">
-                          {!whatsappHref && !telHref
-                            ? canOpenSourceHref
-                              ? "原帖未留電話，請按下方「🧾 主 post / 原貼文連結」或提交目擊回報聯絡。"
-                              : "報料人未留電話，請於下方「實時目擊時間軸」提交最新線索。"
-                            : isPrivacyProtectionEnabled
-                              ? `主人已隱藏聯絡電話，請按下方綠色「WhatsApp ${contactTarget}」按鈕聯絡或提交目擊回報。`
-                              : pet.phone}
-                        </div>
-                      </div>
-                      <div className="rounded-2xl bg-gray-50 p-4 text-lg font-medium leading-relaxed text-gray-700">
-                        <div className="mb-2 text-sm font-bold text-slate-600">🐾 毛孩特徵</div>
-                        <div className="whitespace-pre-line">{featureText}</div>
-                      </div>
+                <div className="flex flex-col gap-3.5">
+                  {/* ③ Location & Time */}
+                  <div className="order-1 space-y-2.5 rounded-2xl bg-slate-50 p-4">
+                    <div className="text-base font-medium text-slate-800">
+                      <span className="font-black">📍 詳細地點：</span>
+                      {pet.locationName}
                     </div>
+                    <div className="text-base font-medium text-slate-800">
+                      <span className="font-black">⏰ 發生時間：</span>
+                      {formatHongKongDateTime(pet.lostTime)}
+                    </div>
+                    <div className="text-base font-medium text-slate-800">
+                      <span className="font-black">👤 聯絡人身份：</span>
+                      {pet.contactIdentity}
+                    </div>
+                    {pet.breed ? (
+                      <div className="hidden text-base font-medium text-slate-800 md:block">
+                        <span className="font-black">🏷️ 品種：</span>
+                        {pet.breed}
+                      </div>
+                    ) : null}
                   </div>
 
-                  <div className="space-y-3 pb-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const url = String(pet.sourceUrl || "").trim();
-                        if (/^https?:\/\//i.test(url)) {
-                          window.open(url, "_blank", "noopener,noreferrer");
-                          return;
-                        }
-                        showToast("此案件暫無附帶第三方原貼文連結", "error");
-                      }}
-                      disabled={!canOpenSourceHref}
-                      className={[
-                        "w-full py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 mb-2",
-                        canOpenSourceHref
-                          ? "bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium cursor-pointer"
-                          : "bg-slate-50 border border-slate-200 text-slate-400 font-medium cursor-not-allowed",
-                      ].join(" ")}
-                    >
-                      🧾 主 post / 原貼文連結
-                    </button>
+                  {/* ④ Contact Method + PM / WhatsApp / Call buttons (4th on mobile, 3rd on desktop) */}
+                  <div className="order-2 space-y-3 md:order-3">
+                    <div className="rounded-2xl bg-red-50 p-4 ring-1 ring-red-100">
+                      <div className="text-sm font-bold text-slate-600">
+                        {isPublicRepost
+                          ? "📞 原帖公開聯絡方法"
+                          : isPrivacyProtectionEnabled
+                            ? "📞 主人已隱藏聯絡電話"
+                            : "📞 聯絡方式"}
+                      </div>
+                      <div className="mt-1.5 text-base font-bold leading-relaxed text-red-700">
+                        {!whatsappHref && !telHref
+                          ? canOpenSourceHref
+                            ? "原帖未留電話，請按下方「🧾 主 post / 原貼文連結」或提交目擊回報聯絡。"
+                            : "報料人未留電話，請於下方「實時目擊時間軸」提交最新線索。"
+                          : isPrivacyProtectionEnabled
+                            ? `主人已隱藏聯絡電話，請按下方綠色「WhatsApp ${contactTarget}」按鈕聯絡或提交目擊回報。`
+                            : pet.phone}
+                      </div>
+                    </div>
 
                     {pet.userId ? (
                       <StartPmButton
@@ -227,7 +258,7 @@ export default function SosCaseDetailModal({
                         ownerUserId={pet.userId}
                         ownerLabel={contactTarget || "主人"}
                         buttonLabel={`💬 PM 聯絡${contactTarget || "主人"}（站內私訊）`}
-                        className="mb-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
+                        className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
                       />
                     ) : null}
 
@@ -237,7 +268,7 @@ export default function SosCaseDetailModal({
                         target={whatsappHref ? "_blank" : undefined}
                         rel={whatsappHref ? "noopener noreferrer" : undefined}
                         className={[
-                          "flex items-center justify-center gap-1.5 rounded-2xl px-3 py-3.5 text-center text-sm font-black shadow-sm",
+                          "flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-center text-sm font-black shadow-sm",
                           whatsappHref
                             ? "bg-[#25D366] text-white hover:bg-[#20ba5a]"
                             : "cursor-not-allowed border border-slate-300 bg-slate-100 text-slate-600",
@@ -270,7 +301,7 @@ export default function SosCaseDetailModal({
                       <a
                         href={telHref || "#"}
                         className={[
-                          "flex items-center justify-center rounded-2xl border px-3 py-3.5 text-center text-sm font-black shadow-sm",
+                          "flex min-h-[44px] items-center justify-center rounded-2xl border px-3 py-3 text-center text-sm font-black shadow-sm",
                           telHref
                             ? "border-red-200 bg-white text-red-700 hover:bg-red-50"
                             : "cursor-not-allowed border-slate-300 bg-slate-100 text-slate-600",
@@ -292,62 +323,91 @@ export default function SosCaseDetailModal({
                         {telHref ? `📞 致電${contactTarget}` : "📞 刊登者未提供電話"}
                       </a>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = String(pet.sourceUrl || "").trim();
+                        if (/^https?:\/\//i.test(url)) {
+                          window.open(url, "_blank", "noopener,noreferrer");
+                          return;
+                        }
+                        showToast("此案件暫無附帶第三方原貼文連結", "error");
+                      }}
+                      disabled={!canOpenSourceHref}
+                      className={[
+                        "flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 shadow-sm transition-colors",
+                        canOpenSourceHref
+                          ? "cursor-pointer border border-gray-200 bg-white font-medium text-gray-700 hover:bg-gray-50"
+                          : "cursor-not-allowed border border-slate-200 bg-slate-50 font-medium text-slate-400",
+                      ].join(" ")}
+                    >
+                      🧾 主 post / 原貼文連結
+                    </button>
+                  </div>
+
+                  {/* ⑤ Features & Other details (5th on mobile, 2nd on desktop) */}
+                  <div className="order-3 rounded-2xl bg-gray-50 p-4 text-base font-medium leading-relaxed text-gray-700 md:order-2 md:text-lg">
+                    <div className="mb-2 text-sm font-bold text-slate-600">🐾 毛孩特徵</div>
+                    <div className="whitespace-pre-line">{featureText}</div>
                   </div>
                 </div>
 
                 <div className="space-y-4">
-                  {pet.photoUrl ? (
-                    <div
-                      className="relative rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5"
-                      style={{ position: "relative" }}
-                    >
-                      <img
-                        src={pet.photoUrl}
-                        alt={pet.title}
-                        className="aspect-[4/3] w-full object-cover md:aspect-square"
-                        loading="lazy"
-                      />
+                  <div className="hidden md:block">
+                    {pet.photoUrl ? (
                       <div
-                        style={{
-                          position: "absolute",
-                          right: "10px",
-                          bottom: "10px",
-                          zIndex: 20,
-                          backgroundColor: "rgba(255, 255, 255, 0.52)",
-                          backdropFilter: "blur(4px)",
-                          WebkitBackdropFilter: "blur(4px)",
-                          color: "rgba(15, 23, 42, 0.72)",
-                          padding: "5px 12px",
-                          borderRadius: "9999px",
-                          boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
-                          fontWeight: 800,
-                          fontSize: "12px",
-                          letterSpacing: "0.1em",
-                          whiteSpace: "nowrap",
-                          border: "1px solid rgba(255, 255, 255, 0.5)",
-                          pointerEvents: "none",
-                          userSelect: "none",
-                          display: "flex",
-                          alignItems: "center",
-                        }}
+                        className="relative overflow-hidden rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5"
+                        style={{ position: "relative" }}
                       >
-                        <span
+                        <img
+                          src={pet.photoUrl}
+                          alt={pet.title}
+                          className="aspect-square w-full object-cover"
+                          loading="lazy"
+                        />
+                        <div
                           style={{
-                            letterSpacing: "normal",
-                            marginRight: "5px",
-                            fontSize: "13px",
+                            position: "absolute",
+                            right: "10px",
+                            bottom: "10px",
+                            zIndex: 20,
+                            backgroundColor: "rgba(255, 255, 255, 0.52)",
+                            backdropFilter: "blur(4px)",
+                            WebkitBackdropFilter: "blur(4px)",
+                            color: "rgba(15, 23, 42, 0.72)",
+                            padding: "5px 12px",
+                            borderRadius: "9999px",
+                            boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+                            fontWeight: 800,
+                            fontSize: "12px",
+                            letterSpacing: "0.1em",
+                            whiteSpace: "nowrap",
+                            border: "1px solid rgba(255, 255, 255, 0.5)",
+                            pointerEvents: "none",
+                            userSelect: "none",
+                            display: "flex",
+                            alignItems: "center",
                           }}
                         >
-                          🐾
-                        </span>
-                        日日寵 尋寵地圖
+                          <span
+                            style={{
+                              letterSpacing: "normal",
+                              marginRight: "5px",
+                              fontSize: "13px",
+                            }}
+                          >
+                            🐾
+                          </span>
+                          日日寵 尋寵地圖
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5 md:aspect-square">
-                      暫無相片
-                    </div>
-                  )}
+                    ) : (
+                      <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5">
+                        暫無相片
+                      </div>
+                    )}
+                  </div>
 
                   <div className="rounded-2xl border border-orange-200 bg-orange-50/60 p-3.5 shadow-sm">
                     <div className="mb-2.5 text-xs font-black text-orange-900">
