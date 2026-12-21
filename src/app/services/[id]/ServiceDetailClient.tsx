@@ -222,18 +222,16 @@ export default function ServiceDetailClient({
           </section>
         ) : null}
 
-        {/* DayDayPet Platform Reviews (for Call Car & Home Services; official merchant replies, cannot delete negative reviews) */}
-        {!isInsurance ? (
-          <section className="mt-6 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
-            <GuidePlaceReviewsSection
-              placeId={service.id}
-              placeName={service.name}
-              googleMapsHref={service.website_url || `https://www.google.com/search?q=${encodeURIComponent(service.name + " 香港")}`}
-              googleRating={null}
-              googleReviewCount={null}
-            />
-          </section>
-        ) : null}
+        {/* DayDayPet Platform Reviews (available on ALL service pages including insurance) */}
+        <section className="mt-6 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
+          <GuidePlaceReviewsSection
+            placeId={service.id}
+            placeName={service.name}
+            googleMapsHref={service.website_url || `https://www.google.com/search?q=${encodeURIComponent(service.name + " 香港")}`}
+            googleRating={null}
+            googleReviewCount={null}
+          />
+        </section>
       </main>
 
       <SiteFooter />

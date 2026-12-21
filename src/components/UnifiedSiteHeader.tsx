@@ -290,7 +290,14 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                     onClick={() => setAccountMenuOpen(false)}
                     className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
                   >
-                    ⭐ 我的收藏／優惠券
+                    🎟️ 我的優惠券
+                  </Link>
+                  <Link
+                    href="/profile"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
+                  >
+                    👤 帳戶設定
                   </Link>
                   <Link
                     href="/merchant"
@@ -445,7 +452,14 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                       onClick={() => setAccountMenuOpen(false)}
                       className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
                     >
-                      ⭐ 我的收藏／優惠券
+                      🎟️ 我的優惠券
+                    </Link>
+                    <Link
+                      href="/profile"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-800 hover:bg-slate-50"
+                    >
+                      👤 帳戶設定
                     </Link>
                     <Link
                       href="/merchant"

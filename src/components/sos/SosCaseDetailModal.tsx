@@ -59,6 +59,7 @@ export default function SosCaseDetailModal({
   onOpenTimelineLightbox,
 }: SosCaseDetailModalProps) {
   const [isDownloadingStory, setIsDownloadingStory] = useState(false);
+  const [storyFeedback, setStoryFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   if (!pet) return null;
 
@@ -385,9 +386,21 @@ export default function SosCaseDetailModal({
                               mapSnapshotUrl: "",
                               qrUrl: `${origin}/sos/${encodeURIComponent(pet.id)}`,
                             });
+                            setStoryFeedback({
+                              tone: "success",
+                              text: "✅ 已開始下載 IG Story 轉發圖（1080×1920 PNG），請查看瀏覽器下載清單。",
+                            });
                             showToast("📱 已下載 IG Story / WhatsApp 轉發圖（1080×1920）", "success");
-                          } catch {
-                            showToast("生成轉發圖失敗，請稍後再試", "error");
+                          } catch (err) {
+                            const reason =
+                              err instanceof Error && err.message
+                                ? err.message
+                                : "瀏覽器限制或圖片載入異常，請稍後再試或改用 A4 PDF 下載。";
+                            setStoryFeedback({
+                              tone: "error",
+                              text: `❌ 生成 IG Story 圖失敗：${reason}`,
+                            });
+                            showToast(`生成轉發圖失敗：${reason}`, "error");
                           } finally {
                             setIsDownloadingStory(false);
                           }
@@ -452,6 +465,18 @@ export default function SosCaseDetailModal({
                         💬 轉發 WhatsApp
                       </button>
                     </div>
+                    {storyFeedback ? (
+                      <div
+                        className={[
+                          "mt-2.5 rounded-xl px-3 py-2 text-xs font-bold ring-1",
+                          storyFeedback.tone === "success"
+                            ? "bg-emerald-50 text-emerald-900 ring-emerald-200"
+                            : "bg-red-50 text-red-700 ring-red-200",
+                        ].join(" ")}
+                      >
+                        {storyFeedback.text}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 

@@ -161,17 +161,25 @@ export default function MerchantEshopManager({
 
   const handleToggleActive = async (item: MerchantProductRow) => {
     if (busyId) return;
+    const nextActive = !item.is_active;
     setBusyId(item.id);
+    setFeedback(null);
+    setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, is_active: nextActive } : p)));
     try {
       const res = await fetch("/api/merchant/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: item.id, is_active: !item.is_active }),
+        body: JSON.stringify({ id: item.id, is_active: nextActive }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || "更新狀態失敗");
+      setFeedback({
+        tone: "success",
+        text: nextActive ? `✅ 「${item.title}」已重新上架！` : `✅ 「${item.title}」已暫停顯示（已下架）！`,
+      });
       setReloadNonce((n) => n + 1);
     } catch (err) {
+      setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, is_active: item.is_active } : p)));
       setFeedback({ tone: "error", text: err instanceof Error ? err.message : "更新失敗" });
     } finally {
       setBusyId("");

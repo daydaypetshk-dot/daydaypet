@@ -71,6 +71,21 @@ export async function GET(req: NextRequest) {
   const user = await resolveRequestUser(req);
 
   const admin = supabaseAdmin();
+  const singleId = String(url.searchParams.get("id") || "").trim();
+  if (singleId) {
+    const { data: row, error: singleErr } = await admin
+      .from("pet_adoptions")
+      .select("*")
+      .eq("id", singleId)
+      .maybeSingle();
+    if (singleErr) return NextResponse.json({ error: singleErr.message }, { status: 500 });
+    return NextResponse.json({
+      ok: true,
+      item: (row as AdoptionRow | null) ?? null,
+      viewerUserId: user?.id ?? null,
+    });
+  }
+
   let query = admin
     .from("pet_adoptions")
     .select("*")

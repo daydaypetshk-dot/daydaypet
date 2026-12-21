@@ -7,6 +7,7 @@ import GuidePlaceReviewsSection from "@/components/guide/GuidePlaceReviewsSectio
 import GuidePlaceShopSection from "@/components/guide/GuidePlaceShopSection";
 import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
 import MerchantClaimSection from "@/components/guide/MerchantClaimSection";
+import StartPmButton from "@/components/pm/StartPmButton";
 import { trackGuidePlaceEvent } from "@/lib/analytics/track-place";
 import { shareWithNativeFallback } from "@/lib/share/native-share";
 import {
@@ -361,6 +362,18 @@ export default function GuidePlaceDetailModal({
                   </div>
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {place.merchant_id ? (
+                      <StartPmButton
+                        sourceType="merchant_product"
+                        sourceId={place.id}
+                        sourceTitle={place.name}
+                        sourceUrl={`/guide/${place.id}`}
+                        ownerUserId={place.merchant_id}
+                        ownerLabel={place.name}
+                        buttonLabel="💬 站內訊息聯絡商戶"
+                        className="flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-3.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700 sm:col-span-2"
+                      />
+                    ) : null}
                     <a
                       href={googleMapsHref}
                       target="_blank"

@@ -32,9 +32,8 @@ async function loadServiceAndMerchantState(id: string) {
   let planTier: "free" | "pro" | "featured" = "free";
   let merchantId: string | null = null;
 
-  // For non-insurance services (Call car & home services), ensure a synced guide_places record
-  // so reviews, 3-step verified merchant claims, and /merchant dashboard + Pro/Featured plans work identically.
-  if (item.category !== "insurance") {
+  // Ensure a synced guide_places record for ALL services (including insurance) so DayDayPet platform reviews work everywhere.
+  {
     const { data: existingPlace } = await admin
       .from("guide_places")
       .select("id,business_status,merchant_id,plan_tier")
@@ -52,7 +51,7 @@ async function loadServiceAndMerchantState(id: string) {
           category_id: DEFAULT_SERVICE_GUIDE_CATEGORY_ID,
           name: item.name,
           district: item.service_areas?.[0] || "全港 / 上門服務",
-          address: (item.service_areas || []).join("・") || "全港上門服務",
+          address: (item.service_areas || []).join("・") || "全港服務",
           image_url: item.image_url || null,
           image_urls: item.image_url ? [item.image_url] : [],
           source: "pet_service_directory",

@@ -704,7 +704,7 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
 
   ctx.fillStyle = "#1e293b";
   ctx.font = `700 30px ${fontStack}`;
-  const featLines = wrapTextLines(ctx, v.features, featW - 56, 3);
+  const featLines = wrapTextLines(ctx, String(v.features || "請掃描下方 QR Code 查看詳情"), featW - 56, 3);
   featLines.forEach((ln, i) => ctx.fillText(ln, pad + 28, featY + 64 + i * 44));
   ctx.restore();
 
@@ -788,19 +788,38 @@ export async function downloadStoryPng(values: PetFormValues) {
   ]);
   drawStoryCanvas(ctx, values, { photo, qr });
 
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  const blob = await Promise.race([
+    new Promise<Blob | null>((resolve) => {
+      try {
+        canvas.toBlob(resolve, "image/png");
+      } catch {
+        resolve(null);
+      }
+    }),
+    new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4000)),
+  ]);
   const filename = `尋寵Story轉發圖_${sanitizeFileName(values.petName || "未命名")}.png`;
   const link = document.createElement("a");
   link.download = filename;
+  link.rel = "noopener";
   if (blob) {
     const url = URL.createObjectURL(blob);
     link.href = url;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
   } else {
-    link.href = canvas.toDataURL("image/png");
+    let dataUrl = "";
+    try {
+      dataUrl = canvas.toDataURL("image/png");
+    } catch {
+      dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    }
+    if (!dataUrl || !dataUrl.startsWith("data:image/")) {
+      throw new Error("瀏覽器未能匯出圖片，請嘗試長按截圖或改用 A4 PDF 下載。");
+    }
+    link.href = dataUrl;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

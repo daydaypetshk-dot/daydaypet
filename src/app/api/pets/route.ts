@@ -65,7 +65,10 @@ export async function GET(req: NextRequest) {
         : row.timeline ?? null,
     };
   });
-  return Response.json({ items });
+  return Response.json(
+    { items },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } },
+  );
 }
 
 type CreateCitizenPetBody = {

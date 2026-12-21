@@ -1557,16 +1557,29 @@ export default function Home() {
       return;
     }
     setMode("sos");
+    setSelectedDistrict("全部");
+    setSosSpeciesFilter("all");
+    setSosBreedFilter("all");
+    setSosSearchQuery("");
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
       setSosMapFocus({ center: [lat as number, lng as number], zoom: 16 });
     }
-    await fetchApprovedPets();
-    setSelectedPetId(petId);
-    setFocusedPetId(petId);
-    setIsMobileExpanded(false);
-    setIsListCollapsed(false);
+    const freshCases = await fetchApprovedPets();
+    const matched = freshCases.find((c) => c.id === petId);
     setNotificationPanelOpen(false);
     setNotifications((prev) => prev.map((n) => (n.petId === petId ? { ...n, unread: false } : n)));
+    if (matched) {
+      if (matched.position) {
+        setSosMapFocus({ center: matched.position, zoom: 16 });
+      }
+      setSelectedPetId(petId);
+      setFocusedPetId(petId);
+      setIsMobileExpanded(false);
+      setIsListCollapsed(false);
+    } else if (typeof window !== "undefined") {
+      showToast("此個案可能已結案或未喺地圖顯示，正跳轉到個案專頁…");
+      window.location.href = `/sos/${encodeURIComponent(petId)}`;
+    }
   };
 
   useEffect(() => {
@@ -1705,7 +1718,7 @@ export default function Home() {
     }
   }, [selectedPetId]);
 
-  const fetchApprovedPets = useCallback(async () => {
+  const fetchApprovedPets = useCallback(async (): Promise<SosCase[]> => {
     setSosCasesError(null);
     try {
       const showQaParam =
@@ -1716,14 +1729,16 @@ export default function Home() {
       const res = await fetch(`/api/pets${showQaParam}`, { cache: "no-store" });
       if (!res.ok) {
         setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
-        return;
+        return [];
       }
       const json = (await res.json().catch(() => null)) as { items?: PetRow[] } | null;
       const items = Array.isArray(json?.items) ? json.items : [];
       const mapped = items.map(toSosCaseFromRow).filter(Boolean) as SosCase[];
       setRemoteCases(mapped);
+      return mapped;
     } catch {
       setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
+      return [];
     } finally {
       setIsLoadingSosCases(false);
     }
@@ -1961,11 +1976,13 @@ export default function Home() {
       setSession(nextSession ?? null);
       if (!nextSession) {
         setCurrentUser(null);
+        void fetchApprovedPets();
         return;
       }
 
       void (async () => {
         try {
+          void fetchApprovedPets();
           const verifiedUser = await getFreshSignedInUser({ allowAuthCodeRetry: true });
           if (!verifiedUser) return;
           void consumePendingReportAfterLogin(verifiedUser);
@@ -2873,7 +2890,14 @@ export default function Home() {
                         onClick={() => setAccountMenuOpen(false)}
                         className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
                       >
-                        ⭐ 我的收藏／優惠券
+                        🎟️ 我的優惠券
+                      </Link>
+                      <Link
+                        href="/profile"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                      >
+                        👤 帳戶設定
                       </Link>
                       <Link
                         href="/merchant"
@@ -3040,7 +3064,14 @@ export default function Home() {
                           onClick={() => setAccountMenuOpen(false)}
                           className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
                         >
-                          ⭐ 我的收藏／優惠券
+                          🎟️ 我的優惠券
+                        </Link>
+                        <Link
+                          href="/profile"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="block w-full border-b border-slate-100 px-4 py-3 text-left text-sm font-black text-slate-900 hover:bg-slate-50"
+                        >
+                          👤 帳戶設定
                         </Link>
                         <Link
                           href="/merchant"
@@ -3163,9 +3194,10 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       setLifeGuideCategory(category.name);
+                      setGuideSearchQuery("");
                       setSelectedFacilityTagIds([]);
-                        setOnly24hEmergency(false);
-                        setFacilityTagsExpanded(false);
+                      setOnly24hEmergency(false);
+                      setFacilityTagsExpanded(false);
                     }}
                     className={[
                       "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-black shadow-md transition",
@@ -4370,12 +4402,19 @@ export default function Home() {
         onImportToSos={(draft) => {
           setPetPassportModalOpen(false);
           setMode("sos");
+          const rawBreed = String(draft.breed || "").trim();
+          const canonicalBreed =
+            inferCanonicalBreed({
+              breed: rawBreed,
+              title: draft.pet_name,
+              features: draft.features,
+            }) || rawBreed;
           setReportForm((prev) => ({
             ...prev,
             caseType: "lost",
             petType: draft.pet_type,
             petName: draft.pet_name,
-            breed: draft.breed,
+            breed: canonicalBreed,
             features: draft.features,
             imageUrl: draft.image_url,
             enablePrivacy: true,
@@ -4510,6 +4549,10 @@ export default function Home() {
                         <option value="">
                           {isLoadingPetBreeds ? "載入品種中..." : "請選擇詳細品種"}
                         </option>
+                        {reportForm.breed &&
+                        !filteredPetBreedOptions.some((b) => b.breed_name === reportForm.breed) ? (
+                          <option value={reportForm.breed}>{reportForm.breed}</option>
+                        ) : null}
                         {filteredPetBreedOptions.map((breed) => (
                           <option key={breed.id} value={breed.breed_name}>
                             {breed.breed_name}

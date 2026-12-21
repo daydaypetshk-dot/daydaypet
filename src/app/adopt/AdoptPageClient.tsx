@@ -99,6 +99,8 @@ export default function AdoptPageClient() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const mineParam = searchParams.get("mine");
+  const petParam = searchParams.get("pet");
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (tabParam === "mine" || mineParam === "1") {
@@ -107,6 +109,39 @@ export default function AdoptPageClient() {
       setSourceFilter("all");
     }
   }, [tabParam, mineParam]);
+
+  useEffect(() => {
+    if (!petParam) return;
+    let cancelled = false;
+    setDeepLinkNotice(null);
+    const localHit = items.find((i) => i.id === petParam);
+    if (localHit) {
+      setSelectedPet(localHit);
+      return;
+    }
+    void (async () => {
+      try {
+        const res = await fetch(`/api/adoptions?id=${encodeURIComponent(petParam)}`, { cache: "no-store" });
+        const json = (await res.json().catch(() => null)) as { ok?: boolean; item?: AdoptionRow | null } | null;
+        if (cancelled) return;
+        if (res.ok && json?.ok && json.item) {
+          setSelectedPet(json.item);
+          if (json.item.status === "adopted") {
+            setDeepLinkNotice(`🎉 「${json.item.pet_name}」已獲領養，以下為原帖記錄。`);
+          } else if (json.item.status === "rejected") {
+            setDeepLinkNotice(`ℹ️ 此領養帖「${json.item.pet_name}」已下架。`);
+          }
+        } else {
+          setDeepLinkNotice("ℹ️ 呢個領養帖可能已經獲領養、下架或已被發佈人刪除。");
+        }
+      } catch {
+        if (!cancelled) setDeepLinkNotice("ℹ️ 暫時未能讀取該領養帖，可能已下架或刪除。");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [petParam, items]);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
@@ -438,6 +473,18 @@ export default function AdoptPageClient() {
       <UnifiedSiteHeader activeNav="adopt" />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {deepLinkNotice ? (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950">
+            <span>{deepLinkNotice}</span>
+            <button
+              type="button"
+              onClick={() => setDeepLinkNotice(null)}
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-xs font-black text-amber-900 ring-1 ring-amber-200"
+            >
+              關閉
+            </button>
+          </div>
+        ) : null}
         {toast ? (
           <div className="mb-4 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-lg">
             {toast}
@@ -827,7 +874,7 @@ export default function AdoptPageClient() {
                       sourceType="adoption"
                       sourceId={selectedPet.id}
                       sourceTitle={`領養：${selectedPet.pet_name}`}
-                      sourceUrl="/adopt"
+                      sourceUrl={`/adopt?pet=${selectedPet.id}`}
                       ownerUserId={selectedPet.user_id}
                       ownerLabel={selectedPet.organization_name || "領養發佈人"}
                       buttonLabel="💬 聯絡發佈人（站內私訊）"

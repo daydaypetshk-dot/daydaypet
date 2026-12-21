@@ -131,12 +131,26 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
   };
 
   const toggleActive = async (coupon: MerchantCouponRow) => {
-    await fetch("/api/coupons", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: coupon.id, place_id: placeId, is_active: !coupon.is_active }),
-    });
-    void reload();
+    const nextActive = !coupon.is_active;
+    setFeedback(null);
+    setCoupons((prev) => prev.map((c) => (c.id === coupon.id ? { ...c, is_active: nextActive } : c)));
+    try {
+      const res = await fetch("/api/coupons", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: coupon.id, place_id: placeId, is_active: nextActive }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) throw new Error(json?.error || "更新優惠券狀態失敗");
+      setFeedback({
+        tone: "success",
+        text: nextActive ? `✅ 優惠券「${coupon.title}」已恢復派發！` : `✅ 優惠券「${coupon.title}」已暫停派發！`,
+      });
+      await reload();
+    } catch (err) {
+      setCoupons((prev) => prev.map((c) => (c.id === coupon.id ? { ...c, is_active: coupon.is_active } : c)));
+      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "更新狀態失敗" });
+    }
   };
 
   return (
