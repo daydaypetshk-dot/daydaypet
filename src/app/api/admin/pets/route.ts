@@ -32,6 +32,21 @@ export async function GET(req: NextRequest) {
   const offset = (page - 1) * limit;
 
   const admin = supabaseAdmin();
+  const singleId = String(url.searchParams.get("id") || "").trim();
+  if (singleId) {
+    const { data: pet, error: singleErr } = await admin
+      .from("pets")
+      .select("*")
+      .eq("id", singleId)
+      .maybeSingle();
+    if (singleErr) {
+      return NextResponse.json({ error: singleErr.message }, { status: 500 });
+    }
+    return NextResponse.json(
+      { ok: true, pet: pet ?? null },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   let listQuery = admin
     .from("pets")

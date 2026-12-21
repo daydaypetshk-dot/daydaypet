@@ -468,7 +468,37 @@ export default function AdminDashboardPage() {
       setTab(tabParam as TabKey);
     }
     if (caseParam) {
-      setAdminSosSearch(caseParam);
+      setActiveDashboardTab("board");
+      void (async () => {
+        try {
+          const res = await fetch(`/api/admin/pets?id=${encodeURIComponent(caseParam)}`, {
+            cache: "no-store",
+          });
+          const json = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            pet?: PetRow | null;
+          } | null;
+          if (res.ok && json?.ok && json.pet) {
+            const pet = json.pet;
+            const petStatus = String(pet.status || "").toLowerCase();
+            const targetTab: TabKey =
+              tabParam === "pending" || tabParam === "approved" || tabParam === "resolved" || tabParam === "rejected"
+                ? (tabParam as TabKey)
+                : petStatus === "resolved" || petStatus === "reunited"
+                  ? "resolved"
+                  : petStatus === "pending"
+                    ? "pending"
+                    : "approved";
+            setTab(targetTab);
+            void loadList(targetTab, 1, "");
+            openEditModal(pet);
+          } else {
+            showToast("搵唔到該宗個案，可能已被刪除或編號無效。");
+          }
+        } catch {
+          showToast("載入指定個案失敗，請稍後重試。");
+        }
+      })();
     }
   }, []);
 

@@ -1708,18 +1708,18 @@ export default function Home() {
   const fetchApprovedPets = useCallback(async () => {
     setSosCasesError(null);
     try {
-      const { data, error } = await supabase
-        .from("pets")
-        .select("*")
-        .eq("status", "approved")
-        .not("latitude", "is", null)
-        .not("longitude", "is", null)
-        .order("created_at", { ascending: false });
-      if (error) {
+      const showQaParam =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("showQA") === "1"
+          ? "?showQA=1"
+          : "";
+      const res = await fetch(`/api/pets${showQaParam}`, { cache: "no-store" });
+      if (!res.ok) {
         setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
         return;
       }
-      const items = (data ?? []) as PetRow[];
+      const json = (await res.json().catch(() => null)) as { items?: PetRow[] } | null;
+      const items = Array.isArray(json?.items) ? json.items : [];
       const mapped = items.map(toSosCaseFromRow).filter(Boolean) as SosCase[];
       setRemoteCases(mapped);
     } catch {
@@ -1727,7 +1727,16 @@ export default function Home() {
     } finally {
       setIsLoadingSosCases(false);
     }
-  }, [supabase]);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("openMyReports") === "1" || sp.get("my_sos") === "1") {
+      setMode("sos");
+      setMySosModalOpen(true);
+    }
+  }, []);
 
   const submitCitizenReport = useCallback(async (payload: CitizenReportForm, user: User | null) => {
     if (!user?.id && !payload.email.trim()) {
