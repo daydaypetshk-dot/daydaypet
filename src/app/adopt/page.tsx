@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import AdoptPageClient from "@/app/adopt/AdoptPageClient";
 
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function AdoptPage() {
-  return <AdoptPageClient />;
+  return (
+    <Suspense fallback={null}>
+      <AdoptPageClient />
+    </Suspense>
+  );
 }

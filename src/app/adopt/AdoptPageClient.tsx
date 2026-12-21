@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import type { AdoptionRow } from "@/app/api/adoptions/route";
@@ -95,15 +96,17 @@ export default function AdoptPageClient() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"approved" | "adopted" | "mine">("approved");
 
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const mineParam = searchParams.get("mine");
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get("tab") === "mine" || sp.get("mine") === "1") {
+    if (tabParam === "mine" || mineParam === "1") {
       setStatusFilter("mine");
       setSpeciesFilter("all");
       setSourceFilter("all");
     }
-  }, []);
+  }, [tabParam, mineParam]);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);

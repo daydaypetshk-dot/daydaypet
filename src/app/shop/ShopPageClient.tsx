@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import type { ShopProductItem } from "@/app/api/shop/route";
@@ -46,13 +47,14 @@ export default function ShopPageClient() {
   const { effectiveLogoUrl } = useSiteLogo();
   const [marketTab, setMarketTab] = useState<"eshop" | "samples" | "secondhand">("eshop");
 
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "secondhand" || t === "samples" || t === "eshop") {
-      setMarketTab(t);
+    if (tabParam === "secondhand" || tabParam === "samples" || tabParam === "eshop") {
+      setMarketTab(tabParam);
     }
-  }, []);
+  }, [tabParam]);
   const [selectedProduct, setSelectedProduct] = useState<ShopProductItem | null>(null);
   const [items, setItems] = useState<ShopProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryChip[]>([]);

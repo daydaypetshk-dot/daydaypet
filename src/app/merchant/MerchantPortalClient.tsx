@@ -143,6 +143,12 @@ export default function MerchantPortalClient() {
             return target.id;
           });
         }
+        if (typeof window !== "undefined" && window.location.hash === "#pricing") {
+          setActiveTab("plans");
+          window.setTimeout(() => {
+            document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 120);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -343,7 +349,7 @@ export default function MerchantPortalClient() {
             </div>
 
             {/* Public transparent 3-tier pricing showcase */}
-            <section className="pt-4">
+            <section id="pricing" className="scroll-mt-24 pt-4">
               <div className="text-center">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-200">
                   <span>💎 透明收費 · 唔抽佣 · 唔使年付</span>
@@ -814,7 +820,7 @@ export default function MerchantPortalClient() {
                 )}
               </div>
             ) : (
-              <div className="mt-5 space-y-5">
+              <div id="pricing" className="mt-5 scroll-mt-24 space-y-5">
                 {/* Current plan + expiry summary */}
                 {selectedPlace ? (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">

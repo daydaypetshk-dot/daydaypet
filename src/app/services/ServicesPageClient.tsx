@@ -102,8 +102,8 @@ export default function ServicesPageClient() {
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
                 集中整理唔需要去門市、全港通用或上門預約嘅毛孩服務——包括
-                <strong className="font-bold text-slate-800"> 寵物保險、寵物 Call 車及專車、上門保姆遛狗、上門美容訓練、寵物移民代辦</strong>
-                ，一鍵 WhatsApp 或直達官網報價預約。
+                <strong className="font-bold text-slate-800"> 寵物保險、寵物 Call 車及專車、上門保姆遛狗、上門美容訓練、寵物移民代辦及寵物相關課程</strong>
+                ，入詳情頁即可睇齊聯絡方法、報價同街坊評論。
               </p>
             </div>
 

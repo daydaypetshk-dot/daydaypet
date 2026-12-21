@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import type { SecondhandItemRow } from "@/app/api/secondhand/route";
@@ -44,13 +45,14 @@ export default function SecondhandMarketSection() {
   const [onlyFree, setOnlyFree] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"approved" | "sold" | "mine">("approved");
 
+  const searchParams = useSearchParams();
+  const mineParam = searchParams.get("mine");
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get("mine") === "1") {
+    if (mineParam === "1") {
       setStatusFilter("mine");
     }
-  }, []);
+  }, [mineParam]);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedItem, setSelectedItem] = useState<SecondhandItemRow | null>(null);

@@ -257,6 +257,12 @@ export function SiteFooter() {
               使用條款
             </Link>
             <Link
+              href="/merchant#pricing"
+              className="font-bold text-emerald-700 underline decoration-emerald-300 underline-offset-4 transition hover:text-emerald-900"
+            >
+              💎 商戶收費方案
+            </Link>
+            <Link
               href="/merchant"
               className="font-bold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900"
             >
