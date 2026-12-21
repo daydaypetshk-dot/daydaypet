@@ -288,7 +288,7 @@ export default function MerchantPortalClient() {
   const selectedExpiry = getExpiryInfo(selectedPlace);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900">
       <UnifiedSiteHeader activeNav="none" />
       <GuideSubmissionModal
         open={newStoreOpen}
@@ -769,6 +769,7 @@ export default function MerchantPortalClient() {
                           商戶權限提示：你可以以「{selectedPlace.name}」官方名義公開回覆每一則評論，但為保障平台公信力，商戶無法自行刪除或修改用戶評論。
                         </div>
                         <GuidePlaceReviewsSection
+                          key={`reviews-${selectedPlace.id}`}
                           placeId={selectedPlace.id}
                           placeName={selectedPlace.name}
                           googleMapsHref={buildGoogleMapsPlaceUrl(selectedPlace)}

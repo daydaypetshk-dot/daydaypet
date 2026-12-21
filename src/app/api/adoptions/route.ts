@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer, getUserRoleServer } from "@/lib/auth/role";
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type AdoptionRow = {
@@ -111,10 +112,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const showQa = mine ? true : await canViewQaRecordsServer(req);
+  const allRows = (data ?? []) as AdoptionRow[];
+  const visibleRows = showQa
+    ? allRows
+    : allRows.filter((r) => !isQaTestRecord(r.pet_name, r.organization_name, r.story));
+
   return NextResponse.json({
     ok: true,
     migrationPending: false,
-    items: (data ?? []) as AdoptionRow[],
+    items: visibleRows,
     viewerUserId: user?.id ?? null,
   });
 }

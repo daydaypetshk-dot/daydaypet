@@ -207,11 +207,13 @@ export default function MerchantEshopManager({
           </p>
         </div>
         <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-black text-orange-800">
-          {planTier === "featured"
-            ? `已上架 ${items.length} 件（精選置頂 · 無限額度）`
-            : planTier === "pro"
-              ? `已上架 ${items.length} / ${maxAllowed} 件（Pro 方案）`
-              : `已上架 ${items.length} / ${maxAllowed} 件（免費認證版）`}
+          {loading
+            ? "載入商品數量中…"
+            : planTier === "featured"
+              ? `已上架 ${items.length} 件（精選置頂 · 無限額度）`
+              : planTier === "pro"
+                ? `已上架 ${items.length} / ${maxAllowed} 件（Pro 方案）`
+                : `已上架 ${items.length} / ${maxAllowed} 件（免費認證版）`}
         </span>
       </div>
 

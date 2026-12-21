@@ -154,7 +154,7 @@ export default function MerchantCouponsManager({ placeId, placeName, planTier }:
           </p>
         </div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
-          已發 {coupons.length} 款 · 領券 {claims.length} 次
+          {loading ? "載入優惠券數據中…" : `已發 ${coupons.length} 款 · 領券 ${claims.length} 次`}
         </span>
       </div>
 

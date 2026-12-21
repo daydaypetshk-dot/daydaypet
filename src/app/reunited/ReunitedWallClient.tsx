@@ -193,7 +193,11 @@ export default function ReunitedWallClient() {
                       src={item.photoUrl}
                       alt={`${item.petName} 平安回家`}
                       className="h-full w-full object-cover"
-                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        img.style.display = "none";
+                      }}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-4xl text-slate-300">

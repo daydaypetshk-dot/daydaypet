@@ -66,10 +66,19 @@ export function SidebarFilterControls({
       </div>
 
       <div className="mt-3">
-        <div className="text-[11px] font-black tracking-wide text-slate-500">分區篩選</div>
+        <label htmlFor={compact ? "district-filter-desktop" : "district-filter-mobile"} className="block text-[11px] font-black tracking-wide text-slate-500">
+          分區篩選
+        </label>
         <select
-          value={selectedDistrict}
-          onChange={(e) => onChangeDistrict(e.target.value)}
+          id={compact ? "district-filter-desktop" : "district-filter-mobile"}
+          aria-label="分區篩選"
+          value={districtOptions.includes(selectedDistrict) ? selectedDistrict : "全部"}
+          onChange={(e) => {
+            const nextVal = e.currentTarget.value;
+            if (districtOptions.includes(nextVal)) {
+              onChangeDistrict(nextVal);
+            }
+          }}
           className={[
             "mt-2 w-full rounded-2xl border text-sm font-black shadow-sm outline-none transition",
             "bg-white text-slate-900 border-slate-200 ring-1 ring-black/5",

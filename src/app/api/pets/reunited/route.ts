@@ -1,9 +1,11 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
+import { toImageProxyUrl } from "@/lib/image-proxy";
 import { getDisplayAddress } from "@/lib/pets/display";
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type ReunitedPetCard = {
@@ -41,13 +43,14 @@ function countPublicSightings(timeline: unknown): number {
   }).length;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const showQa = await canViewQaRecordsServer(req);
     const admin = supabaseAdmin();
     const { data, error } = await admin
       .from("pets")
       .select(
-        "id,pet_name,pet_type,breed,district,location,manual_address,lost_time,created_at,image_url,features,case_type,timeline",
+        "id,pet_name,pet_type,breed,district,location,manual_address,lost_time,created_at,image_url,features,case_type,status,timeline",
       )
       .in("status", ["resolved", "reunited"])
       .order("created_at", { ascending: false })
@@ -57,7 +60,32 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const items: ReunitedPetCard[] = (data ?? []).map((row: Record<string, unknown>) => {
+    const filteredRows = (data ?? []).filter((row: Record<string, unknown>) => {
+      const petName = String(row.pet_name || "").trim();
+      const features = String(row.features || "").trim();
+      const location = String(row.location || "").trim();
+      const caseType = String(row.case_type || "lost").toLowerCase();
+      const status = String(row.status || "").toLowerCase();
+
+      if (!showQa && isQaTestRecord(petName, features, location)) return false;
+
+      // Exclude "found_rescued" / "sighting" ("搵主人") cases unless explicitly marked reunited without "尋找主人/暫時安置" wording
+      if (caseType !== "lost") {
+        if (status !== "reunited") return false;
+        if (/尋找主人|尋回主人|搵主人|暫時安置|帶往獸醫診所掃晶片|認領需核對/.test(features)) {
+          return false;
+        }
+      }
+
+      // Exclude records whose text still indicates not found yet (e.g. Mimi 暫時未搵到)
+      if (status !== "reunited" && /暫時未搵到|仍未尋回|尚未尋回|未搵返/.test(features)) {
+        return false;
+      }
+
+      return true;
+    });
+
+    const items: ReunitedPetCard[] = filteredRows.map((row: Record<string, unknown>) => {
       const petName = String(row.pet_name || "平安回家毛孩").trim();
       const features = String(row.features || "").replace(/\uFFFC/g, "").trim();
       const locationName = getDisplayAddress(
@@ -65,6 +93,7 @@ export async function GET() {
         typeof row.manual_address === "string" ? row.manual_address : null,
       );
       const district = String(row.district || "").trim() || "香港";
+      const rawImg = typeof row.image_url === "string" ? row.image_url.trim() : "";
       return {
         id: String(row.id),
         petName,
@@ -77,7 +106,7 @@ export async function GET() {
         locationName: locationName || district,
         lostTime: typeof row.lost_time === "string" ? row.lost_time : "",
         reunitedAt: typeof row.created_at === "string" ? row.created_at : "",
-        photoUrl: typeof row.image_url === "string" ? row.image_url : "",
+        photoUrl: rawImg ? toImageProxyUrl(rawImg) || rawImg : "",
         features,
         caseType: String(row.case_type || "lost"),
         sightingCount: countPublicSightings(row.timeline),

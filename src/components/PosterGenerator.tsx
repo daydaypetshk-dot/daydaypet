@@ -41,19 +41,31 @@ async function fetchProxiedBlob(url: string) {
   return await res.blob();
 }
 
-async function loadBitmapAny(src: string) {
-  if (src.startsWith("data:")) {
-    const blob = await (await fetch(src)).blob();
-    return await createImageBitmap(blob);
+async function loadBitmapAny(src: string): Promise<ImageBitmap | null> {
+  const clean = String(src || "").trim();
+  if (!clean) return null;
+  if (clean.startsWith("data:")) {
+    try {
+      const blob = await (await fetch(clean)).blob();
+      return await createImageBitmap(blob);
+    } catch {
+      return null;
+    }
   }
   try {
-    const res = await fetch(src);
+    const res = await fetch(clean, { mode: "cors" });
     if (!res.ok) throw new Error(`fetch failed (${res.status})`);
     const blob = await res.blob();
+    if (!blob.type.startsWith("image/")) throw new Error("not an image");
     return await createImageBitmap(blob);
   } catch {
-    const blob = await fetchProxiedBlob(src);
-    return await createImageBitmap(blob);
+    try {
+      const blob = await fetchProxiedBlob(clean);
+      if (!blob.type.startsWith("image/")) return null;
+      return await createImageBitmap(blob);
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -161,8 +173,8 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 
 
 type PosterAssets = {
-  photo: ImageBitmap;
-  qr: ImageBitmap;
+  photo: ImageBitmap | null;
+  qr: ImageBitmap | null;
 };
 
 function wrapTextLines(
@@ -324,7 +336,9 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   ctx.stroke();
   ctx.restore();
 
-  drawPetHeroPhoto(ctx, a.photo, photoX + 10, photoY + 10, photoW - 20, photoH - 20, 18);
+  if (a.photo) {
+    drawPetHeroPhoto(ctx, a.photo, photoX + 10, photoY + 10, photoW - 20, photoH - 20, 18);
+  }
 
   // 4. Prominent Pet Name Title with Warm Orange Left Accent Bar
   const nameY = photoY + photoH + 22;
@@ -471,7 +485,9 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   const qrX = qrCardX + Math.round((qrCardW - qrSize) / 2);
   const qrY = qrCardY + 10;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(a.qr, qrX, qrY, qrSize, qrSize);
+  if (a.qr) {
+    ctx.drawImage(a.qr, qrX, qrY, qrSize, qrSize);
+  }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
@@ -597,7 +613,9 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   ctx.fill();
   ctx.restore();
 
-  drawPetHeroPhoto(ctx, a.photo, photoX + 14, photoY + 14, photoW - 28, photoH - 28, 26);
+  if (a.photo) {
+    drawPetHeroPhoto(ctx, a.photo, photoX + 14, photoY + 14, photoW - 28, photoH - 28, 26);
+  }
 
   // Pet Name with orange left bar
   const nameY = photoY + photoH + 38;
@@ -715,7 +733,9 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   const qrX = qrCardX + Math.round((qrCardW - qrSize) / 2);
   const qrY = qrCardY + 14;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(a.qr, qrX, qrY, qrSize, qrSize);
+  if (a.qr) {
+    ctx.drawImage(a.qr, qrX, qrY, qrSize, qrSize);
+  }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
@@ -768,10 +788,23 @@ export async function downloadStoryPng(values: PetFormValues) {
   ]);
   drawStoryCanvas(ctx, values, { photo, qr });
 
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  const filename = `尋寵Story轉發圖_${sanitizeFileName(values.petName || "未命名")}.png`;
   const link = document.createElement("a");
-  link.download = `尋寵Story轉發圖_${sanitizeFileName(values.petName || "未命名")}.png`;
-  link.href = canvas.toDataURL("image/png");
-  link.click();
+  link.download = filename;
+  if (blob) {
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } else {
+    link.href = canvas.toDataURL("image/png");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
 }
 
 export async function downloadPosterPdf(values: PetFormValues) {

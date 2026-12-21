@@ -238,7 +238,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                 </span>
               </button>
               {accountMenuOpen ? (
-                <div className="absolute right-0 top-12 z-[1500] w-48 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                <div className="absolute right-0 top-12 z-[1500] max-h-[calc(100svh-84px)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
                   <div className="border-b border-slate-100 px-4 py-3">
                     <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
                     <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
@@ -393,7 +393,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
                   <span>我的</span>
                 </button>
                 {accountMenuOpen ? (
-                  <div className="absolute right-0 top-12 z-[1500] w-52 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                  <div className="absolute right-0 top-12 z-[1500] max-h-[calc(100svh-80px)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
                     <div className="border-b border-slate-100 px-4 py-3">
                       <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
                       <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">

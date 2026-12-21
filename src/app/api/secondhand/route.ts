@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer, getUserRoleServer } from "@/lib/auth/role";
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type SecondhandItemRow = {
@@ -95,10 +96,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const showQa = mine ? true : await canViewQaRecordsServer(req);
+  const allRows = (data ?? []) as SecondhandItemRow[];
+  const visibleRows = showQa
+    ? allRows
+    : allRows.filter((r) => !isQaTestRecord(r.title, r.description, r.seller_name));
+
   return NextResponse.json({
     ok: true,
     migrationPending: false,
-    items: (data ?? []) as SecondhandItemRow[],
+    items: visibleRows,
     viewerUserId: user?.id ?? null,
   });
 }

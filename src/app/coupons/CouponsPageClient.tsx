@@ -34,6 +34,7 @@ export default function CouponsPageClient() {
   const [claimError, setClaimError] = useState("");
   const [myClaims, setMyClaims] = useState<MyClaimedCouponItem[]>([]);
   const [myClaimsAuthed, setMyClaimsAuthed] = useState(false);
+  const [myClaimsLoading, setMyClaimsLoading] = useState(true);
   const [issuedTicket, setIssuedTicket] = useState<{
     code: string;
     couponTitle: string;
@@ -46,7 +47,10 @@ export default function CouponsPageClient() {
   const loadMyClaims = async () => {
     try {
       const r = await fetch("/api/coupons/mine", { cache: "no-store" });
-      if (!r.ok) return;
+      if (!r.ok) {
+        setMyClaimsAuthed(false);
+        return;
+      }
       const j = (await r.json().catch(() => null)) as {
         ok?: boolean;
         items?: MyClaimedCouponItem[];
@@ -57,6 +61,8 @@ export default function CouponsPageClient() {
       }
     } catch {
       // ignore unauthenticated
+    } finally {
+      setMyClaimsLoading(false);
     }
   };
 
@@ -165,12 +171,14 @@ export default function CouponsPageClient() {
         <section className="mt-5 rounded-3xl border border-emerald-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-black text-slate-900">🎟️ 我已領取的優惠券（{myClaims.length}）</h2>
+              <h2 className="text-base font-black text-slate-900">
+                🎟️ 我已領取的優惠券{myClaimsLoading ? "" : `（${myClaims.length}）`}
+              </h2>
               <p className="mt-0.5 text-xs font-semibold text-slate-500">
                 隨時喺呢度搵返你嘅優惠碼、商戶名稱、到期日同使用狀態，到店直接出示即可使用。
               </p>
             </div>
-            {!myClaimsAuthed ? (
+            {!myClaimsLoading && !myClaimsAuthed ? (
               <Link
                 href="/login?next=/coupons"
                 className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-black text-white hover:bg-slate-800"
@@ -179,7 +187,11 @@ export default function CouponsPageClient() {
               </Link>
             ) : null}
           </div>
-          {myClaimsAuthed ? (
+          {myClaimsLoading ? (
+            <div className="mt-3 rounded-2xl bg-slate-50 p-4 text-center text-xs font-semibold text-slate-500">
+              載入你嘅優惠券記錄中…
+            </div>
+          ) : myClaimsAuthed ? (
             myClaims.length === 0 ? (
               <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs font-semibold text-slate-500">
                 你暫時未有已領取嘅優惠券，喺下面揀心水優惠券免費領取啦！

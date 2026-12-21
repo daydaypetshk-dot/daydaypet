@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 type GuidePlaceRow = {
@@ -69,5 +70,11 @@ export async function GET(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ items: (data ?? []) as unknown as GuidePlaceRow[] });
+  const showQa = await canViewQaRecordsServer(req);
+  const rows = (data ?? []) as unknown as GuidePlaceRow[];
+  const visibleRows = showQa
+    ? rows
+    : rows.filter((r) => !isQaTestRecord(r.name, r.address, r.promo_title));
+
+  return NextResponse.json({ items: visibleRows });
 }

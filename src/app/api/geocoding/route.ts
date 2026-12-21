@@ -10,6 +10,73 @@ type PhotonGeoJson = {
 };
 
 type NormalizedGeocodeItem = { label: string; lat: number; lng: number };
+
+const HK_LANDMARK_SHORTCUTS: Array<{ keywords: string[]; label: string; lat: number; lng: number }> = [
+  { keywords: ["海港城", "harbour city"], label: "九龍尖沙咀廣東道3-27號 海港城", lat: 22.2950, lng: 114.1688 },
+  { keywords: ["k11 musea", "k11"], label: "九龍尖沙咀梳士巴利道18號 K11 MUSEA", lat: 22.2943, lng: 114.1744 },
+  { keywords: ["朗豪坊", "langham place"], label: "九龍旺角亞皆老街8號 朗豪坊", lat: 22.3182, lng: 114.1685 },
+  { keywords: ["時代廣場", "times square"], label: "香港銅鑼灣勿地臣街1號 時代廣場", lat: 22.2783, lng: 114.1823 },
+  { keywords: ["新城市廣場", "new town plaza"], label: "新界沙田沙田正街18號 新城市廣場", lat: 22.3818, lng: 114.1886 },
+  { keywords: ["又一城", "festival walk"], label: "九龍九龍塘達之路80號 又一城", lat: 22.3372, lng: 114.1746 },
+  { keywords: ["太古城中心", "cityplaza"], label: "香港太古城太古城道18號 太古城中心", lat: 22.2862, lng: 114.2175 },
+  { keywords: ["屯門市廣場", "tuen mun town plaza"], label: "新界屯門屯順街1號 屯門市廣場", lat: 22.3929, lng: 113.9767 },
+  { keywords: ["yoho mall", "形點"], label: "新界元朗朗日路9號 YOHO MALL 形點", lat: 22.4455, lng: 114.0355 },
+  { keywords: ["圓方", "elements"], label: "九龍尖沙咀柯士甸道西1號 圓方 ELEMENTS", lat: 22.3048, lng: 114.1615 },
+  { keywords: ["西九文化區", "西九藝術公園"], label: "九龍西九文化區藝術公園", lat: 22.3005, lng: 114.1560 },
+  { keywords: ["維多利亞公園", "維園"], label: "香港銅鑼灣興發街1號 維多利亞公園", lat: 22.2824, lng: 114.1889 },
+  { keywords: ["九龍公園"], label: "九龍尖沙咀柯士甸道22號 九龍公園", lat: 22.3003, lng: 114.1705 },
+  { keywords: ["德福廣場", "telford"], label: "九龍九龍灣偉業街33號 德福廣場", lat: 22.3227, lng: 114.2139 },
+  { keywords: ["apm", "創紀之城"], label: "九龍觀塘觀塘道418號 apm", lat: 22.3122, lng: 114.2251 },
+  { keywords: ["popcorn", "將軍澳中心"], label: "新界將軍澳唐賢街9號 PopCorn", lat: 22.3077, lng: 114.2598 },
+  { keywords: ["南豐紗廠", "the mills"], label: "新界荃灣白田壩街45號 南豐紗廠", lat: 22.3749, lng: 114.1112 },
+  { keywords: ["荃新天地", "citywalk"], label: "新界荃灣楊屋道1號 荃新天地", lat: 22.3702, lng: 114.1142 },
+];
+
+const HK_AREA_PREFIXES = [
+  "尖沙咀", "旺角", "銅鑼灣", "中環", "灣仔", "北角", "太古", "香港仔", "沙田", "大圍",
+  "大埔", "屯門", "元朗", "天水圍", "荃灣", "葵芳", "青衣", "觀塘", "九龍灣", "將軍澳",
+  "九龍塘", "紅磡", "佐敦", "油麻地", "深水埗", "長沙灣", "荔枝角", "東涌", "上水", "粉嶺",
+];
+
+function rankAndFilterGeocodeResults(items: NormalizedGeocodeItem[], rawQuery: string): NormalizedGeocodeItem[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return items.slice(0, 6);
+
+  let coreQuery = q;
+  for (const prefix of HK_AREA_PREFIXES) {
+    if (coreQuery.startsWith(prefix) && coreQuery.length > prefix.length + 1) {
+      coreQuery = coreQuery.slice(prefix.length).trim();
+      break;
+    }
+  }
+  const wantsHotel = /酒店|hotel|賓館|旅舍/i.test(q);
+  const wantsCarpark = /停車場|carpark|parking/i.test(q);
+
+  const scored = items.map((item) => {
+    const label = item.label.toLowerCase();
+    let score = 0;
+    if (label.includes(q)) score += 120;
+    if (coreQuery && label.includes(coreQuery)) score += 90;
+    for (const token of q.split(/[\s,，、]+/).filter((t) => t.length >= 2)) {
+      if (label.includes(token)) score += 25;
+    }
+    if (!wantsHotel && /酒店|hotel/i.test(label)) score -= 50;
+    if (!wantsCarpark && /停車場|carpark|parking/i.test(label)) score -= 35;
+    return { item, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const seen = new Set<string>();
+  const deduped: NormalizedGeocodeItem[] = [];
+  for (const { item } of scored) {
+    const key = `${item.label.toLowerCase()}_${item.lat.toFixed(4)}_${item.lng.toFixed(4)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+    if (deduped.length >= 6) break;
+  }
+  return deduped;
+}
 type GoogleGeocodeJson = {
   results?: Array<{
     formatted_address?: string;
@@ -57,7 +124,7 @@ function normalizePhotonFeatures(features: PhotonFeature[], q: string): Normaliz
 
 async function geocodeWithHkAls(query: string): Promise<NormalizedGeocodeItem[]> {
   try {
-    const url = `https://www.als.gov.hk/lookup?q=${encodeURIComponent(query)}&n=5`;
+    const url = `https://www.als.gov.hk/lookup?q=${encodeURIComponent(query)}&n=10`;
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json" },
@@ -176,10 +243,16 @@ export async function GET(request: Request) {
     const trimmed = q.trim();
     if (!trimmed) return NextResponse.json([] satisfies NormalizedGeocodeItem[]);
 
+    // 0. Instant match for famous HK landmarks/malls/parks so they aren't buried under attached hotels
+    const lowerQ = trimmed.toLowerCase();
+    const landmarkMatches: NormalizedGeocodeItem[] = HK_LANDMARK_SHORTCUTS.filter((lm) =>
+      lm.keywords.some((kw) => lowerQ.includes(kw)),
+    ).map((lm) => ({ label: lm.label, lat: lm.lat, lng: lm.lng }));
+
     // 1. Official Hong Kong Government ALS Geocoder (100% free, pinpoint accurate for HK Chinese streets/estates)
     const alsResults = await geocodeWithHkAls(trimmed);
-    if (alsResults.length > 0) {
-      return NextResponse.json(alsResults);
+    if (landmarkMatches.length > 0 || alsResults.length > 0) {
+      return NextResponse.json(rankAndFilterGeocodeResults([...landmarkMatches, ...alsResults], trimmed));
     }
 
     const googleResults = await geocodeWithGoogleMaps(trimmed).catch((error) => {
@@ -187,12 +260,12 @@ export async function GET(request: Request) {
       return null;
     });
     if (googleResults && googleResults.length > 0) {
-      return NextResponse.json(googleResults);
+      return NextResponse.json(rankAndFilterGeocodeResults(googleResults, trimmed));
     }
 
     const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
       trimmed,
-    )}&bbox=113.8,22.1,114.4,22.6&limit=5`;
+    )}&bbox=113.8,22.1,114.4,22.6&limit=8`;
 
     const response = await fetch(photonUrl, { method: "GET", cache: "no-store" });
 
@@ -205,7 +278,7 @@ export async function GET(request: Request) {
     const features = Array.isArray(geojson?.features) ? geojson.features : [];
     const normalizedData = normalizePhotonFeatures(features, trimmed);
 
-    return NextResponse.json(normalizedData);
+    return NextResponse.json(rankAndFilterGeocodeResults(normalizedData, trimmed));
   } catch (error) {
     console.error("Geocoding backend crash:", error);
     return NextResponse.json([] satisfies NormalizedGeocodeItem[]);

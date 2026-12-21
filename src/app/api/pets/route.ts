@@ -8,6 +8,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { toImageProxyUrl } from "@/lib/image-proxy";
 import { maskPhoneNumbersInText, shouldHidePetPhone } from "@/lib/pets/phone-mask";
+import { validateHkPhone } from "@/lib/pets/phone-validation";
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { type PetInsert } from "@/lib/pets/db";
@@ -18,7 +20,8 @@ import { sendAdminWhatsAppAlert, sendWhatsAppText } from "@/lib/whatsapp/client"
 
 const SUPABASE_QUERY_TIMEOUT_MS = 10_000;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const showQa = await canViewQaRecordsServer(req);
   const supabase = supabaseAdmin();
   const { data, error } = await supabase
     .from("pets")
@@ -28,7 +31,13 @@ export async function GET() {
     .not("longitude", "is", null)
     .order("created_at", { ascending: false });
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  const items = (data ?? []).map((item) => {
+  const visibleRows = showQa
+    ? (data ?? [])
+    : (data ?? []).filter((item) => {
+        const r = item as Record<string, unknown>;
+        return !isQaTestRecord(r.pet_name, r.location, r.manual_address, r.features);
+      });
+  const items = visibleRows.map((item) => {
     const row = item as {
       image_url?: string | null;
       features?: string | null;
@@ -157,6 +166,12 @@ export async function POST(req: NextRequest) {
 
     if (!petType || !sourceType || !caseType || status !== "pending") {
       return NextResponse.json({ error: "Invalid report payload" }, { status: 400 });
+    }
+    if (phone) {
+      const phoneCheck = validateHkPhone(phone);
+      if (!phoneCheck.ok) {
+        return NextResponse.json({ error: phoneCheck.error }, { status: 400 });
+      }
     }
     if (!lostTime || !phone || !sourceUrl) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });

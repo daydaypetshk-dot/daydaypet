@@ -120,6 +120,10 @@ export default function GuidePlaceReviewsSection({
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setReviews([]);
+    setSummary({ count: 0, averageRating: null });
+    setErrorMsg(null);
 
     const run = async () => {
       try {
@@ -291,7 +295,11 @@ export default function GuidePlaceReviewsSection({
             <h3 className="text-lg font-black text-slate-900">日日寵用戶評論與商戶回覆</h3>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
-            {summary.averageRating != null ? (
+            {loading ? (
+              <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-500 ring-1 ring-slate-200">
+                載入平台評分中…
+              </span>
+            ) : summary.averageRating != null ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/90 px-3 py-1 text-xs font-black text-amber-900 ring-1 ring-amber-200">
                 ⭐ {summary.averageRating.toFixed(1)} / 5 · 共 {summary.count} 則平台評論
               </span>
@@ -332,7 +340,9 @@ export default function GuidePlaceReviewsSection({
 
       {!migrationPending ? (
         <div className="mt-4 rounded-2xl border border-emerald-200/70 bg-white p-4 shadow-sm">
-          {viewer.userId ? (
+          {loading ? (
+            <div className="py-2 text-xs font-semibold text-slate-500">載入評論與會員狀態中…</div>
+          ) : viewer.userId ? (
             <form onSubmit={(e) => void handleSubmitReview(e)} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm font-black text-slate-900">✍️ 撰寫你的真實體驗</div>

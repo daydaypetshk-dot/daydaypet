@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer, getUserRoleServer } from "@/lib/auth/role";
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type MerchantCouponRow = {
@@ -137,7 +138,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const activeCoupons = (coupons ?? []).filter((c) => !c.expires_at || String(c.expires_at) >= todayIso);
+  const showQa = await canViewQaRecordsServer(req);
+  const activeCoupons = (coupons ?? []).filter((c) => {
+    if (c.expires_at && String(c.expires_at) < todayIso) return false;
+    if (!showQa && isQaTestRecord(c.title, c.description)) return false;
+    return true;
+  });
   const placeIds = Array.from(new Set(activeCoupons.map((c) => c.place_id).filter(Boolean)));
 
   const placeMap = new Map<string, MerchantCouponRow["place"]>();
@@ -158,16 +164,18 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const items: MerchantCouponRow[] = activeCoupons.map((c) => {
-    const place = placeMap.get(c.place_id) ?? null;
-    const isPromoted =
-      place?.plan_tier === "featured" || place?.plan_tier === "pro" || Boolean(place?.is_featured);
-    return {
-      ...(c as MerchantCouponRow),
-      place,
-      isPromoted,
-    };
-  });
+  const items: MerchantCouponRow[] = activeCoupons
+    .map((c) => {
+      const place = placeMap.get(c.place_id) ?? null;
+      const isPromoted =
+        place?.plan_tier === "featured" || place?.plan_tier === "pro" || Boolean(place?.is_featured);
+      return {
+        ...(c as MerchantCouponRow),
+        place,
+        isPromoted,
+      };
+    })
+    .filter((item) => showQa || !isQaTestRecord(item.title, item.description, item.place?.name));
 
   // Featured -> Pro -> Free; newest first within same tier
   items.sort((a, b) => {

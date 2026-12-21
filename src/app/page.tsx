@@ -3,6 +3,7 @@
 import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 
 import { inferCanonicalBreed, matchesSosBreedFilter } from "@/lib/pets/breed-match";
+import { validateHkPhone } from "@/lib/pets/phone-validation";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -191,6 +192,8 @@ const HONG_KONG_DISTRICTS: Record<string, { center: [number, number]; zoom: numb
   西貢區: { center: [22.3814, 114.2705], zoom: 14 },
   離島區: { center: [22.2611, 113.9461], zoom: 12 },
 };
+
+const HONG_KONG_DISTRICT_OPTIONS = Object.keys(HONG_KONG_DISTRICTS);
 
 const SosMapCanvas = dynamic(() => import("@/components/SosMapCanvas"), {
   ssr: false,
@@ -2509,6 +2512,10 @@ export default function Home() {
     if (missing.length > 0) {
       throw new Error(`仲漏填咗以下資料：${missing.join("、")}。請補填後再提交。`);
     }
+    const phoneCheck = validateHkPhone(reportForm.phone);
+    if (!phoneCheck.ok) {
+      throw new Error(phoneCheck.error);
+    }
     if (
       (!Number.isFinite(reportForm.latitude) || !Number.isFinite(reportForm.longitude)) &&
       !reportForm.manualAddress.trim()
@@ -2804,7 +2811,7 @@ export default function Home() {
                     <span className="max-w-[96px] truncate text-xs font-black text-slate-800">{currentUserLabel}</span>
                   </button>
                   {accountMenuOpen ? (
-                    <div className="absolute right-0 top-11 z-[1500] w-48 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                    <div className="absolute right-0 top-11 z-[1500] max-h-[calc(100svh-80px)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
                       <div className="border-b border-slate-100 px-4 py-3">
                         <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
                         <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
@@ -2971,7 +2978,7 @@ export default function Home() {
                       <span>我的</span>
                     </button>
                     {accountMenuOpen ? (
-                      <div className="absolute right-0 top-12 z-[1500] w-52 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                      <div className="absolute right-0 top-12 z-[1500] max-h-[calc(100svh-80px)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
                         <div className="border-b border-slate-100 px-4 py-3">
                           <div className="text-xs font-black text-slate-900">{currentUserLabel}</div>
                           <div className="mt-1 truncate text-[11px] font-semibold text-slate-500">
@@ -3459,7 +3466,7 @@ export default function Home() {
           ].join(" ")}
         >
           <div className="flex h-full flex-col border-r border-slate-200">
-            <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur">
+            <div className="sticky top-0 z-20 border-b border-slate-200 bg-white px-5 py-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-lg font-black text-slate-900">
                   {mode === "sos" ? "🐾 附近毛孩列表" : "📖 香港寵物指南列表"}
@@ -3491,7 +3498,7 @@ export default function Home() {
               <SidebarFilterControls
                 mode={mode}
                 compact
-                districtOptions={Object.keys(HONG_KONG_DISTRICTS)}
+                districtOptions={HONG_KONG_DISTRICT_OPTIONS}
                 selectedDistrict={selectedDistrict}
                 onChangeDistrict={setSelectedDistrict}
                 sosSearchQuery={sosSearchQuery}
@@ -3528,7 +3535,7 @@ export default function Home() {
               />
             </div>
 
-            <div ref={sosListContainerRef} className="flex-1 overflow-y-auto px-5 py-4">
+            <div ref={sosListContainerRef} className="flex-1 overflow-y-auto px-5 pb-20 pt-4">
               <SidebarResultsList
                 mode={mode}
                 isLoadingSosCases={isLoadingSosCases}
@@ -4259,10 +4266,10 @@ export default function Home() {
               </div>
             </button>
 
-            <div ref={mobileListContainerRef} className="h-[calc(75svh-70px)] overflow-y-auto px-4 pb-5">
+            <div ref={mobileListContainerRef} className="h-[calc(75svh-70px)] overflow-y-auto px-4 pb-24">
               <SidebarFilterControls
                 mode={mode}
-                districtOptions={Object.keys(HONG_KONG_DISTRICTS)}
+                districtOptions={HONG_KONG_DISTRICT_OPTIONS}
                 selectedDistrict={selectedDistrict}
                 onChangeDistrict={setSelectedDistrict}
                 sosSearchQuery={sosSearchQuery}

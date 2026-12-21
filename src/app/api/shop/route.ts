@@ -1,8 +1,9 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
+import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { loadFreeSampleClaims, loadFreeSampleMetaMap } from "@/lib/shop/free-samples";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -52,7 +53,8 @@ function isFeaturedActive(place: {
   return Boolean(place.is_featured) || place.plan_tier === "featured";
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const showQa = await canViewQaRecordsServer(req);
   const admin = supabaseAdmin();
 
   const { data: products, error } = await admin
@@ -154,13 +156,17 @@ export async function GET() {
     return Date.parse(b.created_at) - Date.parse(a.created_at);
   });
 
-  const activeCategoryIds = new Set(items.map((i) => i.place.category_id));
+  const filteredItems = showQa
+    ? items
+    : items.filter((i) => !isQaTestRecord(i.title, i.description, i.place.name));
+
+  const activeCategoryIds = new Set(filteredItems.map((i) => i.place.category_id));
   const categories = (cats ?? []).filter((c) => activeCategoryIds.has(c.id));
 
   return NextResponse.json({
     ok: true,
     migrationPending: false,
-    items,
+    items: filteredItems,
     categories,
   });
 }

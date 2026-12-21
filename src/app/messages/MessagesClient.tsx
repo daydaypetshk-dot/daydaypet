@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
@@ -34,6 +34,8 @@ export default function MessagesClient() {
   const [viewerUserId, setViewerUserId] = useState<string>("");
   const [conversations, setConversations] = useState<EnrichedConv[]>([]);
   const [activeId, setActiveId] = useState<string>(initialConvId);
+  const activeIdRef = useRef<string>(initialConvId);
+  activeIdRef.current = activeId;
   const [activeConv, setActiveConv] = useState<EnrichedConv | null>(null);
   const [messages, setMessages] = useState<PmMessage[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -51,14 +53,21 @@ export default function MessagesClient() {
   const getHeaders = useCallback(async () => {
     const h: Record<string, string> = {};
     try {
-      const { data } = await supabaseBrowser().auth.getSession();
-      if (data?.session?.access_token) h.Authorization = `Bearer ${data.session.access_token}`;
+      const sessionRes = await Promise.race([
+        supabaseBrowser().auth.getSession(),
+        new Promise<{ data: { session: null } }>((resolve) =>
+          window.setTimeout(() => resolve({ data: { session: null } }), 2500),
+        ),
+      ]);
+      if (sessionRes?.data?.session?.access_token) {
+        h.Authorization = `Bearer ${sessionRes.data.session.access_token}`;
+      }
     } catch {}
     return h;
   }, []);
 
-  const loadConversations = useCallback(async () => {
-    setLoadingList(true);
+  const loadConversations = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoadingList(true);
     try {
       const headers = await getHeaders();
       const res = await fetch("/api/pm/conversations", {
@@ -81,7 +90,8 @@ export default function MessagesClient() {
       setViewerUserId(json.viewerUserId || "");
       const list = Array.isArray(json.conversations) ? json.conversations : [];
       setConversations(list);
-      if (!activeId && list.length > 0) {
+      if (!activeIdRef.current && list.length > 0) {
+        activeIdRef.current = list[0].id;
         setActiveId(list[0].id);
       }
     } catch (err) {
@@ -89,7 +99,7 @@ export default function MessagesClient() {
     } finally {
       setLoadingList(false);
     }
-  }, [activeId, getHeaders]);
+  }, [getHeaders]);
 
   const loadThread = useCallback(
     async (convId: string) => {
@@ -126,6 +136,14 @@ export default function MessagesClient() {
 
   useEffect(() => {
     void loadConversations();
+    const { data: sub } = supabaseBrowser().auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
+        void loadConversations({ silent: true });
+      }
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, [loadConversations]);
 
   useEffect(() => {
@@ -151,7 +169,7 @@ export default function MessagesClient() {
       if (!res.ok || !json?.ok || !json.message) throw new Error(json?.error || "傳送失敗");
       setMessages((prev) => [...prev, json.message!]);
       setDraft("");
-      void loadConversations();
+      void loadConversations({ silent: true });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "傳送失敗");
     } finally {
