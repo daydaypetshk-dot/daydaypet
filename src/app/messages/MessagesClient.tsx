@@ -335,7 +335,13 @@ export default function MessagesClient() {
                           </span>
                         </div>
                         <Link
-                          href={activeConv.source_url || "/"}
+                          href={
+                            activeConv.source_type === "adoption" && activeConv.source_id
+                              ? `/adopt?pet=${encodeURIComponent(activeConv.source_id)}`
+                              : activeConv.source_type === "sos" && activeConv.source_id
+                                ? `/sos/${encodeURIComponent(activeConv.source_id)}`
+                                : activeConv.source_url || "/"
+                          }
                           className="mt-1 inline-block text-sm font-bold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
                         >
                           來源：{activeConv.source_title} ↗

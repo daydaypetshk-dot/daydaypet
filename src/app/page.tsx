@@ -1872,58 +1872,25 @@ export default function Home() {
   }, [closeReportModal, resetReportForm, submitCitizenReport]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const fetchPets = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("pets")
-          .select("*")
-          .eq("status", "approved")
-          .not("latitude", "is", null)
-          .not("longitude", "is", null)
-          .order("created_at", { ascending: false });
-        if (error) {
-          if (!cancelled) {
-            setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
-            setIsLoadingSosCases(false);
-          }
-          return;
-        }
-        const items = (data ?? []) as PetRow[];
-        const mapped = items.map(toSosCaseFromRow).filter(Boolean) as SosCase[];
-        if (cancelled) return;
-        setRemoteCases(mapped);
-        setSosCasesError(null);
-      } catch {
-        if (!cancelled) {
-          setSosCasesError("讀取尋寵案件失敗，請檢查網絡後重試。");
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoadingSosCases(false);
-        }
-      }
-    };
-
-    void fetchPets();
-    const t = window.setInterval(fetchPets, 15000);
+    void fetchApprovedPets();
+    const t = window.setInterval(() => {
+      void fetchApprovedPets();
+    }, 15000);
     const channel = supabase
       .channel("pets-approved-feed")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "pets" },
         () => {
-          void fetchPets();
+          void fetchApprovedPets();
         },
       )
       .subscribe();
     return () => {
-      cancelled = true;
       window.clearInterval(t);
-       void supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
-  }, [supabase]);
+  }, [fetchApprovedPets, supabase]);
 
   useEffect(() => {
     setSelectedDistrict("全部");
