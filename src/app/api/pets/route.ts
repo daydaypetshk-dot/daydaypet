@@ -167,20 +167,27 @@ export async function POST(req: NextRequest) {
     const longitude =
       typeof body.longitude === "number" && Number.isFinite(body.longitude) ? body.longitude : null;
 
-    if (!petType || !sourceType || !caseType || status !== "pending") {
-      return NextResponse.json({ error: "Invalid report payload" }, { status: 400 });
+    const missingFields: string[] = [];
+    if (!caseType) missingFields.push("案件類型");
+    if (!petType) missingFields.push("寵物大類");
+    if (!sourceType) missingFields.push("聯絡人身份");
+    if (!lostTime) missingFields.push("走失或發現時間");
+    if (!location && !manualAddress) missingFields.push("走失地點或詳細地址");
+    if (!sourceUrl) missingFields.push("個案來源資料");
+    if (missingFields.length > 0 || !petType || !sourceType || !caseType) {
+      return NextResponse.json(
+        { error: `仲漏填咗以下資料：${missingFields.join("、") || "必要欄位"}。請補填後再提交。` },
+        { status: 400 },
+      );
+    }
+    if (status !== "pending") {
+      return NextResponse.json({ error: "報料狀態不正確，請重新整理頁面後再試。" }, { status: 400 });
     }
     if (phone) {
       const phoneCheck = validateHkPhone(phone);
       if (!phoneCheck.ok) {
         return NextResponse.json({ error: phoneCheck.error }, { status: 400 });
       }
-    }
-    if (!lostTime || !phone || !sourceUrl) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-    }
-    if (!location && !manualAddress) {
-      return NextResponse.json({ error: "Missing location or manual address" }, { status: 400 });
     }
 
     const insertPayload: PetInsert = {
