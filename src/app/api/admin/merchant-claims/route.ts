@@ -288,36 +288,51 @@ export async function PATCH(req: NextRequest) {
     }
 
     const rejectReason = String(body.adminNote ?? "").trim();
+    if (!rejectReason) {
+      return NextResponse.json({ error: "拒絕認領申請必須選擇或填寫原因。" }, { status: 400 });
+    }
     const { error: rejectErr } = await admin
       .from("merchant_claim_requests")
       .update({
         status: "rejected",
-        admin_note: rejectReason || null,
+        admin_note: rejectReason,
         reviewed_by: guard.user.id,
         reviewed_at: new Date().toISOString(),
       })
       .eq("id", claimId);
     if (rejectErr) return NextResponse.json({ error: rejectErr.message }, { status: 400 });
 
+    const relatedPlace = Array.isArray(claim.guide_places) ? claim.guide_places[0] : claim.guide_places;
+    const placeName = String(relatedPlace?.name ?? "商戶");
+
+    let emailNotified = false;
     if (claim.applicant_email) {
-      const relatedPlace = Array.isArray(claim.guide_places) ? claim.guide_places[0] : claim.guide_places;
-      const placeName = String(relatedPlace?.name ?? "商戶");
       const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
-      void sendDayDayPetEmail({
+      const emailRes = await sendDayDayPetEmail({
         to: claim.applicant_email,
-        subject: `商戶認領申請更新：「${placeName}」未通過核實｜日日寵`,
+        subject: `【日日寵 DayDayPet】「${placeName}」商戶認領申請未通過核實`,
         heading: `「${placeName}」商戶認領申請未通過核實`,
         bodyLines: [
           `你好，你提交嘅「${placeName}」商戶認領申請暫未能通過核實。`,
-          ...(rejectReason ? [`備註原因：${rejectReason}`] : []),
-          "如有疑問或需要補交證明文件，歡迎隨時 WhatsApp 9359 7785 聯絡我哋，或重新提交申請。",
+          `拒絕原因：${rejectReason}`,
+          "如你有更多證明文件或需要補充資料，可登入日日寵商戶中心 →「我的認領申請」按「補資料申訴」重新提交審核，或 WhatsApp 9359 7785 聯絡我們。",
         ],
-        ctaLabel: "🏪 返回商戶中心",
+        ctaLabel: "🏪 前往商戶中心補資料申訴",
         ctaUrl: `${siteUrl}/merchant`,
-      }).catch(() => {});
+      }).catch(() => ({ ok: false }));
+      emailNotified = Boolean(emailRes?.ok);
     }
 
-    return NextResponse.json({ ok: true });
+    if (claim.user_id) {
+      await admin.from("notifications").insert({
+        user_id: claim.user_id,
+        title: `⚠️「${placeName}」商戶認領未通過核實`,
+        content: `原因：${rejectReason}｜可前往商戶中心按「補資料申訴」重新提交。`,
+        is_read: false,
+      });
+    }
+
+    return NextResponse.json({ ok: true, emailNotified });
   }
 
   if (body?.action === "update_plan") {

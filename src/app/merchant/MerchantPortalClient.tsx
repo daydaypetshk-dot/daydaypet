@@ -94,6 +94,11 @@ export default function MerchantPortalClient() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [newStoreOpen, setNewStoreOpen] = useState(false);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [appealClaim, setAppealClaim] = useState<ClaimItem | null>(null);
+  const [appealNote, setAppealNote] = useState("");
+  const [appealProofPath, setAppealProofPath] = useState("");
+  const [appealUploading, setAppealUploading] = useState(false);
+  const [appealSubmitting, setAppealSubmitting] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkNotice, setMagicLinkNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -795,25 +800,48 @@ export default function MerchantPortalClient() {
                         <div className="text-sm font-black text-slate-900">
                           {c.guide_places?.name || c.place_id}
                         </div>
-                        <span
-                          className={[
-                            "rounded-full px-3 py-1 text-xs font-black",
-                            c.status === "approved"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : c.status === "rejected"
-                                ? "bg-red-50 text-red-700"
-                                : "bg-amber-50 text-amber-800",
-                          ].join(" ")}
-                        >
-                          {c.status === "approved" ? "🟢 已批准" : c.status === "rejected" ? "🔴 已拒絕" : "🟠 審批中"}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={[
+                              "rounded-full px-3 py-1 text-xs font-black",
+                              c.status === "approved"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : c.status === "rejected"
+                                  ? "bg-red-50 text-red-700"
+                                  : "bg-amber-50 text-amber-800",
+                            ].join(" ")}
+                          >
+                            {c.status === "approved" ? "🟢 已批准" : c.status === "rejected" ? "🔴 未通過／已拒絕" : "🟠 審批中"}
+                          </span>
+                          {c.status === "rejected" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAppealClaim(c);
+                                setAppealNote("");
+                                setAppealProofPath("");
+                              }}
+                              className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 shadow-sm hover:bg-amber-400"
+                            >
+                              📝 補資料申訴
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                       <div className="mt-1 text-xs font-semibold text-slate-500">
                         聯絡人：{c.applicant_name} · {c.applicant_phone} · {c.applicant_email}
                       </div>
                       {c.admin_note ? (
-                        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-                          管理員備註：{c.admin_note}
+                        <div
+                          className={[
+                            "mt-2 rounded-xl px-3 py-2 text-xs font-bold",
+                            c.status === "rejected"
+                              ? "border border-red-200 bg-red-50 text-red-800"
+                              : "bg-slate-50 text-slate-700",
+                          ].join(" ")}
+                        >
+                          {c.status === "rejected" ? "拒絕原因：" : "管理員備註："}
+                          {c.admin_note}
                         </div>
                       ) : null}
                     </div>
@@ -1015,6 +1043,115 @@ export default function MerchantPortalClient() {
         onClose={() => setTransferModalOpen(false)}
         myPlaces={places.map((p) => ({ id: p.id, name: p.name, district: p.district || "全港" }))}
       />
+
+      {appealClaim ? (
+        <div
+          className="fixed inset-0 z-[1550] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          onClick={() => setAppealClaim(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-black/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-black text-slate-900">📝 補資料申訴 — {appealClaim.guide_places?.name || "商戶"}</h3>
+            {appealClaim.admin_note ? (
+              <div className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+                上次拒絕原因：{appealClaim.admin_note}
+              </div>
+            ) : null}
+            <div className="mt-3 space-y-3">
+              <label className="block">
+                <span className="text-xs font-black text-slate-700">補充說明／申訴資料 *</span>
+                <textarea
+                  rows={3}
+                  value={appealNote}
+                  onChange={(e) => setAppealNote(e.target.value)}
+                  placeholder="請說明補充資料（例如：已重拍清晰商業登記證、店舖電話或負責人資料）…"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+                />
+              </label>
+              <div>
+                <span className="block text-xs font-black text-slate-700">補交證明文件圖片（選填）</span>
+                <div className="mt-1 flex items-center gap-2">
+                  <label className="cursor-pointer rounded-xl bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-200">
+                    {appealUploading ? "上載中…" : "📎 上載補充證明"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        setAppealUploading(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", f);
+                          const res = await fetch("/api/merchant/proof-upload", { method: "POST", body: fd });
+                          const json = (await res.json().catch(() => null)) as { ok?: boolean; path?: string; error?: string } | null;
+                          if (!res.ok || !json?.ok || !json.path) throw new Error(json?.error || "上載失敗");
+                          setAppealProofPath(json.path);
+                        } catch (err) {
+                          setToast({ tone: "error", text: err instanceof Error ? err.message : "證明上載失敗" });
+                        } finally {
+                          setAppealUploading(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {appealProofPath ? (
+                    <span className="text-xs font-bold text-emerald-700">✅ 已上載補充證明</span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAppealClaim(null)}
+                className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={appealSubmitting || appealUploading || appealNote.trim().length < 3}
+                onClick={async () => {
+                  setAppealSubmitting(true);
+                  try {
+                    const res = await fetch("/api/merchant/claims", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        claimId: appealClaim.id,
+                        appealNote: appealNote.trim(),
+                        proofPath: appealProofPath || undefined,
+                      }),
+                    });
+                    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+                    if (!res.ok || !json?.ok) throw new Error(json?.error || "提交申訴失敗");
+                    setClaims((prev) =>
+                      prev.map((item) =>
+                        item.id === appealClaim.id
+                          ? { ...item, status: "pending", admin_note: "【申請人已提交申訴補件，待重新審核】" }
+                          : item,
+                      ),
+                    );
+                    setAppealClaim(null);
+                    setToast({ tone: "success", text: "✅ 申訴及補充資料已送返後台待處理，管理員會盡快重新審核！" });
+                  } catch (err) {
+                    setToast({ tone: "error", text: err instanceof Error ? err.message : "提交申訴失敗" });
+                  } finally {
+                    setAppealSubmitting(false);
+                  }
+                }}
+                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 shadow-sm hover:bg-amber-400 disabled:opacity-50"
+              >
+                {appealSubmitting ? "提交中…" : "📨 提交申訴重新審核"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

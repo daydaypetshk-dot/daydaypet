@@ -106,6 +106,9 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     tone: "emerald" | "amber" | "red";
     onConfirm: () => void;
   } | null>(null);
+  const [rejectModalClaim, setRejectModalClaim] = useState<AdminClaimRow | null>(null);
+  const [rejectReasonPreset, setRejectReasonPreset] = useState<string>("證明文件唔清晰");
+  const [rejectCustomNote, setRejectCustomNote] = useState<string>("");
   const [editDraft, setEditDraft] = useState({
     applicant_name: "",
     applicant_phone: "",
@@ -239,22 +242,39 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
     });
   };
 
-  const executeClaimAction = async (claim: AdminClaimRow, action: "approve_claim" | "reject_claim", label: string) => {
+  const executeClaimAction = async (
+    claim: AdminClaimRow,
+    action: "approve_claim" | "reject_claim",
+    label: string,
+    overrideNote?: string,
+  ) => {
     setBusyId(claim.id);
     try {
       const res = await fetch("/api/admin/merchant-claims", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, claimId: claim.id }),
+        body: JSON.stringify({
+          action,
+          claimId: claim.id,
+          ...(overrideNote !== undefined ? { adminNote: overrideNote } : {}),
+        }),
       });
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
         publicPhone?: string | null;
         notifyWhatsAppUrl?: string | null;
+        emailNotified?: boolean;
       } | null;
       if (!res.ok || !json?.ok) throw new Error(json?.error || `${label}失敗`);
-      showToast(`✅ 已${label}並留底審批紀錄`, "success");
+      showToast(
+        action === "reject_claim"
+          ? json.emailNotified
+            ? "✅ 已拒絕申請，原因已記錄並電郵通知申請人"
+            : "✅ 已拒絕申請並記錄原因"
+          : `✅ 已${label}並留底審批紀錄`,
+        "success",
+      );
       if (action === "approve_claim") {
         setPostApproveNotify({
           placeName: claim.guide_places?.name || "該商戶",
@@ -272,31 +292,46 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
 
   const handleClaimAction = (claim: AdminClaimRow, action: "approve_claim" | "reject_claim") => {
     if (busyId) return;
+    if (action === "reject_claim") {
+      setRejectModalClaim(claim);
+      setRejectReasonPreset("證明文件唔清晰");
+      setRejectCustomNote("");
+      return;
+    }
     const parsed = parseProofNote(claim.business_proof_note);
-    if (action === "approve_claim" && !isAllChecked(claim.id)) {
+    if (!isAllChecked(claim.id)) {
       showToast("請先逐項勾選 3 項核實清單，確認無冒認後再批准認領。");
       return;
     }
-    const label =
-      action === "approve_claim"
-        ? parsed.isDispute
-          ? "核實並轉移商戶認領"
-          : "批准認領"
-        : "拒絕申請";
+    const label = parsed.isDispute ? "核實並轉移商戶認領" : "批准認領";
     setConfirmDialog({
       title: `確認${label}？`,
-      message: `店舖：${claim.guide_places?.name || claim.place_id}\n申請人：${claim.applicant_name}（${claim.applicant_email}）\n${
-        action === "approve_claim"
-          ? "批准後系統會自動綁定商戶帳號並記錄審批留底。"
-          : "拒絕後此申請將標記為已拒絕。"
-      }`,
-      confirmLabel: action === "approve_claim" ? `✅ 確認${label}` : "✕ 確認拒絕",
-      tone: action === "approve_claim" ? "emerald" : "amber",
+      message: `店舖：${claim.guide_places?.name || claim.place_id}\n申請人：${claim.applicant_name}（${claim.applicant_email}）\n批准後系統會自動綁定商戶帳號並記錄審批留底。`,
+      confirmLabel: `✅ 確認${label}`,
+      tone: "emerald",
       onConfirm: () => {
         setConfirmDialog(null);
         void executeClaimAction(claim, action, label);
       },
     });
+  };
+
+  const handleConfirmRejectClaim = () => {
+    if (!rejectModalClaim) return;
+    const customTrim = rejectCustomNote.trim();
+    if (rejectReasonPreset === "其他" && !customTrim) {
+      showToast("選擇「其他」時請填寫具體拒絕原因。");
+      return;
+    }
+    const finalReason =
+      rejectReasonPreset === "其他"
+        ? customTrim
+        : customTrim
+          ? `${rejectReasonPreset}（${customTrim}）`
+          : rejectReasonPreset;
+    const targetClaim = rejectModalClaim;
+    setRejectModalClaim(null);
+    void executeClaimAction(targetClaim, "reject_claim", "拒絕申請", finalReason);
   };
 
   const formatTierDisplay = (tier: "free" | "pro" | "featured") =>
@@ -943,6 +978,82 @@ export default function AdminMerchantPanel({ visible, showToast }: AdminMerchant
           )}
         </div>
       </div>
+      {rejectModalClaim ? (
+        <div
+          className="fixed inset-0 z-[1550] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          onClick={() => setRejectModalClaim(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-black/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-black text-slate-900">✕ 拒絕商戶認領申請（必須填寫原因）</h3>
+            <p className="mt-1 text-xs font-semibold text-slate-600">
+              店舖：{rejectModalClaim.guide_places?.name || rejectModalClaim.place_id} · 申請人：
+              {rejectModalClaim.applicant_name}
+            </p>
+            <div className="mt-4 space-y-2">
+              <div className="text-xs font-black text-slate-700">請選擇拒絕原因 *</div>
+              {["證明文件唔清晰", "未能確認係商戶負責人", "資料唔齊", "其他"].map((reason) => (
+                <label
+                  key={reason}
+                  className={[
+                    "flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition",
+                    rejectReasonPreset === reason
+                      ? "border-red-400 bg-red-50 text-red-900"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                  ].join(" ")}
+                >
+                  <input
+                    type="radio"
+                    name="claim-reject-reason"
+                    checked={rejectReasonPreset === reason}
+                    onChange={() => setRejectReasonPreset(reason)}
+                    className="h-4 w-4 accent-red-600"
+                  />
+                  <span>{reason === "其他" ? "其他（請喺下方輸入自訂原因）" : reason}</span>
+                </label>
+              ))}
+            </div>
+            <div className="mt-3">
+              <label className="text-xs font-black text-slate-700">
+                {rejectReasonPreset === "其他" ? "自訂拒絕原因 *" : "補充說明（選填，會一併顯示及寄電郵予申請人）"}
+              </label>
+              <textarea
+                rows={3}
+                value={rejectCustomNote}
+                onChange={(e) => setRejectCustomNote(e.target.value)}
+                placeholder={
+                  rejectReasonPreset === "其他"
+                    ? "請說明具體拒絕原因…"
+                    : "例如：請補交較清晰嘅商業登記證副本或店面招牌合照…"
+                }
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+              />
+            </div>
+            <p className="mt-2 text-[11px] font-semibold text-slate-500">
+              確認拒絕後，申請人會於商戶中心見到上述原因並收到電郵通知，亦可按「補資料申訴」重新提交。
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectModalClaim(null)}
+                className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={rejectReasonPreset === "其他" && !rejectCustomNote.trim()}
+                onClick={handleConfirmRejectClaim}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-50"
+              >
+                確認拒絕並通知申請人
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {confirmDialog ? (
         <div
           className="fixed inset-0 z-[1500] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"

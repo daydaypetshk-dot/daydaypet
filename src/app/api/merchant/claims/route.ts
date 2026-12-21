@@ -207,3 +207,99 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ ok: true, claim: inserted, refCode });
 }
+
+export async function PATCH(req: NextRequest) {
+  const user = await getSignedInUserServer();
+  if (!user) return NextResponse.json({ error: "請先登入商戶帳號再提交申訴。" }, { status: 401 });
+
+  const body = (await req.json().catch(() => null)) as {
+    claimId?: string;
+    appealNote?: string;
+    proofPath?: string;
+  } | null;
+
+  const claimId = String(body?.claimId ?? "").trim();
+  const appealNote = String(body?.appealNote ?? "").trim();
+  const proofPath = String(body?.proofPath ?? "").trim();
+
+  if (!UUID_RE.test(claimId)) {
+    return NextResponse.json({ error: "無效的認領申請編號。" }, { status: 400 });
+  }
+  if (!appealNote || appealNote.length < 3) {
+    return NextResponse.json({ error: "請填寫補充說明或申訴資料（至少 3 個字）。" }, { status: 400 });
+  }
+
+  const admin = supabaseAdmin();
+  const { data: existing } = await admin
+    .from("merchant_claim_requests")
+    .select("id,user_id,applicant_email,place_id,status,business_proof_note,guide_places(name)")
+    .eq("id", claimId)
+    .maybeSingle();
+
+  if (!existing) {
+    return NextResponse.json({ error: "找不到此認領申請紀錄。" }, { status: 404 });
+  }
+
+  const userEmail = String(user.email || "").trim().toLowerCase();
+  const isOwner =
+    existing.user_id === user.id ||
+    (userEmail && String(existing.applicant_email || "").trim().toLowerCase() === userEmail);
+  if (!isOwner) {
+    return NextResponse.json({ error: "你沒有權限對此認領申請提出申訴。" }, { status: 403 });
+  }
+  if (existing.status !== "rejected") {
+    return NextResponse.json({ error: "只有被拒絕的申請先可以提交補資料申訴。" }, { status: 400 });
+  }
+
+  const nowHk = new Intl.DateTimeFormat("zh-HK", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+
+  const prevNote = String(existing.business_proof_note || "").trim();
+  const proofLine =
+    proofPath && /^claims\/[0-9a-f-]+\.(jpg|jpeg|png|webp|heic|heif)$/i.test(proofPath)
+      ? `\n補充證明檔案：${proofPath}`
+      : "";
+  const updatedProofNote = `${prevNote}\n\n【申訴補資料 ${nowHk}】\n${appealNote}${proofLine}`.trim();
+
+  const { error: updErr } = await admin
+    .from("merchant_claim_requests")
+    .update({
+      status: "pending",
+      business_proof_note: updatedProofNote,
+      admin_note: `【申請人已提交申訴補件 ${nowHk}，待重新審核】`,
+      reviewed_at: null,
+    })
+    .eq("id", claimId);
+
+  if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
+
+  const relatedPlace = Array.isArray(existing.guide_places) ? existing.guide_places[0] : existing.guide_places;
+  const placeName = String((relatedPlace as { name?: string } | null)?.name ?? "商戶");
+  const siteUrl = getCanonicalSiteUrl(req.headers.get("origin") || undefined);
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  if (botToken && chatId) {
+    const tgText = [
+      `🔄 【商戶認領申訴補件】`,
+      `商戶：${placeName}`,
+      `申請人電郵：${existing.applicant_email}`,
+      `補充說明：${appealNote}`,
+      `直達審批：${siteUrl}/admin/dashboard?tab=merchants`,
+    ].join("\n");
+    void fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text: tgText }),
+    }).catch(() => {});
+  }
+
+  return NextResponse.json({ ok: true });
+}
