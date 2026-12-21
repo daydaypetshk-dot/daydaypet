@@ -149,14 +149,20 @@ export default function SosCaseDetailModal({
           </div>
 
           <div className="max-h-[calc(85vh-3.5rem)] overflow-y-auto pt-0 md:max-h-[calc(90vh-6rem)] md:pt-6">
-            {/* Mobile-only ① Full-width Hero Photo + ② Pet Name & Breed */}
+            {/* Mobile-only ① Full-width Hero Photo (uncropped object-contain with soft blurred backdrop) + ② Pet Name & Breed */}
             <div className="md:hidden">
               {pet.photoUrl ? (
-                <div className="relative w-full bg-slate-100">
+                <div className="relative flex h-[300px] max-h-[45vh] w-full items-center justify-center overflow-hidden bg-slate-900/5">
+                  <img
+                    src={pet.photoUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                  />
                   <img
                     src={pet.photoUrl}
                     alt={pet.title}
-                    className="aspect-[4/3] max-h-[42vh] w-full object-cover"
+                    className="relative z-10 h-full w-full object-contain"
                   />
                   <div
                     style={{
@@ -357,13 +363,19 @@ export default function SosCaseDetailModal({
                   <div className="hidden md:block">
                     {pet.photoUrl ? (
                       <div
-                        className="relative overflow-hidden rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5"
+                        className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-900/5 shadow-sm ring-1 ring-black/5"
                         style={{ position: "relative" }}
                       >
                         <img
                           src={pet.photoUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                        />
+                        <img
+                          src={pet.photoUrl}
                           alt={pet.title}
-                          className="aspect-square w-full object-cover"
+                          className="relative z-10 h-full w-full object-contain"
                           loading="lazy"
                         />
                         <div
