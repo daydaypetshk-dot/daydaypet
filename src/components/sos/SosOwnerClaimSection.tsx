@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 
+import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 import { uploadPetImage, validatePetImageFile } from "@/lib/pets/image-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -29,11 +29,11 @@ export default function SosOwnerClaimSection({
   petTitle,
   showToast,
 }: SosOwnerClaimSectionProps) {
-  const router = useRouter();
   const [userChecked, setUserChecked] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [myClaim, setMyClaim] = useState<UserClaimItem | null>(null);
 
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [appealOpen, setAppealOpen] = useState(false);
   const [contactPhone, setContactPhone] = useState("");
@@ -42,23 +42,41 @@ export default function SosOwnerClaimSection({
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const fetchMyClaim = useCallback(async (): Promise<UserClaimItem | null> => {
+    try {
+      const res = await fetch(`/api/pets/owner-claims?petId=${encodeURIComponent(petId)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const json = (await res.json().catch(() => ({}))) as { claims?: UserClaimItem[] };
+      const first = json.claims?.[0] ?? null;
+      setMyClaim(first);
+      return first;
+    } catch {
+      return null;
+    }
+  }, [petId]);
+
   useEffect(() => {
     let active = true;
+    const supabase = supabaseBrowser();
+
     const init = async () => {
       try {
-        const { data } = await supabaseBrowser().auth.getUser();
+        const { data } = await supabase.auth.getUser();
         if (!active) return;
         const user = data.user;
         setLoggedIn(Boolean(user));
         setUserChecked(true);
         if (user) {
-          const res = await fetch(`/api/pets/owner-claims?petId=${encodeURIComponent(petId)}`, {
-            cache: "no-store",
-          });
+          const existing = await fetchMyClaim();
           if (!active) return;
-          if (res.ok) {
-            const json = (await res.json().catch(() => ({}))) as { claims?: UserClaimItem[] };
-            setMyClaim(json.claims?.[0] ?? null);
+          if (
+            !existing &&
+            typeof window !== "undefined" &&
+            new URLSearchParams(window.location.search).get("claimOwner") === "1"
+          ) {
+            setFormOpen(true);
           }
         }
       } catch {
@@ -66,10 +84,24 @@ export default function SosOwnerClaimSection({
       }
     };
     void init();
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      const hasUser = Boolean(session?.user);
+      setLoggedIn(hasUser);
+      if (hasUser) {
+        setAuthModalOpen(false);
+        void fetchMyClaim();
+      } else {
+        setMyClaim(null);
+      }
+    });
+
     return () => {
       active = false;
+      sub.subscription.unsubscribe();
     };
-  }, [petId]);
+  }, [petId, fetchMyClaim]);
 
   const handleUploadProof = async (file?: File) => {
     if (!file) return;
@@ -174,6 +206,11 @@ export default function SosOwnerClaimSection({
     );
   }
 
+  const returnToCaseUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/?petId=${encodeURIComponent(petId)}&claimOwner=1`
+      : `/?petId=${encodeURIComponent(petId)}&claimOwner=1`;
+
   return (
     <div className="space-y-2">
       {myClaim?.status === "rejected" ? (
@@ -200,8 +237,7 @@ export default function SosOwnerClaimSection({
           type="button"
           onClick={() => {
             if (!loggedIn) {
-              showToast("請先登入帳戶，再認領呢個尋寵個案", "error");
-              router.push(`/login?next=${encodeURIComponent(`/sos/${petId}`)}`);
+              setAuthModalOpen((v) => !v);
               return;
             }
             setFormOpen((v) => !v);
@@ -211,6 +247,42 @@ export default function SosOwnerClaimSection({
           🙋 我係主人・認領呢個個案
         </button>
       )}
+
+      {/* 未登入時直接喺個案詳情彈窗內顯示登入／註冊框，登入後自動返去同一宗個案繼續認領 */}
+      {authModalOpen && !loggedIn ? (
+        <div className="rounded-2xl border border-sky-200 bg-white p-4 shadow-md">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <div className="text-sm font-black text-slate-900">
+                🔐 請先登入或註冊，再認領「{petTitle}」
+              </div>
+              <p className="mt-0.5 text-xs font-medium text-slate-600">
+                登入後會自動留喺呢宗個案繼續填寫主人認領表格，唔會跳走。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(false)}
+              className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-200"
+            >
+              收起
+            </button>
+          </div>
+          <UnifiedAuthPanel
+            context="member"
+            redirectTo={returnToCaseUrl}
+            onSuccessLogin={async () => {
+              setLoggedIn(true);
+              setAuthModalOpen(false);
+              const existing = await fetchMyClaim();
+              if (!existing) {
+                setFormOpen(true);
+              }
+              showToast("✅ 登入成功！請繼續填寫主人認領資料。", "success");
+            }}
+          />
+        </div>
+      ) : null}
 
       {(formOpen || appealOpen) && loggedIn ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

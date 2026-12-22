@@ -387,7 +387,7 @@ export default function ShopPageClient() {
                       ) : null}
                       {sampleFeedback.needLogin ? (
                         <Link
-                          href="/login?next=/shop?tab=samples"
+                          href={`/login?next=${encodeURIComponent("/shop?tab=samples")}`}
                           className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-black text-white"
                         >
                           前往登入 →
@@ -801,7 +801,7 @@ export default function ShopPageClient() {
                       ) : null}
                       {sampleFeedback.needLogin ? (
                         <Link
-                          href="/login?next=/shop?tab=samples"
+                          href={`/login?next=${encodeURIComponent("/shop?tab=samples")}`}
                           className="mt-2 inline-block rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-black text-white"
                         >
                           立即登入會員 →
