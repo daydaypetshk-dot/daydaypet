@@ -6,6 +6,7 @@ import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import StartPmButton from "@/components/pm/StartPmButton";
 import { downloadStoryPng } from "@/components/PosterGenerator";
 import { formatHongKongDateTime, type SosCase } from "@/components/sos/SosListPrimitives";
+import SosOwnerClaimSection from "@/components/sos/SosOwnerClaimSection";
 import { getContactActionTarget } from "@/lib/pets/contact-identity";
 import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
 import { buildSosSocialPostCopy } from "@/lib/pets/social-copy";
@@ -266,7 +267,13 @@ export default function SosCaseDetailModal({
                         buttonLabel={`💬 PM 聯絡${contactTarget || "主人"}（站內私訊）`}
                         className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
                       />
-                    ) : null}
+                    ) : (
+                      <SosOwnerClaimSection
+                        petId={pet.id}
+                        petTitle={petTitle}
+                        showToast={showToast}
+                      />
+                    )}
 
                     <div className="grid grid-cols-2 gap-2">
                       <a

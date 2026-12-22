@@ -13,7 +13,9 @@ import AdminBackupPanel from "@/components/admin/AdminBackupPanel";
 import AdminGuideSubmissionsPanel from "@/components/admin/AdminGuideSubmissionsPanel";
 import AdminMerchantPanel from "@/components/admin/AdminMerchantPanel";
 import AdminPmReportsPanel from "@/components/admin/AdminPmReportsPanel";
+import AdminProductsPanel from "@/components/admin/AdminProductsPanel";
 import AdminSosApprovedShareModal from "@/components/admin/AdminSosApprovedShareModal";
+import AdminSosOwnerClaimsSection from "@/components/admin/AdminSosOwnerClaimsSection";
 import AdminSecondhandPanel from "@/components/admin/AdminSecondhandPanel";
 import AdminServicesPanel from "@/components/admin/AdminServicesPanel";
 import GooglePlacesImportPanel from "@/components/admin/GooglePlacesImportPanel";
@@ -171,6 +173,7 @@ type DashboardViewTab =
   | "scraper-jobs"
   | "guide-places"
   | "merchants"
+  | "products"
   | "adoptions"
   | "secondhand"
   | "pm-reports"
@@ -3582,6 +3585,7 @@ export default function AdminDashboardPage() {
       group: "商戶與社群",
       items: [
         { key: "merchants", label: "🏪 商戶入駐・認領與轉手" },
+        { key: "products", label: "🛍️ 市集商品與優惠券" },
         { key: "adoptions", label: "❤️ 領養審批與發佈" },
         { key: "secondhand", label: "♻️ 二手市集審批" },
         { key: "pm-reports", label: "🚩 訊息舉報處理" },
@@ -5573,6 +5577,11 @@ export default function AdminDashboardPage() {
             showToast={showToast}
           />
 
+          <AdminProductsPanel
+            visible={activeDashboardTab === "products"}
+            showToast={showToast}
+          />
+
           <AdminPmReportsPanel
             visible={activeDashboardTab === "pm-reports"}
             showToast={showToast}
@@ -6675,6 +6684,7 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className={activeDashboardTab === "board" ? "" : "hidden"}>
+          <AdminSosOwnerClaimsSection showToast={showToast} />
           <div className="mb-4 rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>

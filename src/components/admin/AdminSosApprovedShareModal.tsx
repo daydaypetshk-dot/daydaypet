@@ -5,6 +5,52 @@ import type { PetRow } from "@/lib/pets/db";
 import { getDisplayAddress } from "@/lib/pets/display";
 import { maskPhoneNumbersInText, shouldHidePetPhone } from "@/lib/pets/phone-mask";
 
+function formatPetTitle(
+  petName?: string | null,
+  breed?: string | null,
+  style: "parens" | "dot" = "parens",
+): string {
+  const name = String(petName || "").trim();
+  const cleanBreed = String(breed || "").trim();
+  if (!name && !cleanBreed) return "（未命名）";
+  if (!name) return cleanBreed;
+  if (!cleanBreed) return name;
+  const lowerName = name.toLowerCase();
+  const lowerBreed = cleanBreed.toLowerCase();
+  if (lowerName === lowerBreed || lowerName.includes(lowerBreed)) {
+    return name;
+  }
+  return style === "parens" ? `${name}（${cleanBreed}）` : `${name} · ${cleanBreed}`;
+}
+
+function formatHkLostTime(raw?: string | null): string {
+  const text = String(raw || "").trim();
+  if (!text) return "詳見個案頁面";
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) {
+    return text.replace("T", " ").slice(0, 16);
+  }
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(parsed);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const yyyy = get("year");
+  const mm = get("month");
+  const dd = get("day");
+  const hh = get("hour") === "24" ? "00" : get("hour");
+  const min = get("minute");
+  if (yyyy && mm && dd && hh && min) {
+    return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+  }
+  return text.replace("T", " ").slice(0, 16);
+}
+
 function buildShareCopy(pet: PetRow): string {
   const caseHeader =
     pet.case_type === "found_rescued"
@@ -24,14 +70,13 @@ function buildShareCopy(pet: PetRow): string {
       ? `📞 聯絡方式：${pet.phone}`
       : "📞 聯絡方式：請按下方連結查看原帖或提交目擊";
 
-  const timeText = pet.lost_time
-    ? String(pet.lost_time).replace("T", " ").slice(0, 16)
-    : "詳見個案頁面";
+  const timeText = formatHkLostTime(pet.lost_time);
+  const petDisplayTitle = formatPetTitle(pet.pet_name, pet.breed, "parens");
 
   const lines = [
     caseHeader,
     "",
-    `🐾 毛孩名字：${pet.pet_name || "（未命名）"}${pet.breed ? `（${pet.breed}）` : ""}`,
+    `🐾 毛孩：${petDisplayTitle}`,
     `📍 地點：${pet.district && !addr.includes(pet.district) ? `${pet.district} ` : ""}${addr}`,
     `⏰ 時間：${timeText}`,
     ...(cleanFeatures ? [`✨ 特徵：${cleanFeatures}`] : []),
@@ -243,14 +288,14 @@ export default function AdminSosApprovedShareModal({
       ctx.fillStyle = "#0f172a";
       ctx.font = "900 44px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif";
       ctx.fillText(
-        `${pet.pet_name || "（未命名）"}${pet.breed ? ` · ${pet.breed}` : ""}`,
+        formatPetTitle(pet.pet_name, pet.breed, "dot"),
         56,
         y,
       );
       y += 56;
 
       const addr = getDisplayAddress(pet.location, pet.manual_address) || pet.district || "香港";
-      const timeText = pet.lost_time ? String(pet.lost_time).replace("T", " ").slice(0, 16) : "詳見個案頁面";
+      const timeText = formatHkLostTime(pet.lost_time);
       const hidePhone = shouldHidePetPhone(pet);
       const cleanFeatures = hidePhone
         ? maskPhoneNumbersInText(pet.features || "")

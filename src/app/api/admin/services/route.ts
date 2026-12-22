@@ -56,7 +56,15 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, migrationPending: false, items: data ?? [] });
+  const items = (data ?? []).map((row) => {
+    const hl = Array.isArray(row.highlights) ? (row.highlights as string[]) : [];
+    const isCourse =
+      row.category === "other" &&
+      hl.some((h) => String(h).includes("寵物相關課程") || String(h).includes("寵物課程"));
+    return isCourse ? { ...row, category: "courses" } : row;
+  });
+
+  return NextResponse.json({ ok: true, migrationPending: false, items });
 }
 
 export async function POST(req: NextRequest) {
@@ -69,15 +77,19 @@ export async function POST(req: NextRequest) {
   const name = String(body.name ?? "").trim();
   if (!name) return NextResponse.json({ error: "請填寫服務商或服務名稱" }, { status: 400 });
 
-  const category = isValidPetServiceCategory(body.category) ? body.category : "other";
+  const rawCategory = isValidPetServiceCategory(body.category) ? body.category : "other";
+  const dbCategory = rawCategory === "courses" ? "other" : rawCategory;
   const service_areas = normalizeStringArray(body.service_areas);
   const highlights = normalizeStringArray(body.highlights);
+  if (rawCategory === "courses" && !highlights.includes("寵物相關課程")) {
+    highlights.unshift("寵物相關課程");
+  }
 
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("pet_services")
     .insert({
-      category,
+      category: dbCategory,
       name,
       tagline: String(body.tagline ?? "").trim() || null,
       description: String(body.description ?? "").trim() || null,
@@ -108,8 +120,14 @@ export async function PATCH(req: NextRequest) {
   if (!id) return NextResponse.json({ error: "Missing service id" }, { status: 400 });
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  let isCoursesCategory = false;
   if (body?.category !== undefined && isValidPetServiceCategory(body.category)) {
-    updates.category = body.category;
+    if (body.category === "courses") {
+      updates.category = "other";
+      isCoursesCategory = true;
+    } else {
+      updates.category = body.category;
+    }
   }
   if (body?.name !== undefined) {
     const name = String(body.name).trim();
@@ -122,7 +140,13 @@ export async function PATCH(req: NextRequest) {
     const areas = normalizeStringArray(body.service_areas);
     updates.service_areas = areas.length > 0 ? areas : ["全港適用"];
   }
-  if (body?.highlights !== undefined) updates.highlights = normalizeStringArray(body.highlights);
+  if (body?.highlights !== undefined) {
+    const hl = normalizeStringArray(body.highlights);
+    if (isCoursesCategory && !hl.includes("寵物相關課程")) {
+      hl.unshift("寵物相關課程");
+    }
+    updates.highlights = hl;
+  }
   if (body?.price_note !== undefined) updates.price_note = String(body.price_note ?? "").trim() || null;
   if (body?.phone !== undefined) updates.phone = String(body.phone ?? "").trim() || null;
   if (body?.whatsapp !== undefined) updates.whatsapp = String(body.whatsapp ?? "").trim() || null;

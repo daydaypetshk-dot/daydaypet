@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import {
-  buildWhatsAppUrl,
   PET_SERVICE_CATEGORIES,
   PET_SERVICE_CATEGORY_MAP,
   type PetServiceCategory,
@@ -13,11 +12,115 @@ import {
 import GuideSubmissionModal from "@/components/guide/GuideSubmissionModal";
 import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
-import { shareWithNativeFallback } from "@/lib/share/native-share";
+
+const BANNER_PALETTES = [
+  { gradient: "from-sky-600 via-blue-600 to-indigo-700", accent: "text-sky-700 bg-sky-50 border-sky-200" },
+  { gradient: "from-emerald-600 via-teal-600 to-cyan-700", accent: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+  { gradient: "from-violet-600 via-purple-600 to-indigo-700", accent: "text-violet-700 bg-violet-50 border-violet-200" },
+  { gradient: "from-amber-500 via-orange-500 to-rose-600", accent: "text-amber-800 bg-amber-50 border-amber-200" },
+  { gradient: "from-rose-600 via-pink-600 to-fuchsia-700", accent: "text-rose-700 bg-rose-50 border-rose-200" },
+  { gradient: "from-teal-600 via-emerald-600 to-green-700", accent: "text-teal-700 bg-teal-50 border-teal-200" },
+  { gradient: "from-indigo-600 via-blue-700 to-slate-800", accent: "text-indigo-700 bg-indigo-50 border-indigo-200" },
+  { gradient: "from-cyan-600 via-sky-600 to-blue-700", accent: "text-cyan-700 bg-cyan-50 border-cyan-200" },
+  { gradient: "from-fuchsia-600 via-purple-600 to-violet-700", accent: "text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200" },
+  { gradient: "from-orange-600 via-red-500 to-rose-600", accent: "text-orange-700 bg-orange-50 border-orange-200" },
+] as const;
+
+function pickBannerPalette(seed: string) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return BANNER_PALETTES[hash % BANNER_PALETTES.length];
+}
+
+function splitServiceDisplayTitle(rawName: string): { eyebrow: string | null; mainTitle: string } {
+  const clean = String(rawName || "").trim();
+  const sepMatch = clean.match(/^(.+?)\s*(?:—|－|｜|\|)\s*(.+)$/);
+  if (sepMatch && sepMatch[1].trim().length >= 2 && sepMatch[2].trim().length >= 2) {
+    return { eyebrow: sepMatch[1].trim(), mainTitle: sepMatch[2].trim() };
+  }
+  return { eyebrow: null, mainTitle: clean };
+}
+
+function ServiceBannerMotif({ category }: { category: PetServiceCategory }) {
+  if (category === "insurance") {
+    return (
+      <svg
+        viewBox="0 0 120 120"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-3 -bottom-3 h-28 w-28 text-white/15"
+      >
+        <path
+          d="M60 10L100 26V58C100 84 82 103 60 112C38 103 20 84 20 58V26L60 10Z"
+          fill="currentColor"
+        />
+        <circle cx="48" cy="52" r="5" fill="white" fillOpacity="0.4" />
+        <circle cx="60" cy="45" r="5.5" fill="white" fillOpacity="0.4" />
+        <circle cx="72" cy="52" r="5" fill="white" fillOpacity="0.4" />
+        <path
+          d="M47 70C47 63 53 59 60 59C67 59 73 63 73 70C73 75 68 78 60 78C52 78 47 75 47 70Z"
+          fill="white"
+          fillOpacity="0.4"
+        />
+      </svg>
+    );
+  }
+  if (category === "courses") {
+    return (
+      <svg
+        viewBox="0 0 120 120"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-3 -bottom-3 h-28 w-28 text-white/15"
+      >
+        <path d="M60 20L110 44L60 68L10 44L60 20Z" fill="currentColor" />
+        <path
+          d="M28 56V82C28 90 42 98 60 98C78 98 92 90 92 82V56L60 72L28 56Z"
+          fill="currentColor"
+        />
+        <rect x="98" y="48" width="6" height="36" rx="3" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (category === "transport") {
+    return (
+      <svg
+        viewBox="0 0 120 120"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-2 -bottom-3 h-28 w-28 text-white/15"
+      >
+        <path
+          d="M24 64L34 40C36 35 41 32 47 32H73C79 32 84 35 86 40L96 64V88C96 92 93 95 89 95H84C80 95 77 92 77 88V84H43V88C43 92 40 95 36 95H31C27 95 24 92 24 88V64Z"
+          fill="currentColor"
+        />
+        <circle cx="38" cy="72" r="6" fill="white" fillOpacity="0.45" />
+        <circle cx="82" cy="72" r="6" fill="white" fillOpacity="0.45" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute -right-3 -bottom-3 h-28 w-28 text-white/15"
+    >
+      <circle cx="38" cy="46" r="11" fill="currentColor" />
+      <circle cx="60" cy="34" r="12" fill="currentColor" />
+      <circle cx="82" cy="46" r="11" fill="currentColor" />
+      <path
+        d="M32 76C32 62 45 54 60 54C75 54 88 62 88 76C88 88 78 96 60 96C42 96 32 88 32 76Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
 
 export default function ServicesPageClient() {
   const [items, setItems] = useState<PetServiceItem[]>([]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [migrationPending, setMigrationPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -254,70 +357,107 @@ export default function ServicesPageClient() {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredItems.map((item) => {
                 const cat = PET_SERVICE_CATEGORY_MAP[item.category] ?? PET_SERVICE_CATEGORY_MAP.other;
-                const waUrl = buildWhatsAppUrl(item.whatsapp, item.name);
+                const palette = pickBannerPalette(`${item.id}:${item.name}`);
+                const { eyebrow, mainTitle } = splitServiceDisplayTitle(item.name);
+                const visibleHighlights = (item.highlights || [])
+                  .map((h) => String(h || "").trim())
+                  .filter((h) => h && h !== "寵物相關課程" && h !== "寵物課程")
+                  .slice(0, 3);
+
                 return (
                   <article
                     key={item.id}
                     className={[
-                      "flex flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
+                      "group flex flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg",
                       item.is_featured
                         ? "border-amber-300 ring-2 ring-amber-200/70"
-                        : "border-slate-200/80",
+                        : "border-slate-200/90",
                     ].join(" ")}
                   >
-                    {item.image_url && (
-                      <div className="relative h-44 w-full overflow-hidden bg-slate-100">
-                        <img
-                          src={item.image_url}
-                          alt={item.name}
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                        {item.is_featured && (
-                          <span className="absolute left-3 top-3 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-black text-white shadow">
-                            ⭐ 精選推薦
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    {/* 彩色頂部橫額（自家圖案，唔用第三方公司 logo） */}
+                    <Link
+                      href={`/services/${encodeURIComponent(item.id)}`}
+                      className={[
+                        "relative block overflow-hidden bg-gradient-to-br px-5 py-5 text-white",
+                        palette.gradient,
+                      ].join(" ")}
+                    >
+                      <ServiceBannerMotif category={item.category} />
 
-                    <div className="flex flex-1 flex-col p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-extrabold text-sky-700 ring-1 ring-sky-200/70">
+                      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-xs font-black text-white backdrop-blur-sm">
                           <span>{cat.icon}</span>
                           <span>{cat.shortLabel}</span>
                         </span>
-                        {!item.image_url && item.is_featured && (
-                          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-black text-amber-800">
-                            ⭐ 精選推薦
+                        {item.is_featured && (
+                          <span className="rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950 shadow-sm">
+                            ⭐ 精選
                           </span>
                         )}
                       </div>
 
-                      <Link
-                        href={`/services/${encodeURIComponent(item.id)}`}
-                        className="mt-3 block text-lg font-black text-slate-900 transition hover:text-sky-700"
-                      >
-                        {item.name}
-                      </Link>
+                      <div className="relative z-10 mt-3.5">
+                        {eyebrow ? (
+                          <div className="text-xs font-extrabold tracking-wide text-white/85">
+                            {eyebrow}
+                          </div>
+                        ) : null}
+                        <h2 className="mt-0.5 text-xl font-black leading-snug text-white drop-shadow-sm">
+                          {mainTitle}
+                        </h2>
+                        {item.tagline ? (
+                          <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-relaxed text-white/90">
+                            {item.tagline}
+                          </p>
+                        ) : null}
+                      </div>
+                    </Link>
 
-                      <div className="mt-3 space-y-1.5 text-sm font-semibold text-slate-600">
-                        {item.service_areas && item.service_areas.length > 0 && (
+                    {/* 卡片主體：2-3 項重點資料 + 地區 + 入詳情頁按鈕 */}
+                    <div className="flex flex-1 flex-col p-5">
+                      {visibleHighlights.length > 0 ? (
+                        <ul className="space-y-2 text-sm font-semibold text-slate-700">
+                          {visibleHighlights.map((hl, idx) => (
+                            <li key={idx} className="flex items-start gap-2 leading-snug">
+                              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-black text-emerald-700">
+                                ✓
+                              </span>
+                              <span>{hl}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+
+                      <div
+                        className={[
+                          "space-y-1.5 text-sm font-semibold text-slate-600",
+                          visibleHighlights.length > 0 ? "mt-3.5 border-t border-slate-100 pt-3" : "",
+                        ].join(" ")}
+                      >
+                        {item.price_note ? (
+                          <div className="flex items-start gap-1.5 text-slate-800">
+                            <span className="shrink-0">💰</span>
+                            <span className="font-bold">{item.price_note}</span>
+                          </div>
+                        ) : null}
+                        {item.service_areas && item.service_areas.length > 0 ? (
                           <div className="flex items-start gap-1.5">
                             <span className="shrink-0">📍</span>
                             <span>{item.service_areas.join("・")}</span>
                           </div>
-                        )}
+                        ) : null}
                       </div>
 
                       <div className="mt-auto pt-4">
                         <Link
                           href={`/services/${encodeURIComponent(item.id)}`}
-                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700"
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-sky-700"
                         >
-                          {item.category === "insurance"
-                            ? "📄 查看詳情與聯絡方法 →"
-                            : "📄 查看詳情、聯絡及評論 →"}
+                          {item.category === "courses"
+                            ? "🎓 查看課程詳情與聯絡 →"
+                            : item.category === "insurance"
+                              ? "📄 查看保障詳情與聯絡 →"
+                              : "📄 查看詳情、聯絡及評論 →"}
                         </Link>
                       </div>
                     </div>

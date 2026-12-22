@@ -408,7 +408,7 @@ export default function AdminServicesPanel({ visible, showToast }: AdminServices
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">收費參考</label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">收費／學費參考（選填，可隨時修改）</label>
                 <input
                   type="text"
                   value={form.price_note}
@@ -419,7 +419,7 @@ export default function AdminServicesPanel({ visible, showToast }: AdminServices
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-bold text-slate-700">
-                  賣點標籤（以逗號分隔）
+                  重點資料（以逗號分隔，頭 2–3 項顯示喺服務卡彩色橫額下面；請只填官方已核實資料）
                 </label>
                 <input
                   type="text"
