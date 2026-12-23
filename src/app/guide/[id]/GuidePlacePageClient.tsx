@@ -162,7 +162,49 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
           </button>
         </div>
 
-        <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          {/* Hero Photo at the very top (only when place has photo; uncropped object-contain + blurred same-image backdrop) */}
+          {primaryImage ? (
+            <div className="bg-slate-900/5">
+              <div className="relative flex h-[280px] max-h-[48vh] w-full items-center justify-center overflow-hidden sm:h-[380px] md:h-[440px]">
+                <img
+                  src={primaryImage}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                />
+                <img
+                  src={primaryImage}
+                  alt={place.name}
+                  className="relative z-10 h-full w-full object-contain"
+                />
+              </div>
+              {place.image_urls.length > 1 ? (
+                <div className="flex gap-2 overflow-x-auto border-b border-slate-100 bg-white px-5 py-3 sm:px-8">
+                  {place.image_urls.map((img, idx) => (
+                    <button
+                      key={img}
+                      type="button"
+                      onClick={() => setSelectedImg(idx)}
+                      className={[
+                        "h-16 w-20 shrink-0 overflow-hidden rounded-xl ring-2 transition",
+                        idx === selectedImg ? "ring-orange-500" : "ring-transparent opacity-75 hover:opacity-100",
+                      ].join(" ")}
+                    >
+                      <img src={img} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {!claimed && !isPublicPark ? (
+                <div className="border-b border-slate-100 bg-white px-5 py-2 text-[11px] font-medium text-slate-500 sm:px-8">
+                  相片整理自公開來源；商戶如欲更換或刪除相片，歡迎 WhatsApp 9359 7785 聯絡我們。
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="p-5 sm:p-8">
           <h1 className="text-2xl font-black leading-tight text-slate-900 sm:text-3xl">
             {place.name}
           </h1>
@@ -270,7 +312,7 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
             </div>
           ) : null}
 
-          <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="mt-6 space-y-4">
             <div className="space-y-4">
               <div className="space-y-3 rounded-2xl bg-slate-50 p-4 text-sm font-medium text-slate-800">
                 <div>
@@ -438,46 +480,6 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                 </div>
               ) : null}
             </div>
-
-            <div>
-              {primaryImage ? (
-                <div className="space-y-2.5">
-                  <div className="overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-black/5">
-                    <img
-                      src={primaryImage}
-                      alt={place.name}
-                      className="aspect-[4/3] w-full object-cover"
-                    />
-                  </div>
-                  {!claimed && !isPublicPark ? (
-                    <div className="text-[11px] font-medium text-slate-500">
-                      相片整理自公開來源；商戶如欲更換或刪除相片，歡迎 WhatsApp 9359 7785 聯絡我們。
-                    </div>
-                  ) : null}
-                  {place.image_urls.length > 1 ? (
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {place.image_urls.map((img, idx) => (
-                        <button
-                          key={img}
-                          type="button"
-                          onClick={() => setSelectedImg(idx)}
-                          className={[
-                            "h-16 w-20 shrink-0 overflow-hidden rounded-xl ring-2 transition",
-                            idx === selectedImg ? "ring-orange-500" : "ring-transparent opacity-75 hover:opacity-100",
-                          ].join(" ")}
-                        >
-                          <img src={img} alt="" className="h-full w-full object-cover" />
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-bold text-slate-400">
-                  暫無相片
-                </div>
-              )}
-            </div>
           </div>
 
           <GuidePlaceShopSection
@@ -514,6 +516,7 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
               onToggleOpen={() => setClaimOpen((prev) => !prev)}
             />
           ) : null}
+          </div>
         </article>
       </main>
       <SiteFooter />

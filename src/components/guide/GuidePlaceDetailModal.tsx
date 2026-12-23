@@ -118,13 +118,79 @@ export default function GuidePlaceDetailModal({
           className="relative z-50 mx-auto flex w-full max-h-[85vh] md:max-h-[90vh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="shrink-0 bg-white pb-3 border-b border-gray-100 pt-4 md:pt-5">
-            <div className="px-4 md:px-6 flex items-start justify-between gap-4">
-              <div className="min-w-0 pr-6">
-                <div className="text-2xl sm:text-[2.1rem] font-black leading-tight text-gray-900">
+          {/* Compact header bar: on mobile keep minimal so photo sits right at top; full title+badges sit below photo */}
+          <div className="shrink-0 border-b border-gray-100 bg-white py-2.5 md:py-3.5">
+            <div className="flex items-center justify-between gap-3 px-4 md:px-6">
+              <div className="min-w-0 truncate text-base font-black text-gray-900 md:text-lg">
+                {place.category_icon} {place.title}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="關閉彈窗"
+                className="shrink-0 rounded-full p-2 text-gray-500 transition-colors hover:bg-slate-100 hover:text-gray-800"
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {/* Hero Photo at the very top (only when place has photo; uncropped object-contain + blurred same-image backdrop) */}
+            {primaryImageUrl ? (
+              <div className="bg-slate-900/5">
+                <div className="relative flex h-[280px] max-h-[44vh] w-full items-center justify-center overflow-hidden sm:h-[360px] md:h-[400px]">
+                  <img
+                    src={primaryImageUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                  />
+                  <img
+                    src={primaryImageUrl}
+                    alt={place.title}
+                    className="relative z-10 h-full w-full object-contain"
+                  />
+                </div>
+                {imageUrls.length > 1 ? (
+                  <div className="flex gap-2 overflow-x-auto border-b border-slate-100 bg-white px-4 py-2.5 md:px-6">
+                    {imageUrls.map((url, index) => (
+                      <button
+                        key={`${place.id}-gallery-${index}`}
+                        type="button"
+                        onClick={() => setSelectedImageIndex(index)}
+                        className={[
+                          "h-14 w-16 shrink-0 overflow-hidden rounded-xl border bg-slate-50 transition",
+                          safeSelectedIndex === index
+                            ? "border-emerald-500 ring-2 ring-emerald-200"
+                            : "border-slate-200 opacity-75 hover:opacity-100",
+                        ].join(" ")}
+                        aria-label={`查看第 ${index + 1} 張相片`}
+                        aria-pressed={safeSelectedIndex === index}
+                      >
+                        <img
+                          src={url}
+                          alt={`${place.title} 相片 ${index + 1}`}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="px-4 pb-10 pt-4 md:px-6 md:pt-5">
+              {/* Place title + badges */}
+              <div className="mb-4">
+                <div className="text-2xl font-black leading-tight text-gray-900 sm:text-3xl">
                   {place.title}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   {featured ? (
                     <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-black text-slate-950 shadow-sm">
                       👑 精選推薦商戶
@@ -198,22 +264,7 @@ export default function GuidePlaceDetailModal({
                   ) : null}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="關閉彈窗"
-                className="p-2 text-gray-500 hover:text-gray-800 transition-colors shrink-0"
-              >
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto pt-4 md:pt-5">
-            <div className="px-4 pb-10 md:px-6">
               {(meta.isTemporarilyClosed || meta.temporaryNotice) ? (
                 <div
                   className={[
@@ -239,7 +290,7 @@ export default function GuidePlaceDetailModal({
                   )}
                 </div>
               ) : null}
-              <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
+              <div className="space-y-4">
                 <div className="space-y-4">
                   <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
                     <div className="text-base font-medium text-slate-800">
@@ -466,54 +517,6 @@ export default function GuidePlaceDetailModal({
                     placeId={place.id}
                     placeName={place.title}
                   />
-                </div>
-
-                <div>
-                  {primaryImageUrl ? (
-                    <div className="space-y-3">
-                      <div className="relative overflow-hidden rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5">
-                        <img
-                          src={primaryImageUrl}
-                          alt={place.title}
-                          className="aspect-[4/3] w-full object-cover md:aspect-square"
-                          loading="lazy"
-                        />
-                      </div>
-                      {imageUrls.length > 1 ? (
-                        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm ring-1 ring-black/5">
-                          <div className="mb-2 text-xs font-black text-slate-500">相片集</div>
-                          <div className="grid grid-cols-4 gap-2">
-                            {imageUrls.map((url, index) => (
-                              <button
-                                key={`${place.id}-gallery-${index}`}
-                                type="button"
-                                onClick={() => setSelectedImageIndex(index)}
-                                className={[
-                                  "overflow-hidden rounded-xl border bg-slate-50 transition",
-                                  safeSelectedIndex === index
-                                    ? "border-emerald-500 ring-2 ring-emerald-200"
-                                    : "border-slate-200 hover:border-slate-300",
-                                ].join(" ")}
-                                aria-label={`查看第 ${index + 1} 張相片`}
-                                aria-pressed={safeSelectedIndex === index}
-                              >
-                                <img
-                                  src={url}
-                                  alt={`${place.title} 相片 ${index + 1}`}
-                                  className="aspect-square w-full object-cover"
-                                  loading="lazy"
-                                />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5 md:aspect-square">
-                      暫無相片
-                    </div>
-                  )}
                 </div>
               </div>
 
