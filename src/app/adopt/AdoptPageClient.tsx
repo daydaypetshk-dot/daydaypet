@@ -825,15 +825,24 @@ export default function AdoptPageClient() {
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto">
               {selectedPet.image_url ? (
-                <img
-                  src={selectedPet.image_url}
-                  alt={selectedPet.pet_name}
-                  className="mb-4 max-h-80 w-full rounded-2xl object-cover"
-                />
+                <div className="relative flex h-[280px] max-h-[45vh] w-full items-center justify-center overflow-hidden bg-slate-900/5 sm:h-[340px]">
+                  <img
+                    src={selectedPet.image_url}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                  />
+                  <img
+                    src={selectedPet.image_url}
+                    alt={selectedPet.pet_name}
+                    className="relative z-10 h-full w-full object-contain"
+                  />
+                </div>
               ) : null}
 
+              <div className="p-5 sm:p-6">
               <div className="flex flex-wrap gap-2">
                 {selectedPet.organization_name ? (
                   <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-black text-rose-800 ring-1 ring-rose-200">
@@ -942,6 +951,7 @@ export default function AdoptPageClient() {
                     </button>
                   </>
                 ) : null}
+              </div>
               </div>
             </div>
           </div>

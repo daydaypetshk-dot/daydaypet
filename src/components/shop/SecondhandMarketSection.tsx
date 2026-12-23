@@ -577,15 +577,24 @@ export default function SecondhandMarketSection() {
                 ✕
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto">
               {selectedItem.image_url ? (
-                <img
-                  src={selectedItem.image_url}
-                  alt={selectedItem.title}
-                  className="mb-4 max-h-72 w-full rounded-2xl object-cover"
-                />
+                <div className="relative flex h-[280px] max-h-[45vh] w-full items-center justify-center overflow-hidden bg-slate-900/5 sm:h-[340px]">
+                  <img
+                    src={selectedItem.image_url}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                  />
+                  <img
+                    src={selectedItem.image_url}
+                    alt={selectedItem.title}
+                    className="relative z-10 h-full w-full object-contain"
+                  />
+                </div>
               ) : null}
 
+              <div className="p-5 sm:p-6">
               <div className="text-2xl font-black text-emerald-700">
                 {selectedItem.is_free
                   ? "🎁 免費轉贈"
@@ -656,6 +665,7 @@ export default function SecondhandMarketSection() {
                     </button>
                   </>
                 ) : null}
+              </div>
               </div>
             </div>
           </div>

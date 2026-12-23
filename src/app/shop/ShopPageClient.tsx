@@ -675,39 +675,64 @@ export default function ShopPageClient() {
             className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white shadow-2xl ring-1 ring-black/10"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
-              {selectedProduct.image_url ? (
+            {selectedProduct.image_url ? (
+              <div className="relative flex h-[280px] max-h-[45vh] w-full items-center justify-center overflow-hidden bg-slate-900/5 sm:h-[340px]">
+                <img
+                  src={selectedProduct.image_url}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-xl"
+                />
                 <img
                   src={selectedProduct.image_url}
                   alt={selectedProduct.title}
-                  className="h-full w-full object-cover"
+                  className="relative z-10 h-full w-full object-contain"
                 />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-orange-50/70 text-6xl">
-                  {selectedProduct.place.category_icon || "🛍️"}
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  aria-label="關閉商品詳情"
+                  className="absolute right-3 top-3 z-20 rounded-full bg-white/90 px-3 py-1.5 text-xs font-black text-slate-800 shadow-md hover:bg-white"
+                >
+                  ✕ 關閉
+                </button>
+                <div className="absolute left-3 top-3 z-20 flex flex-wrap gap-1.5">
+                  {selectedProduct.isFeaturedPriority ? (
+                    <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
+                      👑 精選置頂
+                    </span>
+                  ) : null}
+                  {selectedProduct.badge_text ? (
+                    <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-black text-white shadow-sm">
+                      {selectedProduct.badge_text}
+                    </span>
+                  ) : null}
                 </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setSelectedProduct(null)}
-                aria-label="關閉商品詳情"
-                className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-xs font-black text-slate-800 shadow-md hover:bg-white"
-              >
-                ✕ 關閉
-              </button>
-              <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-                {selectedProduct.isFeaturedPriority ? (
-                  <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
-                    👑 精選置頂
-                  </span>
-                ) : null}
-                {selectedProduct.badge_text ? (
-                  <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-black text-white shadow-sm">
-                    {selectedProduct.badge_text}
-                  </span>
-                ) : null}
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 sm:px-6">
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedProduct.isFeaturedPriority ? (
+                    <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
+                      👑 精選置頂
+                    </span>
+                  ) : null}
+                  {selectedProduct.badge_text ? (
+                    <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-black text-white shadow-sm">
+                      {selectedProduct.badge_text}
+                    </span>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  aria-label="關閉商品詳情"
+                  className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-800 hover:bg-slate-200"
+                >
+                  ✕ 關閉
+                </button>
+              </div>
+            )}
 
             <div className="p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500">
