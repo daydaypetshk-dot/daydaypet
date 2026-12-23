@@ -118,10 +118,10 @@ export default function GuidePlaceDetailModal({
           className="relative z-50 mx-auto flex w-full max-h-[85vh] md:max-h-[90vh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Compact header bar: on mobile keep minimal so photo sits right at top; full title+badges sit below photo */}
-          <div className="shrink-0 border-b border-gray-100 bg-white py-2.5 md:py-3.5">
-            <div className="flex items-center justify-between gap-3 px-4 md:px-6">
-              <div className="min-w-0 truncate text-base font-black text-gray-900 md:text-lg">
+          {/* Mobile compact header bar (md:hidden) */}
+          <div className="shrink-0 border-b border-gray-100 bg-white py-2.5 md:hidden">
+            <div className="flex items-center justify-between gap-3 px-4">
+              <div className="min-w-0 truncate text-base font-black text-gray-900">
                 {place.category_icon} {place.title}
               </div>
               <button
@@ -138,11 +138,106 @@ export default function GuidePlaceDetailModal({
             </div>
           </div>
 
+          {/* Desktop original header bar (hidden md:block) */}
+          <div className="hidden shrink-0 border-b border-gray-100 bg-white pb-3 pt-5 md:block">
+            <div className="flex items-start justify-between gap-4 px-6">
+              <div className="min-w-0 pr-6">
+                <div className="text-[2.1rem] font-black leading-tight text-gray-900">
+                  {place.title}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {featured ? (
+                    <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-black text-slate-950 shadow-sm">
+                      👑 精選推薦商戶
+                    </span>
+                  ) : null}
+                  {claimed ? (
+                    <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-black text-white shadow-sm">
+                      ✅ 已認證商戶
+                    </span>
+                  ) : null}
+                  {meta.is24hEmergency ? (
+                    <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white shadow-sm">
+                      🚑 24 小時急症服務
+                    </span>
+                  ) : null}
+                  {meta.isTemporarilyClosed ? (
+                    <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white shadow-sm">
+                      🚧 暫時關閉
+                    </span>
+                  ) : meta.temporaryNotice ? (
+                    <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-black text-white shadow-sm">
+                      ⚠️ 特別通告
+                    </span>
+                  ) : null}
+                  {meta.rating != null ? (
+                    <a
+                      href={googleMapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                    >
+                      Google 評分 ⭐ {meta.rating.toFixed(1)}
+                      {meta.reviewCount != null ? ` · ${meta.reviewCount} 則` : ""}
+                    </a>
+                  ) : null}
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800 ring-1 ring-emerald-200">
+                    {platformSummary && platformSummary.averageRating != null
+                      ? `🐾 日日寵評分 ⭐ ${platformSummary.averageRating.toFixed(1)} · ${platformSummary.count} 則`
+                      : "🐾 日日寵評分 · 暫無評價"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCorrectionOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-200 hover:text-slate-900"
+                    title="發現地址、營業時間、電話有誤或已結業？按此建議更正"
+                  >
+                    ✏️ 建議更正資料
+                  </button>
+                  {!isPublicPark ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClaimOpen(true);
+                        window.setTimeout(() => {
+                          document.getElementById(`claim-section-${place.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }, 60);
+                      }}
+                      className={
+                        claimed
+                          ? "inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1 text-xs font-black text-rose-700 ring-1 ring-rose-200 transition hover:bg-rose-100"
+                          : "inline-flex items-center gap-1 rounded-full bg-orange-500 px-3 py-1 text-xs font-black text-white shadow-sm transition hover:bg-orange-600"
+                      }
+                      title={
+                        claimed
+                          ? "如懷疑貴店已被他人冒認認領，按此提交證明申請奪回管理權"
+                          : "你是呢間商戶嘅店主或負責人？免費認領即可自助更新資料及回覆評論"
+                      }
+                    >
+                      {claimed ? "🚨 申訴／奪回認領" : "🏪 店主？免費認領"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="關閉彈窗"
+                className="shrink-0 p-2 text-gray-500 transition-colors hover:text-gray-800"
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {/* Hero Photo at the very top (only when place has photo; uncropped object-contain + blurred same-image backdrop) */}
+            {/* Mobile-only Hero Photo at the very top (only when place has photo; uncropped object-contain + blurred backdrop) */}
             {primaryImageUrl ? (
-              <div className="bg-slate-900/5">
-                <div className="relative flex h-[280px] max-h-[44vh] w-full items-center justify-center overflow-hidden sm:h-[360px] md:h-[400px]">
+              <div className="bg-slate-900/5 md:hidden">
+                <div className="relative flex h-[280px] max-h-[44vh] w-full items-center justify-center overflow-hidden sm:h-[340px]">
                   <img
                     src={primaryImageUrl}
                     alt=""
@@ -156,10 +251,10 @@ export default function GuidePlaceDetailModal({
                   />
                 </div>
                 {imageUrls.length > 1 ? (
-                  <div className="flex gap-2 overflow-x-auto border-b border-slate-100 bg-white px-4 py-2.5 md:px-6">
+                  <div className="flex gap-2 overflow-x-auto border-b border-slate-100 bg-white px-4 py-2.5">
                     {imageUrls.map((url, index) => (
                       <button
-                        key={`${place.id}-gallery-${index}`}
+                        key={`${place.id}-mobile-gallery-${index}`}
                         type="button"
                         onClick={() => setSelectedImageIndex(index)}
                         className={[
@@ -185,8 +280,8 @@ export default function GuidePlaceDetailModal({
             ) : null}
 
             <div className="px-4 pb-10 pt-4 md:px-6 md:pt-5">
-              {/* Place title + badges */}
-              <div className="mb-4">
+              {/* Mobile-only title + badges below photo */}
+              <div className="mb-4 md:hidden">
                 <div className="text-2xl font-black leading-tight text-gray-900 sm:text-3xl">
                   {place.title}
                 </div>
@@ -290,7 +385,7 @@ export default function GuidePlaceDetailModal({
                   )}
                 </div>
               ) : null}
-              <div className="space-y-4">
+              <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
                 <div className="space-y-4">
                   <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
                     <div className="text-base font-medium text-slate-800">
@@ -517,6 +612,55 @@ export default function GuidePlaceDetailModal({
                     placeId={place.id}
                     placeName={place.title}
                   />
+                </div>
+
+                {/* Desktop original right-column photo gallery (hidden on mobile where photo is at top) */}
+                <div className="hidden md:block">
+                  {primaryImageUrl ? (
+                    <div className="space-y-3">
+                      <div className="relative overflow-hidden rounded-2xl bg-slate-100 shadow-sm ring-1 ring-black/5">
+                        <img
+                          src={primaryImageUrl}
+                          alt={place.title}
+                          className="aspect-square w-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                      {imageUrls.length > 1 ? (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm ring-1 ring-black/5">
+                          <div className="mb-2 text-xs font-black text-slate-500">相片集</div>
+                          <div className="grid grid-cols-4 gap-2">
+                            {imageUrls.map((url, index) => (
+                              <button
+                                key={`${place.id}-desktop-gallery-${index}`}
+                                type="button"
+                                onClick={() => setSelectedImageIndex(index)}
+                                className={[
+                                  "overflow-hidden rounded-xl border bg-slate-50 transition",
+                                  safeSelectedIndex === index
+                                    ? "border-emerald-500 ring-2 ring-emerald-200"
+                                    : "border-slate-200 hover:border-slate-300",
+                                ].join(" ")}
+                                aria-label={`查看第 ${index + 1} 張相片`}
+                                aria-pressed={safeSelectedIndex === index}
+                              >
+                                <img
+                                  src={url}
+                                  alt={`${place.title} 相片 ${index + 1}`}
+                                  className="aspect-square w-full object-cover"
+                                  loading="lazy"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-slate-100 text-sm font-semibold text-slate-500 shadow-sm ring-1 ring-black/5">
+                      暫無相片
+                    </div>
+                  )}
                 </div>
               </div>
 
