@@ -205,7 +205,7 @@ export default function ServicesPageClient() {
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
                 集中整理唔需要去門市、全港通用或上門預約嘅毛孩服務——包括
-                <strong className="font-bold text-slate-800"> 寵物保險、寵物 Call 車及專車、上門保姆遛狗、上門美容訓練、寵物移民代辦及寵物相關課程</strong>
+                <strong className="font-bold text-slate-800"> 寵物保險、寵物 Call 車及專車、上門保姆遛狗、上門美容訓練、寵物移民代辦、寵物相關課程及寵物傳心</strong>
                 ，入詳情頁即可睇齊聯絡方法、報價同街坊評論。
               </p>
             </div>
@@ -361,7 +361,13 @@ export default function ServicesPageClient() {
                 const { eyebrow, mainTitle } = splitServiceDisplayTitle(item.name);
                 const visibleHighlights = (item.highlights || [])
                   .map((h) => String(h || "").trim())
-                  .filter((h) => h && h !== "寵物相關課程" && h !== "寵物課程")
+                  .filter(
+                    (h) =>
+                      h &&
+                      h !== "寵物相關課程" &&
+                      h !== "寵物課程" &&
+                      h !== "寵物傳心",
+                  )
                   .slice(0, 3);
 
                 return (

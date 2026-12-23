@@ -61,7 +61,11 @@ export async function GET() {
     const isCourse =
       row.category === "other" &&
       hl.some((h) => String(h).includes("寵物相關課程") || String(h).includes("寵物課程"));
-    return isCourse ? { ...row, category: "courses" } : row;
+    if (isCourse) return { ...row, category: "courses" };
+    const isPetComm =
+      row.category === "other" && hl.some((h) => String(h).trim() === "寵物傳心");
+    if (isPetComm) return { ...row, category: "pet-communication" };
+    return row;
   });
 
   return NextResponse.json({ ok: true, migrationPending: false, items });
@@ -78,11 +82,15 @@ export async function POST(req: NextRequest) {
   if (!name) return NextResponse.json({ error: "請填寫服務商或服務名稱" }, { status: 400 });
 
   const rawCategory = isValidPetServiceCategory(body.category) ? body.category : "other";
-  const dbCategory = rawCategory === "courses" ? "other" : rawCategory;
+  const dbCategory =
+    rawCategory === "courses" || rawCategory === "pet-communication" ? "other" : rawCategory;
   const service_areas = normalizeStringArray(body.service_areas);
   const highlights = normalizeStringArray(body.highlights);
   if (rawCategory === "courses" && !highlights.includes("寵物相關課程")) {
     highlights.unshift("寵物相關課程");
+  }
+  if (rawCategory === "pet-communication" && !highlights.includes("寵物傳心")) {
+    highlights.unshift("寵物傳心");
   }
 
   const admin = supabaseAdmin();
@@ -121,10 +129,14 @@ export async function PATCH(req: NextRequest) {
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   let isCoursesCategory = false;
+  let isPetCommCategory = false;
   if (body?.category !== undefined && isValidPetServiceCategory(body.category)) {
     if (body.category === "courses") {
       updates.category = "other";
       isCoursesCategory = true;
+    } else if (body.category === "pet-communication") {
+      updates.category = "other";
+      isPetCommCategory = true;
     } else {
       updates.category = body.category;
     }
@@ -144,6 +156,9 @@ export async function PATCH(req: NextRequest) {
     const hl = normalizeStringArray(body.highlights);
     if (isCoursesCategory && !hl.includes("寵物相關課程")) {
       hl.unshift("寵物相關課程");
+    }
+    if (isPetCommCategory && !hl.includes("寵物傳心")) {
+      hl.unshift("寵物傳心");
     }
     updates.highlights = hl;
   }

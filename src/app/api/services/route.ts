@@ -21,7 +21,13 @@ export async function GET(req: NextRequest) {
     .order("created_at", { ascending: false })
     .limit(200);
 
-  if (category && category !== "all" && category !== "courses" && isValidPetServiceCategory(category)) {
+  if (
+    category &&
+    category !== "all" &&
+    category !== "courses" &&
+    category !== "pet-communication" &&
+    isValidPetServiceCategory(category)
+  ) {
     query = query.eq("category", category);
   }
 
@@ -37,10 +43,15 @@ export async function GET(req: NextRequest) {
   let items = (data ?? []).map((item) => {
     const hl = Array.isArray(item.highlights) ? item.highlights.map(String) : [];
     const isCourse = item.category === "courses" || hl.includes("寵物相關課程");
-    return isCourse ? { ...item, category: "courses" } : item;
+    if (isCourse) return { ...item, category: "courses" };
+    const isPetComm = item.category === "pet-communication" || hl.includes("寵物傳心");
+    if (isPetComm) return { ...item, category: "pet-communication" };
+    return item;
   });
   if (category === "courses") {
     items = items.filter((item) => item.category === "courses");
+  } else if (category === "pet-communication") {
+    items = items.filter((item) => item.category === "pet-communication");
   } else if (category === "other") {
     items = items.filter((item) => item.category === "other");
   }

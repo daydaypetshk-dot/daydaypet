@@ -21,12 +21,13 @@ async function loadServiceAndMerchantState(id: string) {
 
   if (!service) return null;
   const rawItem = service as PetServiceItem;
+  const hl = Array.isArray(rawItem.highlights) ? rawItem.highlights.map(String) : [];
   const item: PetServiceItem =
-    rawItem.category === "other" &&
-    Array.isArray(rawItem.highlights) &&
-    rawItem.highlights.includes("寵物相關課程")
+    rawItem.category === "other" && hl.includes("寵物相關課程")
       ? { ...rawItem, category: "courses" }
-      : rawItem;
+      : rawItem.category === "other" && hl.includes("寵物傳心")
+        ? { ...rawItem, category: "pet-communication" }
+        : rawItem;
 
   let claimed = false;
   let planTier: "free" | "pro" | "featured" = "free";
