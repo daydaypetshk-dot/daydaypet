@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { DivIcon } from "leaflet";
@@ -145,46 +145,33 @@ function SosClusterMarkers({
         if (entry.single) {
           const c = entry.single;
           const markerIcon = iconByCaseId.get(c.id);
-          if (c.enablePrivacy) {
-            const circleColor = c.pulseColor === "red" ? "#ef4444" : c.pulseColor === "green" ? "#22c55e" : "#3b82f6";
-            return [
-              <Circle
-                key={`${c.id}:circle`}
-                center={[entry.lat, entry.lng]}
-                radius={100}
-                pathOptions={{
-                  color: circleColor,
-                  fillColor: circleColor,
-                  fillOpacity: 0.25,
-                  weight: 1,
-                }}
-                eventHandlers={{
-                  click: () => onMarkerClick(c.id),
-                }}
-              />,
-              markerIcon ? (
-                <Marker
-                  key={`${c.id}:marker`}
-                  position={[entry.lat, entry.lng]}
-                  icon={markerIcon}
-                  eventHandlers={{
-                    click: () => onMarkerClick(c.id),
-                  }}
-                />
-              ) : null,
-            ];
-          }
-          if (!markerIcon) return null;
-          return (
-            <Marker
-              key={c.id}
-              position={[entry.lat, entry.lng]}
-              icon={markerIcon}
+          return [
+            <Circle
+              key={`${c.id}:approx-range`}
+              center={[entry.lat, entry.lng]}
+              radius={300}
+              pathOptions={{
+                color: "#ef4444",
+                opacity: 0.35,
+                fillColor: "#ef4444",
+                fillOpacity: 0.14,
+                weight: 1.5,
+              }}
               eventHandlers={{
                 click: () => onMarkerClick(c.id),
               }}
-            />
-          );
+            />,
+            markerIcon ? (
+              <Marker
+                key={`${c.id}:marker`}
+                position={[entry.lat, entry.lng]}
+                icon={markerIcon}
+                eventHandlers={{
+                  click: () => onMarkerClick(c.id),
+                }}
+              />
+            ) : null,
+          ];
         }
         return (
           <Marker
@@ -318,6 +305,17 @@ function GuideClusterMarkers({
   );
 }
 
+function MapMaxZoomSync({ maxZoom }: { maxZoom: number }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setMaxZoom(maxZoom);
+    if (map.getZoom() > maxZoom) {
+      map.setZoom(maxZoom);
+    }
+  }, [map, maxZoom]);
+  return null;
+}
+
 export default function SosMapCanvas({
   center,
   zoom,
@@ -352,9 +350,15 @@ export default function SosMapCanvas({
 
   const centerLat = parseLeafletCoordinate(centerObj.lat);
   const centerLng = parseLeafletCoordinate(centerObj.lng);
-  const safeZoom = Number.isFinite(zoom) ? zoom : 15;
   const safeCases = Array.isArray(cases) ? cases : [];
   const safeGuidePlaces = Array.isArray(guidePlaces) ? guidePlaces : [];
+  const isSosMode = safeGuidePlaces.length === 0;
+  const effectiveMaxZoom = isSosMode ? 17 : 19;
+  const safeZoom = Math.min(Number.isFinite(zoom) ? zoom : 15, effectiveMaxZoom);
+  const clampedFocusZoom =
+    typeof focusZoom === "number" && Number.isFinite(focusZoom)
+      ? Math.min(focusZoom, effectiveMaxZoom)
+      : focusZoom;
 
   if (centerLat == null || centerLng == null) {
     return (
@@ -371,6 +375,7 @@ export default function SosMapCanvas({
       center={[centerLat, centerLng]}
       zoom={safeZoom}
       minZoom={9}
+      maxZoom={effectiveMaxZoom}
       zoomSnap={0.25}
       maxBounds={[[20.5, 112.0], [24.0, 116.5]]}
       maxBoundsViscosity={0.5}
@@ -378,13 +383,14 @@ export default function SosMapCanvas({
       attributionControl={false}
       className={className ?? "h-full w-full"}
     >
+      <MapMaxZoomSync maxZoom={effectiveMaxZoom} />
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        maxZoom={19}
+        maxZoom={effectiveMaxZoom}
       />
       <MapViewportController
         center={focusCenter}
-        zoom={focusZoom}
+        zoom={clampedFocusZoom}
         bounds={focusBounds}
         boundsNonce={focusBoundsNonce}
       />
