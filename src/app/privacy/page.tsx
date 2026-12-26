@@ -27,6 +27,16 @@ export default function PrivacyPage() {
             <p>
               日日寵 DayDayPet 遵循香港《個人資料（私隱）條例》（第 486 章）處理用戶資料。當你登入帳戶、發佈走失尋寵報料、建立毛孩電子護照、領取優惠券或提交商戶認領申請時，我們只會收集提供該服務所必需的資料（例如電郵地址、聯絡電話、相片及核實文件）。本平台不收取亦不儲存領養或暫托實名申請表，市民申請領養／暫托須直接聯絡相關負責機構。
             </p>
+            <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
+              <h3 className="text-sm font-black text-slate-900">【Google 登入資料使用說明】</h3>
+              <p>
+                當你選擇以 Google 帳戶登入本平台時，我們會接收你的 Google 帳戶名稱、電郵地址及頭像相片，僅用於建立及識別你的日日寵帳戶、進行登入驗證及寄出必要系統通知，不會作其他用途，亦不會出售、出租或分享予第三方作推廣用途。你可隨時註銷帳戶，並透過{" "}
+                <a href="mailto:info@daydaypethk.com" className="font-black text-emerald-700 underline">
+                  info@daydaypethk.com
+                </a>{" "}
+                要求刪除相關資料。
+              </p>
+            </div>
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-slate-700">

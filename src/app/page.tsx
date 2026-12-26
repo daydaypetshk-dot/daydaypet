@@ -390,6 +390,7 @@ export default function Home() {
   const [facilityTagsExpanded, setFacilityTagsExpanded] = useState(false);
   const [guideSubmissionOpen, setGuideSubmissionOpen] = useState(false);
   const [focusedPetId, setFocusedPetId] = useState<string>("");
+  const [mapLoadTimedOut, setMapLoadTimedOut] = useState(false);
   const [isListCollapsed, setIsListCollapsed] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const [mobileDrawerDragY, setMobileDrawerDragY] = useState(0);
@@ -1589,8 +1590,8 @@ export default function Home() {
       setIsMobileExpanded(false);
       setIsListCollapsed(false);
     } else if (typeof window !== "undefined") {
-      showToast("此個案可能已結案或未喺地圖顯示，正跳轉到個案專頁…");
-      window.location.href = `/sos/${encodeURIComponent(petId)}`;
+      showToast("此個案可能已結案或未喺地圖顯示，正打開個案專頁…");
+      window.location.replace(`/sos/${encodeURIComponent(petId)}?standalone=1`);
     }
   };
 
@@ -1599,6 +1600,13 @@ export default function Home() {
     if (!petId) return;
     if (!isUuid(petId)) return;
     void focusOnPet(petId);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMapLoadTimedOut(true);
+    }, 10000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleIncomingNotification = async (n: DistrictNotification) => {
@@ -3992,8 +4000,34 @@ export default function Home() {
             myLocationIcon={myLocationIcon ?? null}
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-slate-200/70 text-sm font-black text-slate-700">
-            地圖載入中...
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-200/70 px-6 text-center text-sm font-black text-slate-700">
+            {mapLoadTimedOut ? (
+              <>
+                <div className="text-base font-black text-slate-900">
+                  地圖暫時載入唔到，請返去首頁再試
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="min-h-[44px] rounded-2xl bg-slate-900 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-slate-800"
+                  >
+                    🔄 重新載入
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.href = "/";
+                    }}
+                    className="min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-800 shadow-sm hover:bg-slate-50"
+                  >
+                    🏠 返回首頁
+                  </button>
+                </div>
+              </>
+            ) : (
+              "地圖載入中..."
+            )}
           </div>
         )}
 

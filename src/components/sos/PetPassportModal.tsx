@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { PetPassportRow } from "@/app/api/pet-passports/route";
+import PetPassportCard from "@/components/passport/PetPassportCard";
 import { uploadPetImage } from "@/lib/pets/image-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -538,9 +539,12 @@ export default function PetPassportModal({ open, onClose, onImportToSos }: Props
                   return (
                     <div
                       key={pet.id}
-                      className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"
+                      className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"
                     >
-                      <div className="flex flex-wrap items-start gap-4">
+                      {/* 自動生成橫向橙米色護照卡＋創站會員徽章＋QR Code＋下載／分享 */}
+                      <PetPassportCard passport={pet} compact />
+
+                      <div className="flex flex-wrap items-start gap-4 border-t border-slate-100 pt-3">
                         {pet.image_url ? (
                           <img
                             src={pet.image_url}

@@ -4,6 +4,11 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSignedInUserServer } from "@/lib/auth/role";
+import {
+  assignNumberForPassport,
+  isFoundingMemberNumber,
+  syncAndGetPassportRegistry,
+} from "@/lib/passport/registry";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type PetPassportRow = {
@@ -21,6 +26,8 @@ export type PetPassportRow = {
   next_deworm_date: string | null;
   medical_note: string | null;
   image_url: string | null;
+  passport_number?: number | null;
+  is_founding_member?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -87,10 +94,20 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const reg = await syncAndGetPassportRegistry();
+
   return NextResponse.json({
     ok: true,
     migrationPending: false,
-    items: (data ?? []).map((r) => unpackPassportRow(r as Record<string, unknown>)),
+    items: (data ?? []).map((r) => {
+      const unpacked = unpackPassportRow(r as Record<string, unknown>);
+      const num = reg.byPassportId[unpacked.id] ?? null;
+      return {
+        ...unpacked,
+        passport_number: num,
+        is_founding_member: isFoundingMemberNumber(num),
+      };
+    }),
   });
 }
 
@@ -134,7 +151,16 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: unpackPassportRow(data as Record<string, unknown>) });
+  const unpacked = unpackPassportRow(data as Record<string, unknown>);
+  const passportNumber = await assignNumberForPassport(unpacked.id);
+  return NextResponse.json({
+    ok: true,
+    item: {
+      ...unpacked,
+      passport_number: passportNumber,
+      is_founding_member: isFoundingMemberNumber(passportNumber),
+    },
+  });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -188,7 +214,16 @@ export async function PATCH(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, item: unpackPassportRow(data as Record<string, unknown>) });
+  const unpacked = unpackPassportRow(data as Record<string, unknown>);
+  const passportNumber = await assignNumberForPassport(unpacked.id);
+  return NextResponse.json({
+    ok: true,
+    item: {
+      ...unpacked,
+      passport_number: passportNumber,
+      is_founding_member: isFoundingMemberNumber(passportNumber),
+    },
+  });
 }
 
 export async function DELETE(req: NextRequest) {

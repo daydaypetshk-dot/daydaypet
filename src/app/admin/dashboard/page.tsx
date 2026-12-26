@@ -16,6 +16,7 @@ import AdminPmReportsPanel from "@/components/admin/AdminPmReportsPanel";
 import AdminProductsPanel from "@/components/admin/AdminProductsPanel";
 import AdminSosApprovedShareModal from "@/components/admin/AdminSosApprovedShareModal";
 import AdminSosOwnerClaimsSection from "@/components/admin/AdminSosOwnerClaimsSection";
+import AdminPassportStatsCard from "@/components/admin/AdminPassportStatsCard";
 import AdminTrafficCard from "@/components/admin/AdminTrafficCard";
 import AdminSecondhandPanel from "@/components/admin/AdminSecondhandPanel";
 import AdminServicesPanel from "@/components/admin/AdminServicesPanel";
@@ -6686,6 +6687,7 @@ export default function AdminDashboardPage() {
 
         <div className={activeDashboardTab === "board" ? "" : "hidden"}>
           <AdminTrafficCard />
+          <AdminPassportStatsCard />
           <AdminSosOwnerClaimsSection showToast={showToast} />
           <div className="mb-4 rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
