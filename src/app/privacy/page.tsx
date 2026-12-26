@@ -22,19 +22,49 @@ export default function PrivacyPage() {
             </p>
           </div>
 
-          <section className="space-y-2 text-sm leading-relaxed text-slate-700">
+          <section className="space-y-3 text-sm leading-relaxed text-slate-700">
             <h2 className="text-base font-black text-slate-900">1. 我們收集的資料</h2>
             <p>
               日日寵 DayDayPet 遵循香港《個人資料（私隱）條例》（第 486 章）處理用戶資料。當你登入帳戶、發佈走失尋寵報料、建立毛孩電子護照、領取優惠券或提交商戶認領申請時，我們只會收集提供該服務所必需的資料（例如電郵地址、聯絡電話、相片及核實文件）。本平台不收取亦不儲存領養或暫托實名申請表，市民申請領養／暫托須直接聯絡相關負責機構。
             </p>
-            <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
-              <h3 className="text-sm font-black text-slate-900">【Google 登入資料使用說明】</h3>
+            <div className="space-y-2">
+              <p>本平台按不同服務收集以下資料，各有特定用途：</p>
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li>
+                  <strong>帳戶資料</strong>：當你註冊或登入時收集名稱、電郵地址及頭像（經 Google 登入者來自你的 Google 帳戶），用作建立及識別帳戶、登入驗證及寄出系統通知。
+                </li>
+                <li>
+                  <strong>SOS 尋寵報料</strong>：當你發佈走失／拾獲報料時收集聯絡電話（可選擇隱藏）、寵物相片、走失地點及描述，用作刊登個案、協助協尋及讓目擊者聯絡你。
+                </li>
+                <li>
+                  <strong>毛孩電子護照</strong>：當你建立護照時收集寵物名稱、品種、性別、生日、相片及你自願填寫的備忘資料（如晶片／腳環號碼），只供你本人管理毛孩身份紀錄，不會公開予第三方查詢。
+                </li>
+                <li>
+                  <strong>商戶認領及上架</strong>：當商戶提交認領或上架申請時收集聯絡電郵、電話及核實文件（如商業登記證副本），只用作核實身份及管理商戶頁面，核實文件存放於加密私人儲存空間，絕不公開。
+                </li>
+                <li>
+                  <strong>優惠券及站內訊息</strong>：當你領取優惠券或使用站內訊息時，系統會記錄領取紀錄及訊息內容，用作核對使用資格及提供通訊功能。
+                </li>
+              </ul>
+              <p>除上述提供服務所必需的情況外，我們不會收集與服務無關的個人資料。</p>
+            </div>
+            <div className="mt-3 space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+              <h3 className="text-sm font-black text-slate-900">【Google 帳戶資料的使用】</h3>
               <p>
-                當你選擇以 Google 帳戶登入本平台時，我們會接收你的 Google 帳戶名稱、電郵地址及頭像相片，僅用於建立及識別你的日日寵帳戶、進行登入驗證及寄出必要系統通知，不會作其他用途，亦不會出售、出租或分享予第三方作推廣用途。你可隨時註銷帳戶，並透過{" "}
+                當你選擇以 Google 帳戶登入本平台時，我們會透過 Google 登入服務接收你的 Google 帳戶名稱、電郵地址及頭像相片。我們使用這些資料的目的僅限於：建立及識別你的日日寵帳戶、進行登入驗證及帳戶保安、以及寄出與你帳戶及個案有關的必要系統通知。
+              </p>
+              <p>
+                我們不會將你的 Google 帳戶資料出售、出租或分享予第三方作推廣或廣告用途，亦不會用於建立廣告檔案或信貸評估。相關資料經加密連線傳輸並儲存於我們的雲端資料庫（Supabase），只有授權管理人員可因維運及保安需要存取。
+              </p>
+              <p>
+                當你註銷帳戶後，我們會刪除你的帳戶資料（包括由 Google 接收的資料）；你亦可隨時透過{" "}
                 <a href="mailto:info@daydaypethk.com" className="font-black text-emerald-700 underline">
                   info@daydaypethk.com
                 </a>{" "}
-                要求刪除相關資料。
+                要求查閱、更正或刪除相關資料，我們會在合理時間內依法處理。
+              </p>
+              <p>
+                本平台對 Google 帳戶資料的使用，遵守 Google API Services User Data Policy（包括其 Limited Use 要求）。
               </p>
             </div>
           </section>
