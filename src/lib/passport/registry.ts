@@ -67,7 +67,7 @@ async function writeRegistry(reg: PassportRegistryData): Promise<void> {
     {
       key: PASSPORT_REGISTRY_KEY,
       value: JSON.stringify(reg),
-      updated_at: new Date().toISOString(),
+      description: "毛孩護照獨立順序編號及創站會員（首 300 本）派發紀錄",
     },
     { onConflict: "key" },
   );

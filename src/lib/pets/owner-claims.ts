@@ -57,7 +57,7 @@ export async function saveSosOwnerClaims(claims: SosOwnerClaimRecord[]): Promise
     {
       key: SOS_OWNER_CLAIMS_KEY,
       value: JSON.stringify(claims),
-      updated_at: new Date().toISOString(),
+      description: "自動收錄 SOS 個案主人認領申請紀錄",
     },
     { onConflict: "key" },
   );

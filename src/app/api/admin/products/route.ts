@@ -123,7 +123,6 @@ export async function DELETE(req: NextRequest) {
           {
             key: "free_sample_claims_v1",
             value: JSON.stringify(filtered),
-            updated_at: new Date().toISOString(),
           },
           { onConflict: "key" },
         );

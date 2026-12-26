@@ -94,14 +94,20 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const reg = await syncAndGetPassportRegistry();
+  let byPassportId: Record<string, number> = {};
+  try {
+    const reg = await syncAndGetPassportRegistry();
+    byPassportId = reg.byPassportId;
+  } catch (regErr) {
+    console.error("[pet-passports GET] registry sync failed:", regErr);
+  }
 
   return NextResponse.json({
     ok: true,
     migrationPending: false,
     items: (data ?? []).map((r) => {
       const unpacked = unpackPassportRow(r as Record<string, unknown>);
-      const num = reg.byPassportId[unpacked.id] ?? null;
+      const num = byPassportId[unpacked.id] ?? null;
       return {
         ...unpacked,
         passport_number: num,
@@ -152,7 +158,12 @@ export async function POST(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const unpacked = unpackPassportRow(data as Record<string, unknown>);
-  const passportNumber = await assignNumberForPassport(unpacked.id);
+  let passportNumber: number | null = null;
+  try {
+    passportNumber = await assignNumberForPassport(unpacked.id);
+  } catch (regErr) {
+    console.error("[pet-passports] assignNumber failed:", regErr);
+  }
   return NextResponse.json({
     ok: true,
     item: {
@@ -215,7 +226,12 @@ export async function PATCH(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const unpacked = unpackPassportRow(data as Record<string, unknown>);
-  const passportNumber = await assignNumberForPassport(unpacked.id);
+  let passportNumber: number | null = null;
+  try {
+    passportNumber = await assignNumberForPassport(unpacked.id);
+  } catch (regErr) {
+    console.error("[pet-passports] assignNumber failed:", regErr);
+  }
   return NextResponse.json({
     ok: true,
     item: {
