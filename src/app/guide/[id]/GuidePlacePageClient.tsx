@@ -404,6 +404,22 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                 </div>
               ) : null}
 
+              {meta.facilityLabels.length > 0 ? (
+                <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/80">
+                  <div className="mb-2.5 text-sm font-black text-slate-700">🏷️ 設施標籤</div>
+                  <div className="flex flex-wrap gap-2">
+                    {meta.facilityLabels.map((label) => (
+                      <span
+                        key={`${place.id}-page-fac-${label}`}
+                        className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-900 ring-1 ring-emerald-200"
+                      >
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {place.merchant_id ? (
                   <StartPmButton

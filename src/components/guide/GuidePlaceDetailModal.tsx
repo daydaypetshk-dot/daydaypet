@@ -490,15 +490,25 @@ export default function GuidePlaceDetailModal({
                   <div className="rounded-2xl bg-gray-50 p-4 text-lg font-medium leading-relaxed text-gray-700">
                     <div className="mb-2 text-sm font-bold text-slate-600">🏷️ 設施標籤</div>
                     <div className="flex flex-wrap gap-2">
-                      {place.featureBadges.length > 0 ? (
-                        place.featureBadges.map((badge) => (
-                          <span
-                            key={`${place.id}-detail-${badge.key}`}
-                            className={`rounded-full px-3 py-2 text-sm font-black ring-1 ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
-                        ))
+                      {place.featureBadges.length > 0 || meta.facilityLabels.length > 0 ? (
+                        <>
+                          {place.featureBadges.map((badge) => (
+                            <span
+                              key={`${place.id}-detail-${badge.key}`}
+                              className={`rounded-full px-3 py-2 text-sm font-black ring-1 ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          ))}
+                          {meta.facilityLabels.map((label) => (
+                            <span
+                              key={`${place.id}-fac-${label}`}
+                              className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-900 ring-1 ring-emerald-200"
+                            >
+                              {label}
+                            </span>
+                          ))}
+                        </>
                       ) : (
                         <span className="rounded-full bg-slate-100 px-3 py-2 text-sm font-black text-slate-500 ring-1 ring-slate-200">
                           暫未提供設施標籤

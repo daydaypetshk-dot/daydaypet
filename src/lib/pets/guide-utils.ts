@@ -22,6 +22,7 @@ export type GuidePlaceMetadata = {
   googlePlaceId: string;
   is24hEmergency: boolean;
   specialistServices: string[];
+  facilityLabels: string[];
   bookingUrl: string;
   petTypesSupported: string[];
   editorialSummary: string;
@@ -162,6 +163,7 @@ export function parseGuidePlaceMetadata(metadata: unknown): GuidePlaceMetadata {
     googlePlaceId: String(obj.google_place_id ?? "").trim(),
     is24hEmergency: obj.is_24h_emergency === true,
     specialistServices: normalizeStringList(obj.specialist_services),
+    facilityLabels: normalizeStringList(obj.facility_labels),
     bookingUrl: sanitizeHttpUrl(obj.booking_url),
     petTypesSupported: normalizeStringList(obj.pet_types_supported),
     editorialSummary: String(obj.editorial_summary ?? "").trim(),
@@ -369,6 +371,7 @@ export function guideItemMatchesKeyword(item: LifeGuideItem, rawQuery: string): 
     item.subcategory_name,
     ...(item.subcategory_names ?? []),
     ...item.featureBadges.map((b) => b.label),
+    ...meta.facilityLabels,
     ...meta.specialistServices,
     ...meta.petTypesSupported,
     meta.editorialSummary,
