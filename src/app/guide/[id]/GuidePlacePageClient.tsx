@@ -344,7 +344,9 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                 ) : null}
                 {meta.phone ? (
                   <div>
-                    <span className="font-black">📞 診所電話：</span>
+                    <span className="font-black">
+                      {place.category_name.includes("獸醫") ? "📞 診所電話：" : "📞 店舖電話："}
+                    </span>
                     <a
                       href={telHref}
                       onClick={() => trackGuidePlaceEvent(place.id, "call")}
@@ -356,7 +358,9 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
                 ) : null}
                 {meta.clinicWhatsapp ? (
                   <div>
-                    <span className="font-black">💬 診所 WhatsApp（非日日寵客服）：</span>
+                    <span className="font-black">
+                      {place.category_name.includes("獸醫") ? "💬 診所 WhatsApp：" : "💬 店舖 WhatsApp："}
+                    </span>
                     <a
                       href={`https://wa.me/${
                         meta.clinicWhatsapp.replace(/\D/g, "").length === 8
