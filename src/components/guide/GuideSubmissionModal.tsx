@@ -434,7 +434,7 @@ export default function GuideSubmissionModal({
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="🚗 保險・Call車・上門">
+                      <optgroup label="🚗 保險/Call車/上門/網店">
                         {PET_SERVICE_CATEGORIES.map((s) => (
                           <option key={s.key} value={`service:${s.key}`}>
                             {s.icon} {s.label}

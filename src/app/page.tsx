@@ -2796,7 +2796,7 @@ export default function Home() {
                   href="/services"
                   className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
-                  🚗 保險・Call車・上門
+                  🚗 保險/Call車/上門/網店
                 </Link>
                 <Link
                   href="/adopt"
@@ -3171,8 +3171,8 @@ export default function Home() {
                 href="/services"
                 className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-2 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-200/80"
               >
-                <span className="sm:hidden">🚗 服務</span>
-                <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
+                <span className="sm:hidden">🚗 服務/網店</span>
+                <span className="hidden sm:inline">🚗 保險/Call車/上門/網店</span>
               </Link>
               <Link
                 href="/adopt"

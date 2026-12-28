@@ -27,7 +27,9 @@ async function loadServiceAndMerchantState(id: string) {
       ? { ...rawItem, category: "courses" }
       : rawItem.category === "other" && hl.includes("寵物傳心")
         ? { ...rawItem, category: "pet-communication" }
-        : rawItem;
+        : rawItem.category === "other" && hl.includes("網上寵物店")
+          ? { ...rawItem, category: "online-shop" }
+          : rawItem;
 
   let claimed = false;
   let planTier: "free" | "pro" | "featured" = "free";

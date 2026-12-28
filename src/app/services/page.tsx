@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import ServicesPageClient from "@/app/services/ServicesPageClient";
 
 export const metadata: Metadata = {
-  title: "寵物保險・Call車・上門服務｜日日寵 DayDayPet",
+  title: "保險/Call車/上門/網店｜日日寵 DayDayPet",
   description:
-    "集中比較及預約香港非實體門市寵物服務：寵物保險、寵物 Call 車及專車接送、上門保姆及遛狗、上門美容及訓練、寵物移民代辦等。",
+    "集中比較及預約香港非實體門市寵物服務及網店：寵物保險、寵物 Call 車、上門保姆、上門美容訓練、寵物移民、寵物課程、寵物傳心及網上寵物店。",
 };
 
 export default function ServicesPage() {

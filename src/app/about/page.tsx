@@ -7,7 +7,7 @@ import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 export const metadata: Metadata = {
   title: "關於我們｜日日寵 DayDayPet",
   description:
-    "日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集。",
+    "日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險/Call車/上門/網店、寵物領養牆同寵物市集。",
 };
 
 const HIGHLIGHTS = [
@@ -25,7 +25,7 @@ const HIGHLIGHTS = [
   },
   {
     icon: "🚗",
-    title: "保險・Call車・上門服務",
+    title: "保險/Call車/上門/網店",
     desc: "精選香港寵物保險、24 小時寵物接送 Pet Taxi、上門保姆、美容訓練及寵物移民專區，一頁比較聯絡。",
     href: "/services",
   },
@@ -58,7 +58,7 @@ export default function AboutPage() {
             毛孩大小事，日日寵幫手。
           </h1>
           <p className="mt-4 max-w-3xl text-sm font-semibold leading-relaxed text-slate-700 sm:text-base">
-            日日寵 DayDayPet 由 <strong>hkmamishop</strong> 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。
+            日日寵 DayDayPet 由 <strong>hkmamishop</strong> 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險/Call車/上門/網店、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">

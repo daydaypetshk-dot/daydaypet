@@ -56,7 +56,8 @@ export default function ServiceDetailClient({
             href="/services"
             className="inline-flex min-h-[44px] items-center rounded-2xl bg-white px-4 py-2 text-sm font-black text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50"
           >
-            ← 返回保險・Call車・上門服務
+            <span className="sm:hidden">← 返回服務/網店</span>
+            <span className="hidden sm:inline">← 返回保險/Call車/上門/網店</span>
           </Link>
           <button
             type="button"

@@ -183,9 +183,10 @@ export default function ReunitedWallClient() {
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((item) => (
-              <article
+              <Link
                 key={item.id}
-                className="flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                href={`/sos/${encodeURIComponent(item.id)}`}
+                className="group flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
               >
                 <div className="relative aspect-[4/3] w-full bg-slate-100">
                   {item.photoUrl ? (
@@ -234,8 +235,12 @@ export default function ReunitedWallClient() {
                       {item.features}
                     </p>
                   ) : null}
+
+                  <div className="mt-auto pt-3 text-xs font-black text-emerald-700 group-hover:text-emerald-800">
+                    查看個案詳情 →
+                  </div>
                 </div>
-              </article>
+              </Link>
             ))}
           </div>
         )}

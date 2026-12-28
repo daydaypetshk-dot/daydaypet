@@ -6,6 +6,7 @@ export type PetServiceCategory =
   | "relocation"
   | "courses"
   | "pet-communication"
+  | "online-shop"
   | "other";
 
 export type PetServiceItem = {
@@ -83,6 +84,13 @@ export const PET_SERVICE_CATEGORIES: Array<{
     shortLabel: "寵物傳心",
     icon: "🐾",
     description: "遙距動物傳心、即時動物溝通及走失動物傳心協助",
+  },
+  {
+    key: "online-shop",
+    label: "網上寵物店",
+    shortLabel: "網上寵物店",
+    icon: "🛒",
+    description: "無實體門市之香港網上寵物用品、糧食、零食及專門店",
   },
   {
     key: "other",

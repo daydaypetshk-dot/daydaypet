@@ -274,7 +274,7 @@ export default function ShopPageClient() {
                   : "text-slate-700 hover:bg-white/80",
               ].join(" ")}
             >
-              🥣 免費試食{freeSampleItems.length > 0 ? `（${freeSampleItems.length}）` : ""}
+              🥣 免費試食試用區{freeSampleItems.length > 0 ? `（${freeSampleItems.length}）` : ""}
             </button>
             <button
               type="button"
@@ -307,7 +307,7 @@ export default function ShopPageClient() {
                   <div className="max-w-3xl">
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
                       <span>🥣</span>
-                      <span>日日寵 · 品牌免費試食專區</span>
+                      <span>日日寵 · 品牌免費試食試用區</span>
                     </div>
                     <h2 className="mt-2.5 text-lg font-black text-slate-900 sm:text-xl">
                       先試岩口味先買大包！所有試食均須標明成分及過敏提示

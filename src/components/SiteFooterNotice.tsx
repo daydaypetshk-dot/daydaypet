@@ -107,7 +107,7 @@ function AttributionModal({ open, onClose }: { open: boolean; onClose: () => voi
           <section className="rounded-2xl bg-emerald-50/70 p-3.5">
             <h3 className="font-black text-slate-800">🐾 關於日日寵 DayDayPet</h3>
             <p className="mt-1.5 leading-relaxed text-slate-700">
-              日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險・Call車・上門服務、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
+              日日寵 DayDayPet 由 hkmamishop 營運，係香港一站式寵物平台，集合 SOS 尋寵地圖、寵物指南地圖、保險/Call車/上門/網店、寵物領養牆同寵物市集，幫毛孩家長搵齊所需，幫商戶接觸更多客人。毛孩大小事，日日寵幫手。
             </p>
             <p className="mt-1.5 font-bold text-slate-800">
               hkmamishop｜屯門澤豐花園商場地庫 LG30 號舖 · 聯絡 WhatsApp：

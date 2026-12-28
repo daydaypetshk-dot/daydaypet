@@ -32,7 +32,7 @@ type PetShareRow = {
   source_link: string | null;
   user_id: string | null;
   timeline: Array<{ time?: string; text?: string; imageUrl?: string | null }> | null;
-  updated_at: string | null;
+  created_at: string | null;
 };
 
 async function getRequestOrigin() {
@@ -46,13 +46,16 @@ async function getRequestOrigin() {
 
 async function fetchPetRow(id: string) {
   const admin = supabaseAdmin();
-  const { data } = await admin
+  const { data, error } = await admin
     .from("pets")
     .select(
-      "id,pet_name,breed,pet_type,district,location,manual_address,image_url,lost_time,features,phone,case_type,status,enable_privacy,source_type,source_url,source_link,user_id,timeline,updated_at",
+      "id,pet_name,breed,pet_type,district,location,manual_address,image_url,lost_time,features,phone,case_type,status,enable_privacy,source_type,source_url,source_link,user_id,timeline,created_at",
     )
     .eq("id", id)
     .maybeSingle();
+  if (error) {
+    console.error("[sos/[id]] fetchPetRow error:", error.message);
+  }
   return (data ?? null) as PetShareRow | null;
 }
 

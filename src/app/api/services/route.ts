@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     category !== "all" &&
     category !== "courses" &&
     category !== "pet-communication" &&
+    category !== "online-shop" &&
     isValidPetServiceCategory(category)
   ) {
     query = query.eq("category", category);
@@ -46,12 +47,16 @@ export async function GET(req: NextRequest) {
     if (isCourse) return { ...item, category: "courses" };
     const isPetComm = item.category === "pet-communication" || hl.includes("寵物傳心");
     if (isPetComm) return { ...item, category: "pet-communication" };
+    const isOnlineShop = item.category === "online-shop" || hl.includes("網上寵物店");
+    if (isOnlineShop) return { ...item, category: "online-shop" };
     return item;
   });
   if (category === "courses") {
     items = items.filter((item) => item.category === "courses");
   } else if (category === "pet-communication") {
     items = items.filter((item) => item.category === "pet-communication");
+  } else if (category === "online-shop") {
+    items = items.filter((item) => item.category === "online-shop");
   } else if (category === "other") {
     items = items.filter((item) => item.category === "other");
   }

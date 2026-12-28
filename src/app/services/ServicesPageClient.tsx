@@ -201,7 +201,8 @@ export default function ServicesPageClient() {
                 <span>🧭 非實體門市／全港預約專區</span>
               </div>
               <h1 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-                寵物保險・Call 車・上門服務
+                <span className="sm:hidden">服務/網店</span>
+                <span className="hidden sm:inline">保險/Call車/上門/網店</span>
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
                 集中整理唔需要去門市、全港通用或上門預約嘅毛孩服務——包括
@@ -254,7 +255,7 @@ export default function ServicesPageClient() {
                 {loading ? "—" : (categoryCounts.all ?? 0)}
               </span>
             </button>
-            {PET_SERVICE_CATEGORIES.filter((cat) => (loading && cat.key !== "other") || (categoryCounts[cat.key] ?? 0) > 0 || selectedCategory === cat.key).map((cat) => {
+            {PET_SERVICE_CATEGORIES.filter((cat) => (loading && cat.key !== "other") || cat.key === "online-shop" || (categoryCounts[cat.key] ?? 0) > 0 || selectedCategory === cat.key).map((cat) => {
               const active = selectedCategory === cat.key;
               const count = categoryCounts[cat.key] ?? 0;
               return (
@@ -366,7 +367,8 @@ export default function ServicesPageClient() {
                       h &&
                       h !== "寵物相關課程" &&
                       h !== "寵物課程" &&
-                      h !== "寵物傳心",
+                      h !== "寵物傳心" &&
+                      h !== "網上寵物店",
                   )
                   .slice(0, 3);
 

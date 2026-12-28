@@ -165,7 +165,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
               🐾 寵物指南地圖
             </Link>
             <Link href="/services" className={desktopTabClass("services")}>
-              🚗 保險・Call車・上門
+              🚗 保險/Call車/上門/網店
             </Link>
             <Link href="/adopt" className={desktopTabClass("adopt")}>
               ❤️ 寵物領養
@@ -499,8 +499,8 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
             <span className="hidden sm:inline">🐾 寵物指南地圖</span>
           </Link>
           <Link href="/services" className={mobileTabClass("services")}>
-            <span className="sm:hidden">🚗 服務</span>
-            <span className="hidden sm:inline">🚗 保險・Call車・上門</span>
+            <span className="sm:hidden">🚗 服務/網店</span>
+            <span className="hidden sm:inline">🚗 保險/Call車/上門/網店</span>
           </Link>
           <Link href="/adopt" className={mobileTabClass("adopt")}>
             <span className="sm:hidden">❤️ 領養</span>

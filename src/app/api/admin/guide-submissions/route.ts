@@ -75,15 +75,22 @@ export async function PATCH(req: NextRequest) {
 
       const isCourse = matchedServiceCat.key === "courses";
       const isPetComm = matchedServiceCat.key === "pet-communication";
+      const isOnlineShop = matchedServiceCat.key === "online-shop";
       const { data: createdService, error: svcErr } = await admin
         .from("pet_services")
         .insert({
-          category: isCourse || isPetComm ? "other" : matchedServiceCat.key,
+          category: isCourse || isPetComm || isOnlineShop ? "other" : matchedServiceCat.key,
           name: sub.place_name,
           tagline: null,
           description: sub.details,
           service_areas: areas.length > 0 ? areas : ["全港適用"],
-          highlights: isCourse ? ["寵物相關課程"] : isPetComm ? ["寵物傳心"] : [],
+          highlights: isCourse
+            ? ["寵物相關課程"]
+            : isPetComm
+              ? ["寵物傳心"]
+              : isOnlineShop
+                ? ["網上寵物店"]
+                : [],
           price_note: sub.opening_hours || null,
           phone: sub.phone || null,
           whatsapp: sub.phone || sub.contact_phone || null,

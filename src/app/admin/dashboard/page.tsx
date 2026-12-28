@@ -3576,7 +3576,7 @@ export default function AdminDashboardPage() {
       items: [
         { key: "guide-places", label: "📍 指南地點管理" },
         { key: "submissions", label: "📬 市民地點報料與更正" },
-        { key: "services", label: "🚗 保險・Call車・上門" },
+        { key: "services", label: "🚗 保險/Call車/上門/網店" },
         { key: "staged-places", label: "🧾 數據審核控制台" },
         { key: "scraper-jobs", label: "🌐 Google Places 匯入" },
         { key: "guide-categories", label: "📖 指南分類管理" },
@@ -7303,10 +7303,49 @@ export default function AdminDashboardPage() {
                           ) : null}
                           {(() => {
                             const digits = String(p.phone || "").replace(/\D/g, "");
-                            if (digits.length < 8) return null;
-                            const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
                             const origin = "https://www.daydaypethk.com";
                             const caseUrl = `${origin}/sos/${p.id}`;
+                            if (digits.length < 8) {
+                              const noPhoneMsg = [
+                                `你好，你嘅尋寵個案已經上架日日寵 DayDayPet 尋寵地圖喇：${caseUrl}`,
+                                "附近街坊見到目擊消息會加落個案度，你可以隨時入去睇最新進展。",
+                                "如果你想自己管理返個案（更新資料、加相、尋回後結案），去個案頁㩒『認領個案』，用你嘅電郵登記就得，免費嘅。",
+                                "希望毛孩快啲返屋企 🙏",
+                              ].join("\n");
+                              return (
+                                <div className="flex flex-col gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(noPhoneMsg);
+                                        showToast("✅ 已複製通知文案", "success");
+                                      } catch {
+                                        const ta = document.createElement("textarea");
+                                        ta.value = noPhoneMsg;
+                                        document.body.appendChild(ta);
+                                        ta.select();
+                                        document.execCommand("copy");
+                                        document.body.removeChild(ta);
+                                        showToast("✅ 已複製通知文案", "success");
+                                      }
+                                    }}
+                                    className="rounded-xl bg-sky-600 px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-sky-700"
+                                  >
+                                    📋 複製通知文案
+                                  </button>
+                                  <details className="rounded-lg bg-sky-50/80 px-2 py-1 text-[10px] text-sky-950 ring-1 ring-sky-200">
+                                    <summary className="cursor-pointer font-black select-none">
+                                      👁️ 預覽通知文案（無電話個案）
+                                    </summary>
+                                    <p className="mt-1 whitespace-pre-wrap break-all font-medium leading-relaxed text-slate-700">
+                                      {noPhoneMsg}
+                                    </p>
+                                  </details>
+                                </div>
+                              );
+                            }
+                            const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
                             const isRepostCase =
                               /^repost_/i.test(String(p.source_type || "")) ||
                               /^https?:\/\//i.test(String(p.source_link || p.source_url || "").trim());
