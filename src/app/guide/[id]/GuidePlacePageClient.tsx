@@ -245,10 +245,15 @@ export default function GuidePlacePageClient({ place }: { place: SeoGuidePlace }
               </span>
             ) : null}
             {meta.rating != null ? (
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 ring-1 ring-amber-200">
+              <a
+                href={googleMapsHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+              >
                 Google 評分 ⭐ {meta.rating.toFixed(1)}
                 {meta.reviewCount != null ? ` · ${meta.reviewCount} 則` : ""}
-              </span>
+              </a>
             ) : null}
             <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800 ring-1 ring-emerald-200">
               {platformSummary && platformSummary.averageRating != null
