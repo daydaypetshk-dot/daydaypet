@@ -584,6 +584,7 @@ export default function AdminDashboardPage() {
   });
   const [boardPage, setBoardPage] = useState(1);
   const [boardTotal, setBoardTotal] = useState(0);
+  const [rejectedPage, setRejectedPage] = useState(1);
   const [approvedSharePet, setApprovedSharePet] = useState<PetRow | null>(null);
   const [form, setForm] = useState<PetInsert>({
     user_id: null,
@@ -826,13 +827,11 @@ export default function AdminDashboardPage() {
       const result = await fetchListByStatus(nextTab, page, q);
       setBoardItems((prev) => ({
         ...prev,
-        [nextTab]:
-          page > 1
-            ? [...prev[nextTab as "approved" | "pending" | "resolved"], ...result.items]
-            : result.items,
+        [nextTab]: result.items,
       }));
       setBoardPage(page);
       setBoardTotal(result.total);
+      setSelectedPetIds([]);
       if (result.counts) setBoardCounts(result.counts);
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : "讀取資料失敗";
@@ -844,7 +843,12 @@ export default function AdminDashboardPage() {
 
   const refreshAllBoards = async (nextActiveTab: TabKey = tab) => {
     setTab(nextActiveTab);
-    await loadList(nextActiveTab, 1, "");
+    if (nextActiveTab === "rejected") {
+      setRejectedPage(1);
+      await loadRejectedPets();
+      return;
+    }
+    await loadList(nextActiveTab, boardPage, adminSosSearch);
   };
 
   useEffect(() => {
@@ -855,6 +859,16 @@ export default function AdminDashboardPage() {
     setTab(initialBoardTab);
     void loadList(initialBoardTab, 1, "");
   }, []);
+
+  useEffect(() => {
+    setRejectedPage(1);
+    if (tab === "rejected") return;
+    const timer = window.setTimeout(() => {
+      void loadList(tab, 1, adminSosSearch);
+    }, 280);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminSosSearch]);
 
   useEffect(() => {
     if (activeDashboardTab === "guide-places" && guidePlaces.length === 0) {
@@ -6832,10 +6846,10 @@ export default function AdminDashboardPage() {
               </button>
             </div>
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => { setTab("approved"); void loadList("approved", 1, ""); }}
+                onClick={() => { setTab("approved"); void loadList("approved", 1, adminSosSearch); }}
                 className={[
                   "rounded-full px-4 py-2 text-sm font-black",
                   tab === "approved"
@@ -6847,7 +6861,7 @@ export default function AdminDashboardPage() {
               </button>
               <button
                 type="button"
-                onClick={() => { setTab("pending"); void loadList("pending", 1, ""); }}
+                onClick={() => { setTab("pending"); void loadList("pending", 1, adminSosSearch); }}
                 className={[
                   "rounded-full px-4 py-2 text-sm font-black",
                   tab === "pending" ? "bg-yellow-400 text-black" : "bg-slate-100 text-slate-900",
@@ -6857,7 +6871,7 @@ export default function AdminDashboardPage() {
               </button>
               <button
                 type="button"
-                onClick={() => { setTab("resolved"); void loadList("resolved", 1, ""); }}
+                onClick={() => { setTab("resolved"); void loadList("resolved", 1, adminSosSearch); }}
                 className={[
                   "rounded-full px-4 py-2 text-sm font-black",
                   tab === "resolved" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-900",
@@ -6869,6 +6883,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 onClick={() => {
                   setTab("rejected");
+                  setRejectedPage(1);
                   void loadRejectedPets();
                 }}
                 className={[
@@ -6882,57 +6897,98 @@ export default function AdminDashboardPage() {
 
             {tab === "rejected" ? (
               <div className="mt-4 space-y-3">
-                {rejectedPets.length === 0 ? (
-                  <div className="rounded-2xl bg-slate-50 px-4 py-8 text-center text-sm font-semibold text-slate-500">
-                    目前沒有未通過嘅市民報料紀錄。
-                  </div>
-                ) : (
-                  rejectedPets
-                    .filter((r) => {
-                      const q = adminSosSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return `${r.id} ${r.pet_name} ${r.location} ${r.user_email || ""} ${r.rejection_reason}`.toLowerCase().includes(q);
-                    })
-                    .map((r) => {
-                      const digits = String(r.phone || "").replace(/\D/g, "");
-                      const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
-                      const waUrl =
-                        digits.length >= 8
-                          ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(`你好，我哋係日日寵 DayDayPet。關於你提交嘅「${r.pet_name}」報料未通過審核（原因：${r.rejection_reason}），如有需要補充資料歡迎直接回覆。`)}`
-                          : null;
-                      return (
-                        <div key={r.id} className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4">
-                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-base font-black text-slate-900">{r.pet_name}</span>
-                                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-black text-rose-800">
-                                  ❌ 未通過
-                                </span>
+                {(() => {
+                  const q = adminSosSearch.trim().toLowerCase();
+                  const filteredRejected = q
+                    ? rejectedPets.filter((r) =>
+                        `${r.id} ${r.pet_name} ${r.location} ${r.user_email || ""} ${r.rejection_reason}`
+                          .toLowerCase()
+                          .includes(q),
+                      )
+                    : rejectedPets;
+                  const totalRejPages = Math.max(1, Math.ceil(filteredRejected.length / 20));
+                  const safeRejPage = Math.min(rejectedPage, totalRejPages);
+                  const pageRejected = filteredRejected.slice((safeRejPage - 1) * 20, safeRejPage * 20);
+
+                  if (filteredRejected.length === 0) {
+                    return (
+                      <div className="rounded-2xl bg-slate-50 px-4 py-8 text-center text-sm font-semibold text-slate-500">
+                        {q ? `搵唔到符合「${adminSosSearch.trim()}」嘅未通過紀錄。` : "目前沒有未通過嘅市民報料紀錄。"}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <>
+                      {pageRejected.map((r) => {
+                        const digits = String(r.phone || "").replace(/\D/g, "");
+                        const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
+                        const waUrl =
+                          digits.length >= 8
+                            ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(`你好，我哋係日日寵 DayDayPet。關於你提交嘅「${r.pet_name}」報料未通過審核（原因：${r.rejection_reason}），如有需要補充資料歡迎直接回覆。`)}`
+                            : null;
+                        return (
+                          <div key={r.id} className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-base font-black text-slate-900">{r.pet_name}</span>
+                                  <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-black text-rose-800">
+                                    ❌ 未通過
+                                  </span>
+                                </div>
+                                <div className="text-xs font-bold text-rose-800">原因：{r.rejection_reason}</div>
+                                <div className="text-xs font-semibold text-slate-600">
+                                  📍 {r.location || "未填地點"} ｜ ⏰ {r.lost_time || "未填時間"}
+                                </div>
+                                <div className="text-xs font-semibold text-slate-500">
+                                  🙋 報料人電郵：{r.user_email || "未留電郵"} ｜ 審核人：{r.rejected_by}
+                                </div>
                               </div>
-                              <div className="text-xs font-bold text-rose-800">原因：{r.rejection_reason}</div>
-                              <div className="text-xs font-semibold text-slate-600">
-                                📍 {r.location || "未填地點"} ｜ ⏰ {r.lost_time || "未填時間"}
-                              </div>
-                              <div className="text-xs font-semibold text-slate-500">
-                                🙋 報料人電郵：{r.user_email || "未留電郵"} ｜ 審核人：{r.rejected_by}
-                              </div>
+                              {waUrl ? (
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#25D366] px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-[#1fb858]"
+                                >
+                                  💬 WhatsApp 聯絡報料人
+                                </a>
+                              ) : null}
                             </div>
-                            {waUrl ? (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#25D366] px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-[#1fb858]"
-                              >
-                                💬 WhatsApp 聯絡報料人
-                              </a>
-                            ) : null}
                           </div>
+                        );
+                      })}
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <button
+                          type="button"
+                          disabled={safeRejPage <= 1}
+                          onClick={() => {
+                            setRejectedPage(Math.max(1, safeRejPage - 1));
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-800 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          ← 上一頁
+                        </button>
+                        <div className="text-xs font-black text-slate-700">
+                          第 {safeRejPage} 頁／共 {totalRejPages} 頁（共 {filteredRejected.length} 筆）
                         </div>
-                      );
-                    })
-                )}
+                        <button
+                          type="button"
+                          disabled={safeRejPage >= totalRejPages}
+                          onClick={() => {
+                            setRejectedPage(Math.min(totalRejPages, safeRejPage + 1));
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-800 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          下一頁 →
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             ) : null}
 
@@ -7019,29 +7075,13 @@ export default function AdminDashboardPage() {
               ) : (
                 <>
                   {(() => {
-                    const q = adminSosSearch.trim().toLowerCase();
-                    const visibleItems = q
-                      ? items.filter((p) => {
-                          const hay = [
-                            p.pet_name,
-                            p.breed,
-                            p.location,
-                            p.manual_address,
-                            p.district,
-                            p.features,
-                            p.phone,
-                          ]
-                            .filter(Boolean)
-                            .join(" ")
-                            .toLowerCase();
-                          return hay.includes(q);
-                        })
-                      : items;
+                    const q = adminSosSearch.trim();
+                    const visibleItems = items;
 
                     if (visibleItems.length === 0) {
                       return (
                         <div className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-600">
-                          {q ? `搵唔到符合「${adminSosSearch.trim()}」嘅個案（可試切換「已發佈／待審批／已尋回」分頁）。` : "暫時沒有資料"}
+                          {q ? `搵唔到符合「${q}」嘅個案（可試切換「已發佈／待審批／已尋回」分頁）。` : "暫時沒有資料"}
                         </div>
                       );
                     }
@@ -7394,6 +7434,38 @@ export default function AdminDashboardPage() {
                       );
                     });
                   })()}
+                  {tab !== "rejected" && boardTotal > 0 ? (() => {
+                    const totalPages = Math.max(1, Math.ceil(boardTotal / 20));
+                    return (
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <button
+                          type="button"
+                          disabled={loadingList || boardPage <= 1}
+                          onClick={() => {
+                            void loadList(tab, Math.max(1, boardPage - 1), adminSosSearch);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-800 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          ← 上一頁
+                        </button>
+                        <div className="text-xs font-black text-slate-700">
+                          第 {boardPage} 頁／共 {totalPages} 頁（共 {boardTotal} 筆）
+                        </div>
+                        <button
+                          type="button"
+                          disabled={loadingList || boardPage >= totalPages}
+                          onClick={() => {
+                            void loadList(tab, Math.min(totalPages, boardPage + 1), adminSosSearch);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-800 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          下一頁 →
+                        </button>
+                      </div>
+                    );
+                  })() : null}
                 </>
               )}
             </div>
