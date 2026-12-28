@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
 
   if (q) {
     listQuery = listQuery.or(
-      `pet_name.ilike.%${q}%,location.ilike.%${q}%,manual_address.ilike.%${q}%,breed.ilike.%${q}%,district.ilike.%${q}%`,
+      `pet_name.ilike.%${q}%,location.ilike.%${q}%,manual_address.ilike.%${q}%,breed.ilike.%${q}%,district.ilike.%${q}%,features.ilike.%${q}%,phone.ilike.%${q}%`,
     );
   }
 
