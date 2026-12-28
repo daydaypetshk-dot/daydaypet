@@ -7305,24 +7305,23 @@ export default function AdminDashboardPage() {
                             const digits = String(p.phone || "").replace(/\D/g, "");
                             const origin = "https://www.daydaypethk.com";
                             const caseUrl = `${origin}/sos/${p.id}`;
+                            const unifiedNotifyMsg = [
+                              `你好，我哋係日日寵 DayDayPet。我哋見到你嘅走失帖，已經幫你將個案放上日日寵尋寵地圖，等附近街坊可以一齊留意：${caseUrl}`,
+                              "想自己管理返個案（更新資料、加相、尋回後結案），可以入個案頁㩒「認領個案」，用電郵登記就得，免費嘅。",
+                              "如果毛孩已經尋回，或者資料有錯，請回覆我哋更新。日日寵唔會收費，亦唔會問你攞驗證碼或銀行資料。",
+                            ].join("\n");
                             if (digits.length < 8) {
-                              const noPhoneMsg = [
-                                `你好，你嘅尋寵個案已經上架日日寵 DayDayPet 尋寵地圖喇：${caseUrl}`,
-                                "附近街坊見到目擊消息會加落個案度，你可以隨時入去睇最新進展。",
-                                "如果你想自己管理返個案（更新資料、加相、尋回後結案），去個案頁㩒『認領個案』，用你嘅電郵登記就得，免費嘅。",
-                                "希望毛孩快啲返屋企 🙏",
-                              ].join("\n");
                               return (
                                 <div className="flex flex-col gap-1">
                                   <button
                                     type="button"
                                     onClick={async () => {
                                       try {
-                                        await navigator.clipboard.writeText(noPhoneMsg);
+                                        await navigator.clipboard.writeText(unifiedNotifyMsg);
                                         showToast("✅ 已複製通知文案", "success");
                                       } catch {
                                         const ta = document.createElement("textarea");
-                                        ta.value = noPhoneMsg;
+                                        ta.value = unifiedNotifyMsg;
                                         document.body.appendChild(ta);
                                         ta.select();
                                         document.execCommand("copy");
@@ -7339,40 +7338,31 @@ export default function AdminDashboardPage() {
                                       👁️ 預覽通知文案（無電話個案）
                                     </summary>
                                     <p className="mt-1 whitespace-pre-wrap break-all font-medium leading-relaxed text-slate-700">
-                                      {noPhoneMsg}
+                                      {unifiedNotifyMsg}
                                     </p>
                                   </details>
                                 </div>
                               );
                             }
                             const fullPhone = digits.startsWith("852") ? digits : digits.length === 8 ? `852${digits}` : digits;
-                            const isRepostCase =
-                              /^repost_/i.test(String(p.source_type || "")) ||
-                              /^https?:\/\//i.test(String(p.source_link || p.source_url || "").trim());
-                            const repostTpl =
-                              "你好，我哋係日日寵 DayDayPet。我哋喺 Facebook 走失群組見到你嘅走失帖，已經幫你將個案放上日日寵尋寵地圖，等附近街坊可以一齊留意：{個案連結}。如果毛孩已經尋回，或者資料有錯，請回覆我哋更新。日日寵唔會收費，亦唔會問你攞驗證碼或銀行資料。";
-                            const directMemberTpl =
-                              "你好，我哋係日日寵 DayDayPet。你喺日日寵提交嘅走失個案已經上架喺尋寵地圖：{個案連結}。如果毛孩已經尋回，請登入日日寵將個案結案，或者回覆我哋幫你更新。日日寵唔會收費，亦唔會問你攞驗證碼或銀行資料。";
-                            const versionLabel = isRepostCase ? "版本一：FB 轉貼" : "版本二：前台報料";
-                            const msg = (isRepostCase ? repostTpl : directMemberTpl).replaceAll("{個案連結}", caseUrl);
-                            const waHref = `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
+                            const waHref = `https://wa.me/${fullPhone}?text=${encodeURIComponent(unifiedNotifyMsg)}`;
                             return (
                               <div className="flex flex-col gap-1">
                                 <a
                                   href={waHref}
                                   target="_blank"
                                   rel="noreferrer"
-                                  title={msg}
+                                  title={unifiedNotifyMsg}
                                   className="rounded-xl bg-[#25D366] px-3 py-2 text-center text-xs font-black text-white shadow-sm transition hover:bg-[#1fb858]"
                                 >
-                                  💬 WhatsApp 通知（{versionLabel}）
+                                  💬 WhatsApp 通知
                                 </a>
                                 <details className="rounded-lg bg-emerald-50/80 px-2 py-1 text-[10px] text-emerald-950 ring-1 ring-emerald-200">
                                   <summary className="cursor-pointer font-black select-none">
-                                    👁️ 預覽將發送訊息（{versionLabel}）
+                                    👁️ 預覽將發送訊息
                                   </summary>
                                   <p className="mt-1 whitespace-pre-wrap break-all font-medium leading-relaxed text-slate-700">
-                                    {msg}
+                                    {unifiedNotifyMsg}
                                   </p>
                                 </details>
                               </div>
