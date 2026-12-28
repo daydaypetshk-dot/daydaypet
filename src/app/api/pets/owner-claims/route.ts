@@ -8,7 +8,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getCanonicalSiteUrl } from "@/lib/email/resend";
 import {
+  getClaimantRoleMeta,
   loadSosOwnerClaims,
+  resolveClaimantRoleFromCaseType,
   saveSosOwnerClaims,
   sendAdminTelegramNotice,
   type SosOwnerClaimRecord,
@@ -91,7 +93,7 @@ export async function POST(req: NextRequest) {
   const admin = supabaseAdmin();
   const { data: pet, error: petErr } = await admin
     .from("pets")
-    .select("id,pet_name,breed,district,user_id,status")
+    .select("id,pet_name,breed,district,user_id,status,case_type")
     .eq("id", petId)
     .maybeSingle();
 
@@ -100,8 +102,11 @@ export async function POST(req: NextRequest) {
   }
 
   if (pet.user_id) {
-    return NextResponse.json({ error: "此個案已綁定主人帳戶，無需重複認領" }, { status: 409 });
+    return NextResponse.json({ error: "此個案已綁定帳戶，無需重複認領" }, { status: 409 });
   }
+
+  const claimantRole = resolveClaimantRoleFromCaseType(pet.case_type);
+  const roleMeta = getClaimantRoleMeta(claimantRole);
 
   const all = await loadSosOwnerClaims();
   const existingPending = all.find(
@@ -126,6 +131,7 @@ export async function POST(req: NextRequest) {
     id: randomUUID(),
     pet_id: petId,
     user_id: user.id,
+    claimant_role: claimantRole,
     applicant_email: String(user.email || "").trim().toLowerCase(),
     applicant_name: applicantName,
     contact_phone: contactPhone,
@@ -149,8 +155,9 @@ export async function POST(req: NextRequest) {
   const petLabel = [pet.pet_name, pet.breed].filter(Boolean).join(" / ") || pet.id;
   await sendAdminTelegramNotice(
     [
-      "🙋【新 SOS 主人認領申請】",
+      `🙋【新 SOS 個案認領申請（${roleMeta.label}）】`,
       `毛孩個案：${petLabel}${pet.district ? `（${pet.district}）` : ""}`,
+      `申請身份：${roleMeta.label}`,
       `申請人：${applicantName}（${record.applicant_email || "未提供電郵"}）`,
       `聯絡電話：${contactPhone}`,
       `證明說明：${record.proof_note.slice(0, 120)}`,

@@ -6,7 +6,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertAdminServer } from "@/lib/auth/role";
 import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotification } from "@/lib/notifications/server";
-import { loadSosOwnerClaims, saveSosOwnerClaims } from "@/lib/pets/owner-claims";
+import {
+  getClaimantRoleMeta,
+  loadSosOwnerClaims,
+  resolveClaimantRoleFromCaseType,
+  saveSosOwnerClaims,
+} from "@/lib/pets/owner-claims";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export async function GET() {
@@ -19,23 +24,29 @@ export async function GET() {
 
   const petMap = new Map<
     string,
-    { id: string; pet_name: string; breed: string | null; district: string | null; image_url: string | null; status: string | null; user_id: string | null }
+    { id: string; pet_name: string; breed: string | null; district: string | null; image_url: string | null; status: string | null; user_id: string | null; case_type: string | null }
   >();
 
   if (petIds.length > 0) {
     const { data: pets } = await admin
       .from("pets")
-      .select("id,pet_name,breed,district,image_url,status,user_id")
+      .select("id,pet_name,breed,district,image_url,status,user_id,case_type")
       .in("id", petIds);
     for (const p of pets ?? []) {
       petMap.set(p.id, p);
     }
   }
 
-  const enriched = claims.map((c) => ({
-    ...c,
-    pet: petMap.get(c.pet_id) ?? null,
-  }));
+  const enriched = claims.map((c) => {
+    const pet = petMap.get(c.pet_id) ?? null;
+    const role = c.claimant_role || resolveClaimantRoleFromCaseType(pet?.case_type);
+    return {
+      ...c,
+      claimant_role: role,
+      claimant_role_label: getClaimantRoleMeta(role).label,
+      pet,
+    };
+  });
 
   // Pending first, then newest updated
   enriched.sort((a, b) => {

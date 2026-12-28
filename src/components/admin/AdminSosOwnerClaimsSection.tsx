@@ -6,6 +6,8 @@ type AdminSosOwnerClaimRow = {
   id: string;
   pet_id: string;
   user_id: string;
+  claimant_role?: "owner" | "finder" | "witness";
+  claimant_role_label?: string;
   applicant_email: string;
   applicant_name: string;
   contact_phone: string;
@@ -149,7 +151,7 @@ export default function AdminSosOwnerClaimsSection({
           className="flex items-center gap-2 text-left"
         >
           <span className="text-base font-black text-amber-950">
-            🙋 自動收錄 SOS 個案・主人認領審批
+            🙋 自動收錄 SOS 個案・認領審批
           </span>
           {pendingCount > 0 ? (
             <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
@@ -193,6 +195,9 @@ export default function AdminSosOwnerClaimsSection({
                     <span className="text-sm font-black text-slate-900">
                       🐾 {c.pet?.pet_name || "尋寵個案"}
                       {c.pet?.breed ? `（${c.pet.breed}）` : ""}
+                    </span>
+                    <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-black text-sky-900">
+                      申請身份：{c.claimant_role_label || (c.claimant_role === "finder" ? "拾獲人" : c.claimant_role === "witness" ? "目擊者" : "主人")}
                     </span>
                     <span
                       className={[
@@ -249,7 +254,7 @@ export default function AdminSosOwnerClaimsSection({
                     onClick={() => void handleApprove(c)}
                     className="min-h-[40px] rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
                   >
-                    ✅ 批准並綁定主人
+                    ✅ 批准並綁定帳戶
                   </button>
                   <button
                     type="button"
@@ -279,7 +284,7 @@ export default function AdminSosOwnerClaimsSection({
             className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-black text-slate-900">拒絕 SOS 主人認領申請</h3>
+            <h3 className="text-lg font-black text-slate-900">拒絕 SOS 個案認領申請</h3>
             <p className="mt-1 text-xs text-slate-600">
               個案：{rejectTarget.pet?.pet_name || rejectTarget.pet_id}｜申請人：{rejectTarget.applicant_name}
             </p>

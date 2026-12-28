@@ -1,4 +1,11 @@
+import {
+  getClaimantRoleMeta,
+  resolveClaimantRoleFromCaseType,
+  type SosClaimantRole,
+} from "@/lib/pets/claimant-role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export { getClaimantRoleMeta, resolveClaimantRoleFromCaseType, type SosClaimantRole };
 
 export const SOS_OWNER_CLAIMS_KEY = "sos_owner_claims_v1";
 
@@ -8,6 +15,7 @@ export type SosOwnerClaimRecord = {
   id: string;
   pet_id: string;
   user_id: string;
+  claimant_role?: SosClaimantRole;
   applicant_email: string;
   applicant_name: string;
   contact_phone: string;

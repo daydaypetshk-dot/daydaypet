@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import UnifiedAuthPanel from "@/components/auth/UnifiedAuthPanel";
 import { uploadPetImage, validatePetImageFile } from "@/lib/pets/image-upload";
+import { getClaimantRoleMeta, resolveClaimantRoleFromCaseType } from "@/lib/pets/claimant-role";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 type UserClaimItem = {
@@ -21,14 +22,17 @@ type UserClaimItem = {
 type SosOwnerClaimSectionProps = {
   petId: string;
   petTitle: string;
+  caseType?: string | null;
   showToast: (msg: string, tone?: "error" | "success") => void;
 };
 
 export default function SosOwnerClaimSection({
   petId,
   petTitle,
+  caseType,
   showToast,
 }: SosOwnerClaimSectionProps) {
+  const roleMeta = getClaimantRoleMeta(resolveClaimantRoleFromCaseType(caseType));
   const [userChecked, setUserChecked] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [myClaim, setMyClaim] = useState<UserClaimItem | null>(null);
@@ -148,7 +152,7 @@ export default function SosOwnerClaimSection({
       setFormOpen(false);
       setProofNote("");
       setProofImageUrl(null);
-      showToast("✅ 已提交主人認領申請，管理員核實後會電郵通知你！", "success");
+      showToast(`✅ 已提交${roleMeta.label}認領申請，管理員核實後會電郵通知你！`, "success");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "提交失敗", "error");
     } finally {
@@ -201,7 +205,7 @@ export default function SosOwnerClaimSection({
   if (myClaim?.status === "pending") {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-900">
-        ⏳ 你已提交「{petTitle}」主人認領申請，管理員審批中（批核結果將以電郵及站內通知發送）。
+        ⏳ 你已提交「{petTitle}」個案認領申請（身份：{roleMeta.label}），管理員審批中（批核結果將以電郵及站內通知發送）。
       </div>
     );
   }
@@ -215,7 +219,7 @@ export default function SosOwnerClaimSection({
     <div className="space-y-2">
       {myClaim?.status === "rejected" ? (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
-          <div className="font-black">⚠️ 你嘅主人認領申請未通過</div>
+          <div className="font-black">⚠️ 你嘅個案認領申請未通過</div>
           {myClaim.admin_note ? (
             <div className="mt-1 font-semibold">原因：{myClaim.admin_note}</div>
           ) : null}
@@ -244,7 +248,7 @@ export default function SosOwnerClaimSection({
           }}
           className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-black text-amber-900 shadow-sm transition hover:bg-amber-100"
         >
-          🙋 我係主人・認領呢個個案
+          {roleMeta.buttonLabel}
         </button>
       )}
 
@@ -257,7 +261,7 @@ export default function SosOwnerClaimSection({
                 🔐 請先登入或註冊，再認領「{petTitle}」
               </div>
               <p className="mt-0.5 text-xs font-medium text-slate-600">
-                登入後會自動留喺呢宗個案繼續填寫主人認領表格，唔會跳走。
+                登入後會自動留喺呢宗個案繼續填寫認領表格，唔會跳走。
               </p>
             </div>
             <button
@@ -278,7 +282,7 @@ export default function SosOwnerClaimSection({
               if (!existing) {
                 setFormOpen(true);
               }
-              showToast("✅ 登入成功！請繼續填寫主人認領資料。", "success");
+              showToast("✅ 登入成功！請繼續填寫認領資料。", "success");
             }}
           />
         </div>
@@ -288,7 +292,7 @@ export default function SosOwnerClaimSection({
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm font-black text-slate-900">
-              {appealOpen ? "📝 補交證明資料申訴" : "🙋 認領尋寵個案（主人核實）"}
+              {appealOpen ? "📝 補交證明資料申訴" : "🙋 認領個案（身份核實）"}
             </div>
             <button
               type="button"
@@ -319,13 +323,13 @@ export default function SosOwnerClaimSection({
 
             <label className="block">
               <div className="text-xs font-black text-slate-700">
-                {appealOpen ? "補充說明" : "簡單證明（例如與毛孩合照說明／原帖帳號／毛孩特徵）"}
+                {appealOpen ? "補充說明" : roleMeta.proofHint}
               </div>
               <textarea
                 rows={3}
                 value={proofNote}
                 onChange={(e) => setProofNote(e.target.value)}
-                placeholder="例：我係原 Facebook 帖主，附同毛孩平日合照／原帖截圖..."
+                placeholder={roleMeta.proofPlaceholder}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-900"
               />
             </label>
@@ -372,7 +376,7 @@ export default function SosOwnerClaimSection({
                 onClick={() => void (appealOpen ? handleSubmitAppeal() : handleSubmitClaim())}
                 className="min-h-[44px] flex-1 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
               >
-                {submitting ? "提交中…" : appealOpen ? "📤 提交申訴" : "📤 提交主人認領申請"}
+                {submitting ? "提交中…" : appealOpen ? "📤 提交申訴" : "📤 提交認領申請"}
               </button>
             </div>
           </div>

@@ -271,6 +271,7 @@ export default function SosCaseDetailModal({
                       <SosOwnerClaimSection
                         petId={pet.id}
                         petTitle={petTitle}
+                        caseType={pet.caseType}
                         showToast={showToast}
                       />
                     )}
