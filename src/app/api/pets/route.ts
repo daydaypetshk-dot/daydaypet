@@ -3,10 +3,11 @@ export const dynamic = "force-dynamic";
 
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 
 import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { toImageProxyUrl } from "@/lib/image-proxy";
+import { syncPetPhotoEmbeddings } from "@/lib/pets/image-embedding";
 import { maskPhoneNumbersInText, shouldHidePetPhone } from "@/lib/pets/phone-mask";
 import { validateHkPhone } from "@/lib/pets/phone-validation";
 import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
@@ -219,6 +220,12 @@ export async function POST(req: NextRequest) {
     );
     if (insertError) {
       return NextResponse.json({ error: insertError.message }, { status: 400 });
+    }
+
+    if (inserted?.id && imageUrl) {
+      after(async () => {
+        await syncPetPhotoEmbeddings(inserted.id, [imageUrl]);
+      });
     }
 
     if (!authResult.user && reporterEmail && guestConfirmHashedToken) {

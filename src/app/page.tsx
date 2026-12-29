@@ -1771,6 +1771,10 @@ export default function Home() {
     if (sp.get("openMyReports") === "1" || sp.get("my_sos") === "1") {
       setMode("sos");
       setMySosModalOpen(true);
+    } else if (sp.get("openReport") === "1") {
+      setMode("sos");
+      setReportModalOpen(true);
+      setIsPickLocationMode(false);
     }
   }, []);
 
@@ -3444,6 +3448,21 @@ export default function Home() {
             </>
           ) : (
             <>
+              <div className="pointer-events-auto mb-1.5 flex w-full">
+                <Link
+                  href="/sos/match"
+                  className="inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl border border-orange-300 bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-2 text-left text-xs font-black text-white shadow-lg transition hover:from-orange-600 hover:to-amber-600 sm:w-auto sm:text-sm"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden="true">📷</span>
+                    <span>相片配對：上載一張相，幫你配對走失個案</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-black">
+                    立即配對 →
+                  </span>
+                </Link>
+              </div>
+
               <div className="pointer-events-auto scrollbar-none flex w-full flex-nowrap gap-2 overflow-x-auto whitespace-nowrap pb-1">
                 <SosSpeciesFilterButton
                   label="全部"

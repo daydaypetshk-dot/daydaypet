@@ -1,6 +1,8 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { after } from "next/server";
+
 import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import {
@@ -9,6 +11,7 @@ import {
   persistRemoteImageToSupabase,
 } from "@/lib/pets/ai-post-parser";
 import type { PetInsert } from "@/lib/pets/db";
+import { syncPetPhotoEmbeddings } from "@/lib/pets/image-embedding";
 import { normalizeApifyPayload, selectBalancedWebhookBatch } from "@/lib/pets/normalize";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
@@ -419,6 +422,12 @@ export async function POST(req: Request) {
       if (updErr) {
         return Response.json({ ok: false, action, error: updErr.message }, { status: 500 });
       }
+      if (typeof patch.image_url === "string" && patch.image_url) {
+        const nextUrl = patch.image_url;
+        after(async () => {
+          await syncPetPhotoEmbeddings(target.id, [nextUrl]);
+        });
+      }
       return Response.json({
         ok: true,
         action: "update",
@@ -578,16 +587,26 @@ export async function POST(req: Request) {
     });
   }
 
-  let insertedRows: Array<{ id: string; pet_name: string; features: string | null }> = [];
+  let insertedRows: Array<{ id: string; pet_name: string; features: string | null; image_url: string | null }> = [];
   if (rowsToInsert.length > 0) {
     const { data, error } = await supabase
       .from("pets")
       .upsert(rowsToInsert, { onConflict: "source_url" })
-      .select("id,pet_name,features");
+      .select("id,pet_name,features,image_url");
     if (error) {
       return Response.json({ error: error.message }, { status: 500 });
     }
-    insertedRows = (data ?? []) as Array<{ id: string; pet_name: string; features: string | null }>;
+    insertedRows = (data ?? []) as Array<{ id: string; pet_name: string; features: string | null; image_url: string | null }>;
+    const withImages = insertedRows.filter((r) => r.id && r.image_url);
+    if (withImages.length > 0) {
+      after(async () => {
+        for (const r of withImages) {
+          if (r.image_url) {
+            await syncPetPhotoEmbeddings(r.id, [r.image_url]);
+          }
+        }
+      });
+    }
   }
 
   let adminWhatsappSent = 0;

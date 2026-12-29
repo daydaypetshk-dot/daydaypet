@@ -1,12 +1,13 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { createNotification } from "@/lib/notifications/server";
 import type { PetInsert } from "@/lib/pets/db";
+import { extractPetImageUrls, syncPetPhotoEmbeddings } from "@/lib/pets/image-embedding";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { withTimeout } from "@/lib/server/promise-timeout";
 import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
@@ -144,6 +145,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           },
         });
       } catch {}
+    }
+  }
+
+  if (updated?.id) {
+    const urls = extractPetImageUrls(updated);
+    if (urls.length > 0) {
+      after(async () => {
+        await syncPetPhotoEmbeddings(updated.id, urls);
+      });
     }
   }
 
