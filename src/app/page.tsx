@@ -34,6 +34,7 @@ import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import type { SosMapCanvasProps } from "@/components/SosMapCanvas";
 import { downloadPosterPdf, type PetFormValues } from "@/components/PosterGenerator";
 import SosCaseDetailModal from "@/components/sos/SosCaseDetailModal";
+import SosMobileFab from "@/components/sos/SosMobileFab";
 import GoldenHourChecklistModal from "@/components/sos/GoldenHourChecklistModal";
 import { NotificationHelpModal, ScamWarningModal } from "@/components/sos/SosInfoModals";
 import {
@@ -413,6 +414,7 @@ export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [showExtraReportFields, setShowExtraReportFields] = useState(false);
   const [reportSuccessOpen, setReportSuccessOpen] = useState(false);
   const [goldenHourOpen, setGoldenHourOpen] = useState(false);
   const [bodyMounted, setBodyMounted] = useState(false);
@@ -1771,8 +1773,21 @@ export default function Home() {
     if (sp.get("openMyReports") === "1" || sp.get("my_sos") === "1") {
       setMode("sos");
       setMySosModalOpen(true);
-    } else if (sp.get("openReport") === "1") {
+    } else if (sp.get("openReport")) {
+      const rp = (sp.get("openReport") || "").toLowerCase();
+      const preset: "lost" | "spotted_unrescued" | "found_rescued" =
+        rp === "found" || rp === "spotted"
+          ? "spotted_unrescued"
+          : rp === "rescued"
+            ? "found_rescued"
+            : "lost";
       setMode("sos");
+      setReportForm((prev) => ({
+        ...prev,
+        caseType: preset,
+        sourceType: syncIdentityWithCaseType(prev.sourceType, preset),
+      }));
+      setShowExtraReportFields(false);
       setReportModalOpen(true);
       setIsPickLocationMode(false);
     }
@@ -2168,7 +2183,6 @@ export default function Home() {
       setFocusedPetId(itemId);
       setSelectedPetId(itemId);
       setIsListCollapsed(false);
-      setIsMobileExpanded(false);
     },
     [filteredGuideItems, filteredSosCases, mode, setFocusedPetId],
   );
@@ -2382,7 +2396,15 @@ export default function Home() {
     setReportForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const openReportModal = () => {
+  const openReportModal = (presetCaseType?: "lost" | "spotted_unrescued" | "found_rescued") => {
+    if (presetCaseType) {
+      setReportForm((prev) => ({
+        ...prev,
+        caseType: presetCaseType,
+        sourceType: syncIdentityWithCaseType(prev.sourceType, presetCaseType),
+      }));
+    }
+    setShowExtraReportFields(false);
     setReportModalOpen(true);
     setIsPickLocationMode(false);
   };
@@ -3150,7 +3172,19 @@ export default function Home() {
             <div className={["grid w-full gap-1", SOS_ENABLED ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-3 sm:grid-cols-5"].join(" ")}>
               <button
                 type="button"
-                onClick={() => setMode("sos")}
+                onClick={() => {
+                  if (mode === "sos") {
+                    setSelectedPetId("");
+                    setIsMobileExpanded(false);
+                    setSosMapFocus({ center: [22.3193, 114.1694], zoom: 11 });
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                    showToast("已返回尋寵地圖頂部", "success");
+                  } else {
+                    setMode("sos");
+                  }
+                }}
                 className={[
                   "inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full px-1.5 py-2 text-xs font-bold shadow-sm transition",
                   mode === "sos" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 ring-1 ring-slate-200",
@@ -3448,17 +3482,37 @@ export default function Home() {
             </>
           ) : (
             <>
-              <div className="pointer-events-auto mb-1.5 flex w-full">
+              {/* Two primary split action buttons for newcomers */}
+              <div className="pointer-events-auto mb-1.5 grid w-full max-w-xl grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => openReportModal("lost")}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-red-600 px-3 py-2.5 text-center text-xs font-black text-white shadow-lg ring-1 ring-red-700/30 transition hover:bg-red-700 active:scale-[0.98] sm:text-sm"
+                >
+                  <span aria-hidden="true">🚨</span>
+                  <span>我走失咗毛孩</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openReportModal("spotted_unrescued")}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-3 py-2.5 text-center text-xs font-black text-white shadow-lg ring-1 ring-emerald-700/30 transition hover:bg-emerald-700 active:scale-[0.98] sm:text-sm"
+                >
+                  <span aria-hidden="true">👀</span>
+                  <span>我見到／拾獲毛孩</span>
+                </button>
+              </div>
+
+              <div className="pointer-events-auto mb-1.5 flex w-full max-w-xl">
                 <Link
                   href="/sos/match"
-                  className="inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl border border-orange-300 bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-2 text-left text-xs font-black text-white shadow-lg transition hover:from-orange-600 hover:to-amber-600 sm:w-auto sm:text-sm"
+                  className="inline-flex min-h-[40px] w-full items-center justify-between gap-2 rounded-2xl border border-orange-300 bg-white/95 px-3.5 py-1.5 text-left text-xs font-black text-orange-900 shadow-md backdrop-blur transition hover:bg-orange-50 sm:text-sm"
                 >
                   <span className="flex items-center gap-1.5">
                     <span aria-hidden="true">📷</span>
                     <span>相片配對：上載一張相，幫你配對走失個案</span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-black">
-                    立即配對 →
+                  <span className="shrink-0 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-black text-orange-800">
+                    配對 →
                   </span>
                 </Link>
               </div>
@@ -4171,7 +4225,7 @@ export default function Home() {
                 <div className="flex-1 bg-transparent">
                   <button
                     type="button"
-                    onClick={openReportModal}
+                    onClick={() => openReportModal()}
                     className="pointer-events-auto inline-flex min-h-12 w-full items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-black text-white shadow-2xl ring-1 ring-emerald-300/60"
                   >
                     <span>➕</span>
@@ -4300,7 +4354,7 @@ export default function Home() {
               <div className="mb-3 flex justify-end">
                 <button
                   type="button"
-                  onClick={openReportModal}
+                  onClick={() => openReportModal()}
                   className="rounded-full bg-emerald-500 px-5 py-4 text-sm font-black text-white shadow-2xl ring-4 ring-white/70"
                 >
                   ➕ 報料尋寵
@@ -4386,11 +4440,14 @@ export default function Home() {
               className="flex h-[70px] w-full cursor-pointer select-none touch-none flex-col items-stretch justify-center px-4 text-left active:bg-slate-50"
             >
               <div className="mx-auto h-1.5 w-12 rounded-full bg-slate-300" />
-              <div className="mt-2 flex w-full items-center justify-between gap-3">
-                <div className="truncate text-sm font-black text-slate-900">{mobileListHintLabel}</div>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700">
-                  {isMobileExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+              <div className="mt-1.5 flex w-full items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 truncate text-sm font-black text-slate-900">
+                  {mobileListHintLabel}
                 </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-black text-white shadow-sm">
+                  <span>{isMobileExpanded ? "收起列表" : "睇附近列表"}</span>
+                  {isMobileExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+                </span>
               </div>
             </button>
 
@@ -4539,6 +4596,13 @@ export default function Home() {
         </div>
       </div>
 
+      {mode === "sos" && !selectedPet && !reportModalOpen ? (
+        <SosMobileFab
+          onOpenLostReport={() => openReportModal("lost")}
+          onOpenFoundReport={() => openReportModal("spotted_unrescued")}
+        />
+      ) : null}
+
       {bodyMounted && reportModalOpen
         ? createPortal(
             <div
@@ -4549,17 +4613,23 @@ export default function Home() {
                 className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[85vh] flex flex-col z-[10000]"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="px-6 py-4 bg-white border-b border-gray-100 flex items-center justify-between shrink-0">
-                  <div>
-                    <h3 className="text-lg sm:text-xl font-bold text-gray-900">🚨 市民報料尋寵</h3>
-                    <p className="text-sm text-gray-600 mt-0.5">
-                      毋須預先登入即可報料；主人可揀選唔公開顯示電話，其他用戶需撳聯絡掣先聯絡到你。
+                <div className="px-5 py-4 bg-white border-b border-gray-100 flex items-center justify-between gap-3 shrink-0 sm:px-6">
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-xl font-black text-gray-900">
+                      {reportForm.caseType === "found_rescued"
+                        ? "🐾 回報已救起毛孩"
+                        : reportForm.caseType === "spotted_unrescued"
+                          ? "👀 回報目擊毛孩"
+                          : "🚨 報失毛孩"}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
+                      免登入即可報料；電話選填，可隱藏號碼改用站內訊息聯絡。
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={closeReportModal}
-                    className="w-9 h-9 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
+                    className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
                     title="關閉"
                     aria-label="關閉"
                   >
@@ -4567,201 +4637,98 @@ export default function Home() {
                   </button>
                 </div>
 
-                <div className="overflow-y-auto p-6 space-y-4">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">案件類型</div>
-                      <select
-                        value={reportForm.caseType}
-                        onChange={(e) =>
-                          (() => {
-                            const nextCaseType =
-                              e.target.value === "found_rescued"
-                                ? "found_rescued"
-                                : e.target.value === "spotted_unrescued"
-                                  ? "spotted_unrescued"
-                                  : "lost";
-                            updateReportForm("caseType", nextCaseType);
-                            updateReportForm("sourceType", syncIdentityWithCaseType(reportForm.sourceType, nextCaseType));
-                          })()
-                        }
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                      >
-                        <option value="lost">走失</option>
-                        <option value="spotted_unrescued">發現（未救起）</option>
-                        <option value="found_rescued">發現（救起）</option>
-                      </select>
-                    </label>
-
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">寵物大類</div>
-                      <select
-                        value={reportForm.petType}
-                        onChange={(e) => {
-                          const nextPetType =
-                            e.target.value === "dog"
-                              ? "dog"
-                              : e.target.value === "bird"
-                                ? "bird"
-                                : e.target.value === "other"
-                                  ? "other"
-                                  : "cat";
-                          setReportForm((prev) => ({
-                            ...prev,
-                            petType: nextPetType,
-                            breed:
-                              nextPetType === prev.petType
-                                ? prev.breed
-                                : nextPetType === "other"
-                                  ? "其他 / 不確定品種"
-                                  : "",
-                          }));
-                        }}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                      >
-                        <option value="cat">貓</option>
-                        <option value="dog">狗</option>
-                        <option value="bird">雀鳥</option>
-                        <option value="other">其他</option>
-                      </select>
-                    </label>
-
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">詳細品種</div>
-                      <select
-                        value={reportForm.breed}
-                        onChange={(e) => updateReportForm("breed", e.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                      >
-                        <option value="">
-                          {isLoadingPetBreeds ? "載入品種中..." : "請選擇詳細品種"}
-                        </option>
-                        {reportForm.breed &&
-                        !filteredPetBreedOptions.some((b) => b.breed_name === reportForm.breed) ? (
-                          <option value={reportForm.breed}>{reportForm.breed}</option>
-                        ) : null}
-                        {filteredPetBreedOptions.map((breed) => (
-                          <option key={breed.id} value={breed.breed_name}>
-                            {breed.breed_name}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="mt-1 text-xs font-semibold text-slate-500">
-                        如無法判斷，請選擇「其他 / 不確定品種」。
-                      </div>
-                    </label>
-
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">寵物名字</div>
-                      <input
-                        value={reportForm.petName}
-                        onChange={(e) => updateReportForm("petName", e.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        placeholder="豆豉 / 目擊小花貓"
-                      />
-                    </label>
-
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">聯絡電話（選填）</div>
-                      <input
-                        value={reportForm.phone}
-                        onChange={(e) => updateReportForm("phone", e.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        placeholder="選填（如 9123 4567），留空可用站內訊息聯絡"
-                      />
-                      <div className="mt-1.5 text-xs font-semibold text-slate-600">
-                        電話選填，唔填都可以，其他人會用站內訊息聯絡你。
-                      </div>
-                      <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
-                        <input
-                          type="checkbox"
-                          id="formPrivacyToggle"
-                          checked={reportForm.enablePrivacy}
-                          onChange={(e) => updateReportForm("enablePrivacy", e.target.checked)}
-                          className="h-4 w-4 rounded text-blue-600"
-                        />
-                        <label htmlFor="formPrivacyToggle" className="cursor-pointer text-sm font-medium leading-relaxed text-blue-900">
-                          🛡️ 唔公開顯示電話號碼（個案頁唔會直接顯示電話，其他用戶撳「WhatsApp 聯絡」掣先聯絡到你，並附防騙提醒）
-                        </label>
-                      </div>
-                    </label>
-
-                    <label className="block">
-                      <div className="text-sm font-bold text-slate-700">時間</div>
-                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <input
-                          type="date"
-                          value={reportTimeParts.date}
-                          onChange={(e) => {
-                            const next = buildIsoFromLocalParts(e.target.value, reportTimeParts.hour, reportTimeParts.minute);
-                            updateReportForm("lostTime", next);
-                          }}
-                          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        />
-                        <select
-                          value={reportTimeParts.hour}
-                          onChange={(e) => {
-                            const next = buildIsoFromLocalParts(reportTimeParts.date, e.target.value, reportTimeParts.minute);
-                            updateReportForm("lostTime", next);
-                          }}
-                          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        >
-                          {Array.from({ length: 24 }).map((_, i) => {
-                            const v = pad2(i);
-                            return (
-                              <option key={v} value={v}>
-                                {v} 時
-                              </option>
-                            );
-                          })}
-                        </select>
-                        <select
-                          value={reportTimeParts.minute}
-                          onChange={(e) => {
-                            const next = buildIsoFromLocalParts(reportTimeParts.date, reportTimeParts.hour, e.target.value);
-                            updateReportForm("lostTime", next);
-                          }}
-                          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        >
-                          {Array.from({ length: 60 }).map((_, i) => {
-                            const v = pad2(i);
-                            return (
-                              <option key={v} value={v}>
-                                {v} 分
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </div>
-                    </label>
+                <div className="overflow-y-auto p-5 space-y-5 sm:p-6">
+                  {/* Step 1: Three big plain-Cantonese case type buttons */}
+                  <div>
+                    <div className="text-sm font-black text-slate-900">1. 發生咗咩情況？</div>
+                    <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {[
+                        {
+                          key: "lost" as const,
+                          title: "🚨 走失咗",
+                          desc: "我嘅毛孩唔見咗",
+                          activeClass: "border-red-500 bg-red-50 text-red-950 ring-1 ring-red-200",
+                        },
+                        {
+                          key: "spotted_unrescued" as const,
+                          title: "👀 見到佢（目擊）",
+                          desc: "我見到一隻疑似走失嘅毛孩，冇帶走佢",
+                          activeClass: "border-sky-500 bg-sky-50 text-sky-950 ring-1 ring-sky-200",
+                        },
+                        {
+                          key: "found_rescued" as const,
+                          title: "🐾 救起咗佢（拾獲）",
+                          desc: "我已經帶咗佢去安全地方，暫時照顧緊",
+                          activeClass: "border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200",
+                        },
+                      ].map((opt) => {
+                        const active = reportForm.caseType === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => {
+                              updateReportForm("caseType", opt.key);
+                              updateReportForm("sourceType", syncIdentityWithCaseType(reportForm.sourceType, opt.key));
+                            }}
+                            className={[
+                              "flex min-h-[72px] flex-col items-start justify-center rounded-2xl border-2 px-3.5 py-2.5 text-left transition",
+                              active
+                                ? opt.activeClass
+                                : "border-slate-200 bg-white text-slate-800 hover:border-slate-300",
+                            ].join(" ")}
+                          >
+                            <span className="text-sm font-black">{opt.title}</span>
+                            <span className="mt-0.5 text-xs font-medium leading-snug text-slate-600">
+                              {opt.desc}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <label className="block">
-                    <div className="text-sm font-bold text-slate-700">地點文字描述</div>
-                    <input
-                      value={reportForm.location}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        locationManuallyEditedRef.current = v.trim().length > 0;
-                        updateReportForm("location", v);
-                      }}
-                      className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                      placeholder="大角咀埃華街附近"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <div className="text-sm font-bold text-slate-700">毛孩特徵</div>
-                    <textarea
-                      value={reportForm.features}
-                      onChange={(e) => updateReportForm("features", e.target.value)}
-                      className="mt-2 min-h-[100px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                      placeholder="左耳已剪、親人、有晶片。"
-                    />
-                  </label>
-
+                  {/* Step 2: Species big buttons */}
                   <div>
-                    <div className="text-sm font-bold text-slate-700">上傳毛孩照片</div>
+                    <div className="text-sm font-black text-slate-900">2. 毛孩物種</div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {[
+                        { key: "cat" as const, label: "🐱 貓" },
+                        { key: "dog" as const, label: "🐶 狗" },
+                        { key: "bird" as const, label: "🦜 雀鳥" },
+                        { key: "other" as const, label: "🐹 其他" },
+                      ].map((sp) => (
+                        <button
+                          key={sp.key}
+                          type="button"
+                          onClick={() => {
+                            setReportForm((prev) => ({
+                              ...prev,
+                              petType: sp.key,
+                              breed:
+                                sp.key === prev.petType
+                                  ? prev.breed
+                                  : sp.key === "other"
+                                    ? "其他 / 不確定品種"
+                                    : "",
+                            }));
+                          }}
+                          className={[
+                            "min-h-[46px] rounded-2xl border-2 px-3 py-2 text-sm font-black transition",
+                            reportForm.petType === sp.key
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                          ].join(" ")}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Step 3: Photo */}
+                  <div>
+                    <div className="text-sm font-black text-slate-900">3. 上載毛孩相片</div>
                     <label
                       htmlFor="citizen-pet-image"
                       onDragOver={(e) => e.preventDefault()}
@@ -4769,7 +4736,7 @@ export default function Home() {
                         e.preventDefault();
                         void handleCitizenImageFile(e.dataTransfer.files?.[0]);
                       }}
-                      className="mt-2 flex min-h-[148px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center"
+                      className="mt-2 flex min-h-[136px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center"
                     >
                       {reportForm.imageUrl ? (
                         <div className="w-full">
@@ -4777,22 +4744,22 @@ export default function Home() {
                             <img
                               src={reportForm.imageUrl}
                               alt="預覽"
-                              className="mx-auto h-40 w-full object-cover"
+                              className="mx-auto h-40 w-full object-contain bg-slate-900/5"
                             />
                             <PhotoWatermarkOverlay />
                           </div>
-                          <div className="mt-3 text-xs font-bold text-slate-600">
-                            已選取圖片，可再次點擊或拖曳覆蓋
+                          <div className="mt-2.5 text-xs font-bold text-slate-600">
+                            已選取相片，點擊可更換
                           </div>
                         </div>
                       ) : (
                         <>
                           <div className="text-3xl">📸</div>
-                          <div className="mt-2 text-sm font-black text-slate-900">
-                            點擊或拖曳圖片到這裡上傳
+                          <div className="mt-1.5 text-sm font-black text-slate-900">
+                            撳呢度揀相或即場影相上載
                           </div>
                           <div className="mt-1 text-xs font-semibold text-slate-500">
-                            支援 JPG / PNG / WEBP，大小上限 5MB
+                            支援 JPG / PNG / WEBP，上限 5MB
                           </div>
                         </>
                       )}
@@ -4806,82 +4773,67 @@ export default function Home() {
                     />
                   </div>
 
-                  <label className="block">
-                    <div className="text-sm font-bold text-slate-700">聯絡人身份 / 發佈方式</div>
-                    <select
-                      value={reportForm.sourceType}
-                      onChange={(e) =>
-                        (() => {
-                          const nextIdentity = normalizeContactIdentity(e.target.value, reportForm.caseType);
-                          updateReportForm("sourceType", nextIdentity);
-                          updateReportForm("caseType", getDefaultCaseTypeForIdentity(nextIdentity));
-                        })()
-                      }
-                      className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                    >
-                      {CONTACT_IDENTITY_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="mt-2 text-xs font-semibold text-slate-500">
-                      {getCaseIdentityCategory(reportForm.sourceType) === "seeking"
-                        ? "目前會歸類為：尋寵案件"
-                        : getCaseIdentityCategory(reportForm.sourceType) === "rescued"
-                          ? "目前會歸類為：已救起案件"
-                          : "目前會歸類為：目擊案件"}
-                    </div>
-                  </label>
-
-                  {needsSourceLink(reportForm.sourceType) ? (
+                  {/* Step 4: Location (description + inline map + address search) */}
+                  <div className="space-y-3">
                     <label className="block">
-                      <div className="text-sm font-bold text-slate-700">社交媒體原帖連結</div>
+                      <div className="text-sm font-black text-slate-900">
+                        4.{" "}
+                        {reportForm.caseType === "found_rescued"
+                          ? "拾獲地點"
+                          : reportForm.caseType === "spotted_unrescued"
+                            ? "目擊地點"
+                            : "走失地點"}
+                      </div>
                       <input
-                        value={reportForm.sourceLink}
-                        onChange={(e) => updateReportForm("sourceLink", e.target.value)}
+                        value={reportForm.location}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          locationManuallyEditedRef.current = v.trim().length > 0;
+                          updateReportForm("location", v);
+                        }}
                         className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        placeholder="https://www.facebook.com/... 或 https://www.threads.net/..."
+                        placeholder={
+                          reportForm.caseType === "found_rescued"
+                            ? "例：大角咀榆樹街附近"
+                            : reportForm.caseType === "spotted_unrescued"
+                              ? "例：旺角花墟公園對出"
+                              : "例：大角咀埃華街附近"
+                        }
                       />
                     </label>
-                  ) : null}
 
-                  <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-black text-slate-900">🗺️ 點擊下方地圖直接揀選位置</div>
-                        <div className="mt-0.5 text-xs font-semibold text-slate-500">
-                          喺地圖上直接點一下即可放下紅點標記（可放大縮小拖動），唔使離開張表。
+                    <div className="rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-black text-slate-800">
+                          🗺️ 點擊地圖落針（唔使離開張表）
                         </div>
+                        <button
+                          type="button"
+                          onClick={handleUseCurrentLocation}
+                          className="shrink-0 rounded-xl bg-sky-600 px-3 py-2 text-xs font-black text-white shadow-sm hover:bg-sky-700"
+                        >
+                          📍 用目前定位
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleUseCurrentLocation}
-                        className="shrink-0 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-sky-700"
-                      >
-                        📍 獲取目前手機定位
-                      </button>
-                    </div>
 
-                    <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-inner">
-                      <InlineReportMiniMap
-                        center={reportMarkerPosition ?? [22.3193, 114.1694]}
-                        zoom={reportMarkerPosition ? 16 : 12}
-                        focusCenter={reportMapFocus?.center ?? reportMarkerPosition ?? null}
-                        focusZoom={reportMapFocus?.zoom ?? (reportMarkerPosition ? 16 : undefined)}
-                        invalidateSizeKey={reportModalOpen ? 1 : 0}
-                        pickEnabled={true}
-                        showZoomControl={true}
-                        onPick={(pt) => void handleInlineReportMapPick(pt)}
-                        markerPosition={reportMarkerPosition}
-                        markerIcon={inlineReportPinIcon}
-                        className="h-56 w-full sm:h-64"
-                      />
-                    </div>
+                      <div className="mt-2.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-inner">
+                        <InlineReportMiniMap
+                          center={reportMarkerPosition ?? [22.3193, 114.1694]}
+                          zoom={reportMarkerPosition ? 16 : 12}
+                          focusCenter={reportMapFocus?.center ?? reportMarkerPosition ?? null}
+                          focusZoom={reportMapFocus?.zoom ?? (reportMarkerPosition ? 16 : undefined)}
+                          invalidateSizeKey={reportModalOpen ? 1 : 0}
+                          pickEnabled={true}
+                          showZoomControl={true}
+                          onPick={(pt) => void handleInlineReportMapPick(pt)}
+                          markerPosition={reportMarkerPosition}
+                          markerIcon={inlineReportPinIcon}
+                          className="h-52 w-full sm:h-60"
+                        />
+                      </div>
 
-                    <div className="mt-2.5 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200/80">
-                      {Number.isFinite(reportForm.latitude) && Number.isFinite(reportForm.longitude) ? (
-                        <div className="space-y-0.5">
+                      <div className="mt-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200/80">
+                        {Number.isFinite(reportForm.latitude) && Number.isFinite(reportForm.longitude) ? (
                           <div className="font-black text-emerald-700">
                             ✅ 已揀選位置
                             {isReverseGeocodingInline
@@ -4890,99 +4842,278 @@ export default function Home() {
                                 ? `：${pickedInlineAddress || reportForm.manualAddress.trim()}`
                                 : ""}
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            座標：{reportForm.latitude?.toFixed(5)}, {reportForm.longitude?.toFixed(5)}（可再次點地圖微調）
+                        ) : (
+                          <div>👆 直接點一下地圖標示位置，或喺下面搜尋地址。</div>
+                        )}
+                      </div>
+
+                      <div className="relative mt-2.5 flex gap-2">
+                        <input
+                          value={reportForm.manualAddress}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            manualAddressManuallyEditedRef.current = v.trim().length > 0;
+                            updateReportForm("manualAddress", v);
+                          }}
+                          onFocus={() => {
+                            if (manualAddressSuggestions.length > 0) setManualAddressDropdownOpen(true);
+                          }}
+                          onBlur={() => {
+                            window.setTimeout(() => setManualAddressDropdownOpen(false), 120);
+                          }}
+                          onKeyDown={(e) => {
+                            if (!manualAddressDropdownOpen || manualAddressSuggestions.length === 0) return;
+                            if (e.key === "ArrowDown") {
+                              e.preventDefault();
+                              setManualAddressActiveIndex((prev) =>
+                                prev < manualAddressSuggestions.length - 1 ? prev + 1 : prev,
+                              );
+                            }
+                            if (e.key === "ArrowUp") {
+                              e.preventDefault();
+                              setManualAddressActiveIndex((prev) => (prev > 0 ? prev - 1 : 0));
+                            }
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const idx = manualAddressActiveIndex >= 0 ? manualAddressActiveIndex : 0;
+                              const picked = manualAddressSuggestions[idx];
+                              if (picked) selectManualAddressSuggestion(picked);
+                            }
+                            if (e.key === "Escape") {
+                              setManualAddressDropdownOpen(false);
+                            }
+                          }}
+                          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900"
+                          placeholder="搜尋地址（例：尖沙咀海港城）"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleManualAddressSearch()}
+                          disabled={isSearchingManualAddress}
+                          className={[
+                            "shrink-0 rounded-xl bg-amber-500 px-3.5 py-2.5 text-xs font-black text-white",
+                            isSearchingManualAddress ? "opacity-70" : "",
+                          ].join(" ")}
+                        >
+                          {isSearchingManualAddress ? "搜尋中…" : "搜尋"}
+                        </button>
+                        {manualAddressDropdownOpen ? (
+                          <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[9999] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+                            {manualAddressSuggestions.map((s, idx) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onMouseDown={(ev) => ev.preventDefault()}
+                                onClick={() => selectManualAddressSuggestion(s)}
+                                className={[
+                                  "w-full px-4 py-3 text-left",
+                                  idx === manualAddressActiveIndex
+                                    ? "bg-red-50"
+                                    : "bg-white hover:bg-slate-50",
+                                ].join(" ")}
+                              >
+                                <div className="text-sm font-black text-slate-900">{s.label}</div>
+                              </button>
+                            ))}
                           </div>
-                        </div>
-                      ) : reportForm.manualAddress.trim() ? (
-                        <div>目前未有地圖標記，將以手動地址作後備提交；建議點一下上方地圖放標記。</div>
-                      ) : (
-                        <div>👆 請直接點一下上方地圖標示走失／目擊位置，或使用「獲取目前手機定位」／下方地址搜尋。</div>
-                      )}
+                        ) : null}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
-                    <div className="text-sm font-bold text-slate-700">手動地址 / 地址搜尋</div>
-                    <div className="relative mt-2">
+                  {/* Step 5: Time */}
+                  <label className="block">
+                    <div className="text-sm font-black text-slate-900">
+                      5.{" "}
+                      {reportForm.caseType === "found_rescued"
+                        ? "拾獲時間"
+                        : reportForm.caseType === "spotted_unrescued"
+                          ? "目擊時間"
+                          : "走失時間"}
+                    </div>
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <input
-                        value={reportForm.manualAddress}
+                        type="date"
+                        value={reportTimeParts.date}
                         onChange={(e) => {
-                          const v = e.target.value;
-                          manualAddressManuallyEditedRef.current = v.trim().length > 0;
-                          updateReportForm("manualAddress", v);
-                        }}
-                        onFocus={() => {
-                          if (manualAddressSuggestions.length > 0) setManualAddressDropdownOpen(true);
-                        }}
-                        onBlur={() => {
-                          window.setTimeout(() => setManualAddressDropdownOpen(false), 120);
-                        }}
-                        onKeyDown={(e) => {
-                          if (!manualAddressDropdownOpen || manualAddressSuggestions.length === 0) return;
-                          if (e.key === "ArrowDown") {
-                            e.preventDefault();
-                            setManualAddressActiveIndex((prev) =>
-                              prev < manualAddressSuggestions.length - 1 ? prev + 1 : prev,
-                            );
-                          }
-                          if (e.key === "ArrowUp") {
-                            e.preventDefault();
-                            setManualAddressActiveIndex((prev) => (prev > 0 ? prev - 1 : 0));
-                          }
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const idx = manualAddressActiveIndex >= 0 ? manualAddressActiveIndex : 0;
-                            const picked = manualAddressSuggestions[idx];
-                            if (picked) selectManualAddressSuggestion(picked);
-                          }
-                          if (e.key === "Escape") {
-                            setManualAddressDropdownOpen(false);
-                          }
+                          const next = buildIsoFromLocalParts(e.target.value, reportTimeParts.hour, reportTimeParts.minute);
+                          updateReportForm("lostTime", next);
                         }}
                         className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
-                        placeholder="找不到座標？請輸入具體地址（例如：尖沙咀海港城正門）"
                       />
-                      {manualAddressDropdownOpen ? (
-                        <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-[9999] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
-                          {manualAddressSuggestions.map((s, idx) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onMouseDown={(ev) => ev.preventDefault()}
-                              onClick={() => selectManualAddressSuggestion(s)}
-                              className={[
-                                "w-full px-4 py-3 text-left",
-                                idx === manualAddressActiveIndex
-                                  ? "bg-red-50"
-                                  : "bg-white hover:bg-slate-50",
-                              ].join(" ")}
-                            >
-                              <div className="text-sm font-black text-slate-900">{s.label}</div>
-                              <div className="mt-1 text-xs font-semibold text-slate-500">
-                                {s.lat.toFixed(5)}, {s.lng.toFixed(5)}
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleManualAddressSearch()}
-                        disabled={isSearchingManualAddress}
-                        className={[
-                          "rounded-2xl bg-amber-500 px-4 py-3 text-sm font-black text-white",
-                          isSearchingManualAddress ? "opacity-70" : "",
-                        ].join(" ")}
+                      <select
+                        value={reportTimeParts.hour}
+                        onChange={(e) => {
+                          const next = buildIsoFromLocalParts(reportTimeParts.date, e.target.value, reportTimeParts.minute);
+                          updateReportForm("lostTime", next);
+                        }}
+                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
                       >
-                        {isSearchingManualAddress ? "搜尋中…" : "搜尋 / 確認"}
-                      </button>
-                      <div className="flex items-center text-xs font-semibold leading-relaxed text-slate-500">
-                        搜尋成功會自動帶入經緯度；找不到位置也會保留此地址文字，仍可提交。
-                      </div>
+                        {Array.from({ length: 24 }).map((_, i) => {
+                          const v = pad2(i);
+                          return (
+                            <option key={v} value={v}>
+                              {v} 時
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <select
+                        value={reportTimeParts.minute}
+                        onChange={(e) => {
+                          const next = buildIsoFromLocalParts(reportTimeParts.date, reportTimeParts.hour, e.target.value);
+                          updateReportForm("lostTime", next);
+                        }}
+                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                      >
+                        {Array.from({ length: 60 }).map((_, i) => {
+                          const v = pad2(i);
+                          return (
+                            <option key={v} value={v}>
+                              {v} 分
+                            </option>
+                          );
+                        })}
+                      </select>
                     </div>
+                  </label>
+
+                  {/* Step 6: Contact phone (optional) */}
+                  <div>
+                    <div className="text-sm font-black text-slate-900">6. 聯絡電話（選填）</div>
+                    <input
+                      value={reportForm.phone}
+                      onChange={(e) => updateReportForm("phone", e.target.value)}
+                      className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                      placeholder="選填（如 9123 4567），唔填都可以"
+                    />
+                    <div className="mt-2 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5">
+                      <input
+                        type="checkbox"
+                        id="formPrivacyToggle"
+                        checked={reportForm.enablePrivacy}
+                        onChange={(e) => updateReportForm("enablePrivacy", e.target.checked)}
+                        className="h-4 w-4 rounded text-blue-600"
+                      />
+                      <label htmlFor="formPrivacyToggle" className="cursor-pointer text-xs font-semibold leading-relaxed text-blue-900">
+                        🛡️ 唔公開顯示電話號碼（其他人撳聯絡掣先聯絡到你）
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Layer 2: Collapsible optional details (collapsed by default) */}
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowExtraReportFields((v) => !v)}
+                      className="flex min-h-[44px] w-full items-center justify-between text-left text-sm font-black text-slate-800"
+                    >
+                      <span>➕ 更多資料（可以遲啲補）</span>
+                      <span className="text-xs font-bold text-slate-600">
+                        {showExtraReportFields ? "收起 ▲" : "展開填寫（品種／名字／特徵）▼"}
+                      </span>
+                    </button>
+
+                    {showExtraReportFields ? (
+                      <div className="mt-3 space-y-4 border-t border-slate-200 pt-3">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                          <label className="block">
+                            <div className="text-sm font-bold text-slate-700">詳細品種</div>
+                            <select
+                              value={reportForm.breed}
+                              onChange={(e) => updateReportForm("breed", e.target.value)}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                            >
+                              <option value="">
+                                {isLoadingPetBreeds ? "載入品種中..." : "唔確定可以留空"}
+                              </option>
+                              {reportForm.breed &&
+                              !filteredPetBreedOptions.some((b) => b.breed_name === reportForm.breed) ? (
+                                <option value={reportForm.breed}>{reportForm.breed}</option>
+                              ) : null}
+                              {filteredPetBreedOptions.map((breed) => (
+                                <option key={breed.id} value={breed.breed_name}>
+                                  {breed.breed_name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="block">
+                            <div className="text-sm font-bold text-slate-700">
+                              {reportForm.caseType === "lost" ? "毛孩名字（選填）" : "毛孩簡稱（選填）"}
+                            </div>
+                            <input
+                              value={reportForm.petName}
+                              onChange={(e) => updateReportForm("petName", e.target.value)}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                              placeholder={
+                                reportForm.caseType === "found_rescued"
+                                  ? "例：白色狗仔 / 英短貓貓"
+                                  : reportForm.caseType === "spotted_unrescued"
+                                    ? "例：白色細狗 / 橘色花貓"
+                                    : "例：豆豉 / 波波"
+                              }
+                            />
+                          </label>
+                        </div>
+
+                        <label className="block">
+                          <div className="text-sm font-bold text-slate-700">
+                            {reportForm.caseType === "found_rescued"
+                              ? "毛孩外觀及現時安置情況（顏色、頸圈、年齡等）"
+                              : reportForm.caseType === "spotted_unrescued"
+                                ? "毛孩外觀及當時情況（顏色、去向等）"
+                                : "毛孩特徵（顏色、年齡、晶片號碼、頸圈等）"}
+                          </div>
+                          <textarea
+                            value={reportForm.features}
+                            onChange={(e) => updateReportForm("features", e.target.value)}
+                            className="mt-1.5 min-h-[92px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                            placeholder={
+                              reportForm.caseType === "found_rescued"
+                                ? "例：白色捲毛狗仔、親人、現已暫時安置喺屋企安全地方。"
+                                : reportForm.caseType === "spotted_unrescued"
+                                  ? "例：白色細狗、冇戴頸圈、向太子方向走。"
+                                  : "例：橙白花紋、左耳已剪、親人、有晶片。"
+                            }
+                          />
+                        </label>
+
+                        <label className="block">
+                          <div className="text-sm font-bold text-slate-700">聯絡人身份 / 發佈方式</div>
+                          <select
+                            value={reportForm.sourceType}
+                            onChange={(e) =>
+                              (() => {
+                                const nextIdentity = normalizeContactIdentity(e.target.value, reportForm.caseType);
+                                updateReportForm("sourceType", nextIdentity);
+                                updateReportForm("caseType", getDefaultCaseTypeForIdentity(nextIdentity));
+                              })()
+                            }
+                            className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                          >
+                            {CONTACT_IDENTITY_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        {needsSourceLink(reportForm.sourceType) ? (
+                          <label className="block">
+                            <div className="text-sm font-bold text-slate-700">社交媒體原帖連結</div>
+                            <input
+                              value={reportForm.sourceLink}
+                              onChange={(e) => updateReportForm("sourceLink", e.target.value)}
+                              className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                              placeholder="https://www.facebook.com/... 或 https://www.threads.net/..."
+                            />
+                          </label>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="border-t border-slate-200 pt-4">
@@ -4999,12 +5130,9 @@ export default function Home() {
                         {isSubmittingReport ? "提交中…" : "確認提交報料"}
                       </button>
                     ) : (
-                      <div className="space-y-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
-                        <div>
-                          <div className="text-base font-black text-slate-900">🚨 唔使先登入，填電郵即可直接提交</div>
-                          <div className="mt-1 text-xs font-semibold leading-relaxed text-slate-600">
-                            報料會即時送交管理員審批，並寄一封由「日日寵 DayDayPet」發出嘅確認信去你信箱；日後撳確認連結即可開通帳戶更新個案或標記已尋回。
-                          </div>
+                      <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+                        <div className="text-sm font-black text-slate-900">
+                          填電郵即可免登入提交（方便日後通知及管理個案）
                         </div>
                         <input
                           type="email"
@@ -5022,7 +5150,7 @@ export default function Home() {
                             isSubmittingReport ? "opacity-70" : "",
                           ].join(" ")}
                         >
-                          {isSubmittingReport ? "提交中…" : "🚨 立即免登入提交報料"}
+                          {isSubmittingReport ? "提交中…" : "🚨 立即免登入提交"}
                         </button>
                         <div className="text-center">
                           <button
@@ -5035,8 +5163,12 @@ export default function Home() {
                         </div>
                       </div>
                     )}
-                    <div className="mt-3 text-xs font-semibold leading-relaxed text-slate-500">
-                      所有市民報料都會先交由管理員審核，核實後即會於 🚨 SOS尋寵地圖 公開顯示。
+                    <div className="mt-3 text-xs font-medium leading-relaxed text-slate-500">
+                      提交即表示同意資料經審核後公開於尋寵地圖作協尋用途，詳見{" "}
+                      <Link href="/privacy" target="_blank" className="font-bold text-slate-700 underline">
+                        私隱及使用條款
+                      </Link>
+                      。
                     </div>
                   </div>
                 </div>

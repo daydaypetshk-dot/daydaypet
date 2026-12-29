@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import SosMobileFab from "@/components/sos/SosMobileFab";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { getDisplayAddress } from "@/lib/pets/display";
 import { maskPhoneNumbersInText, shouldHidePetPhone } from "@/lib/pets/phone-mask";
@@ -350,6 +351,7 @@ export default async function SosSharePage({
       </main>
 
       <SiteFooter />
+      <SosMobileFab bottomClassName="bottom-5" />
     </div>
   );
 }

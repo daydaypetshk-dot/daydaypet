@@ -441,6 +441,11 @@ export default function SosPhotoMatchClient() {
                 <span>🔎 開始配對</span>
               )}
             </button>
+            {!selectedFile ? (
+              <p className="mt-2 text-center text-sm font-bold text-orange-700">
+                上載相片後就可以開始配對。
+              </p>
+            ) : null}
             <p className="mt-2 text-center text-xs font-medium text-slate-500">
               私隱保護：你上載嘅相片只用於今次即時特徵比對，完成後不會公開或留存。
             </p>

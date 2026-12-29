@@ -122,26 +122,26 @@ export default function SosCaseDetailModal({
 
   return (
     <div className="fixed inset-0 z-[1550] bg-black/50 backdrop-blur-sm" onClick={onClose}>
-      <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-6">
+      <div className="flex min-h-full items-end justify-center p-0 pt-10 sm:items-center sm:p-6">
         <div
-          className="relative z-50 mx-auto w-full max-h-[85vh] md:max-h-[90vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl"
+          className="relative z-50 mx-auto w-full max-h-[88svh] md:max-h-[90vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-5xl md:rounded-3xl"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="sticky top-0 z-10 border-b border-gray-100 bg-white py-2.5 md:pb-3 md:pt-6">
+          <div className="sticky top-0 z-20 border-b border-gray-100 bg-white py-3 md:pb-3.5 md:pt-5">
             <div className="flex items-center justify-between gap-4 px-4 md:items-start md:px-6">
-              <div className="text-sm font-black text-slate-600 md:hidden">
-                🚨 尋寵個案詳情
+              <div className="min-w-0 truncate text-base font-black leading-snug text-slate-800 md:hidden">
+                🚨 {pet.title || "尋寵個案詳情"}
               </div>
-              <div className="hidden pr-10 text-2xl font-black leading-tight text-gray-900 md:block md:text-[2.2rem]">
+              <div className="hidden pr-10 text-2xl font-black leading-snug text-gray-900 md:block md:text-[2.1rem]">
                 {pet.title}
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="關閉彈窗"
-                className="shrink-0 p-1.5 text-gray-500 transition-colors hover:text-gray-800 md:p-2"
+                className="shrink-0 rounded-full bg-slate-100 p-2 text-gray-600 transition-colors hover:bg-slate-200 hover:text-gray-900"
               >
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M18 6 6 18" />
                   <path d="m6 6 12 12" />
                 </svg>
@@ -149,7 +149,7 @@ export default function SosCaseDetailModal({
             </div>
           </div>
 
-          <div className="max-h-[calc(85vh-3.5rem)] overflow-y-auto pt-0 md:max-h-[calc(90vh-6rem)] md:pt-6">
+          <div className="max-h-[calc(88svh-4rem)] overflow-y-auto pt-0 md:max-h-[calc(90vh-5.5rem)] md:pt-5">
             {/* Mobile-only ① Full-width Hero Photo (uncropped object-contain with soft blurred backdrop) + ② Pet Name & Breed */}
             <div className="md:hidden">
               {pet.photoUrl ? (
@@ -267,14 +267,15 @@ export default function SosCaseDetailModal({
                         buttonLabel={`💬 PM 聯絡${contactTarget || "主人"}（站內私訊）`}
                         className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl bg-sky-600 px-4 py-3 text-center text-sm font-black text-white shadow-sm hover:bg-sky-700"
                       />
-                    ) : (
-                      <SosOwnerClaimSection
-                        petId={pet.id}
-                        petTitle={petTitle}
-                        caseType={pet.caseType}
-                        showToast={showToast}
-                      />
-                    )}
+                    ) : null}
+
+                    <SosOwnerClaimSection
+                      petId={pet.id}
+                      petTitle={petTitle}
+                      caseType={pet.caseType}
+                      hasOwnerUserId={Boolean(pet.userId)}
+                      showToast={showToast}
+                    />
 
                     <div className="grid grid-cols-2 gap-2">
                       <a

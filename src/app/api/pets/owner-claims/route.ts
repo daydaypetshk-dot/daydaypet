@@ -8,6 +8,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getCanonicalSiteUrl } from "@/lib/email/resend";
 import {
+  isFoundOrSpottedCase,
+  type SosClaimantRole,
+} from "@/lib/pets/claimant-role";
+import {
   getClaimantRoleMeta,
   loadSosOwnerClaims,
   resolveClaimantRoleFromCaseType,
@@ -67,12 +71,19 @@ export async function POST(req: NextRequest) {
     contactPhone?: string;
     proofNote?: string;
     proofImageUrl?: string | null;
+    claimantRole?: SosClaimantRole;
   } | null;
 
   const petId = String(body?.petId || "").trim();
   const contactPhone = String(body?.contactPhone || "").trim();
   const proofNote = String(body?.proofNote || "").trim();
   const proofImageUrl = sanitizeImageUrl(body?.proofImageUrl);
+  const requestedRole =
+    body?.claimantRole === "owner" ||
+    body?.claimantRole === "finder" ||
+    body?.claimantRole === "witness"
+      ? body.claimantRole
+      : null;
 
   if (!petId) {
     return NextResponse.json({ error: "缺少尋寵個案編號" }, { status: 400 });
@@ -101,12 +112,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "搵唔到呢宗尋寵個案" }, { status: 404 });
   }
 
-  if (pet.user_id) {
-    return NextResponse.json({ error: "此個案已綁定帳戶，無需重複認領" }, { status: 409 });
-  }
-
-  const claimantRole = resolveClaimantRoleFromCaseType(pet.case_type);
+  const foundOrSpotted = isFoundOrSpottedCase(pet.case_type);
+  const claimantRole: SosClaimantRole =
+    requestedRole === "owner"
+      ? "owner"
+      : requestedRole && foundOrSpotted
+        ? requestedRole
+        : resolveClaimantRoleFromCaseType(pet.case_type);
   const roleMeta = getClaimantRoleMeta(claimantRole);
+
+  // On found/spotted cases, the true owner can always submit an owner claim even if the reporter has a user_id.
+  const isOwnerClaimOnFoundCase = foundOrSpotted && claimantRole === "owner";
+  if (pet.user_id && !isOwnerClaimOnFoundCase) {
+    return NextResponse.json({ error: "此個案已綁定帳戶，無需重複認領管理權" }, { status: 409 });
+  }
 
   const all = await loadSosOwnerClaims();
   const existingPending = all.find(
