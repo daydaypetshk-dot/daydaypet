@@ -6,9 +6,9 @@ export const EMBEDDING_SETTINGS_KEY = "sos_photo_embeddings_v1";
 export const MATCH_STATS_SETTINGS_KEY = "sos_photo_match_stats_v1";
 
 // Three-tier similarity thresholds (calibrated for gemini-embedding-2-preview image-to-image cosine similarity)
-export const SIMILARITY_THRESHOLD_HIGH = 0.78;
-export const SIMILARITY_THRESHOLD_MEDIUM = 0.66;
-export const SIMILARITY_THRESHOLD_MIN = 0.56;
+export const SIMILARITY_THRESHOLD_HIGH = 0.84;
+export const SIMILARITY_THRESHOLD_MEDIUM = 0.76;
+export const SIMILARITY_THRESHOLD_MIN = 0.70;
 
 export type MatchSimilarityTier = "high" | "medium" | "low";
 
@@ -169,31 +169,43 @@ export async function computeTextEmbedding(text: string): Promise<Float32Array> 
   return normalizeVector(values);
 }
 
-// Cached anchor embeddings to reject clearly non-animal photos (e.g. food, buildings, documents)
-let cachedAnchors: { pet: Float32Array; nonPet: Float32Array } | null = null;
+// Cached multi-anchor zero-shot embeddings to reject clearly non-animal photos (e.g. food, buildings, documents)
+const PET_ANCHOR_TEXTS = [
+  "a photo of a dog or puppy",
+  "a photo of a cat or kitten",
+  "a photo of a parrot or pet bird",
+  "a photo of a rabbit, hamster, chinchilla, or guinea pig",
+  "a photo of a turtle, tortoise, lizard, or pet reptile",
+];
+
+const NON_PET_ANCHOR_TEXTS = [
+  "a photo of food, meal, burger, noodles, rice, dessert, or restaurant dish",
+  "a photo of a drink, coffee, tea, or beverage",
+  "a photo of a building, street, interior room, or landscape without animals",
+  "a photo of a document, receipt, text screenshot, or logo",
+  "a photo of an inanimate object, car, furniture, or clothing without animals",
+];
+
+let cachedAnchors: { pets: Float32Array[]; nonPets: Float32Array[] } | null = null;
 
 export async function checkIsLikelyAnimalPhoto(
   imageVec: Float32Array,
 ): Promise<{ isAnimal: boolean; petScore: number; nonPetScore: number }> {
   try {
     if (!cachedAnchors) {
-      const [pet, nonPet] = await Promise.all([
-        computeTextEmbedding(
-          "a photograph of a real animal or pet such as a dog, cat, parrot, bird, rabbit, turtle, tortoise, hamster, chinchilla, or reptile",
-        ),
-        computeTextEmbedding(
-          "a photograph of food, meal, noodles, rice, drink, coffee, restaurant dish, building, street without animals, text screenshot, receipt, or inanimate object",
-        ),
+      const [pets, nonPets] = await Promise.all([
+        Promise.all(PET_ANCHOR_TEXTS.map((t) => computeTextEmbedding(t))),
+        Promise.all(NON_PET_ANCHOR_TEXTS.map((t) => computeTextEmbedding(t))),
       ]);
-      cachedAnchors = { pet, nonPet };
+      cachedAnchors = { pets, nonPets };
     }
-    const petScore = dotProduct(imageVec, cachedAnchors.pet);
-    const nonPetScore = dotProduct(imageVec, cachedAnchors.nonPet);
-    // Reject only when image is clearly closer to non-pet/food/object than to any pet/animal
-    const isAnimal = petScore >= nonPetScore - 0.01;
+    const petScore = Math.max(...cachedAnchors.pets.map((v) => dotProduct(imageVec, v)));
+    const nonPetScore = Math.max(...cachedAnchors.nonPets.map((v) => dotProduct(imageVec, v)));
+    // Must match at least one animal category more strongly than any non-animal category
+    const isAnimal = petScore > nonPetScore + 0.015;
     return { isAnimal, petScore, nonPetScore };
   } catch {
-    // If anchor check fails, do not block matching
+    // If anchor check fails, rely on strict image-to-image similarity threshold
     return { isAnimal: true, petScore: 0, nonPetScore: 0 };
   }
 }
