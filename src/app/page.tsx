@@ -475,6 +475,7 @@ export default function Home() {
   const [isSendingAuthEmail, setIsSendingAuthEmail] = useState(false);
   const [authEmailNotice, setAuthEmailNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [desktopMoreMenuOpen, setDesktopMoreMenuOpen] = useState(false);
   const [mySosModalOpen, setMySosModalOpen] = useState(false);
   const [petPassportModalOpen, setPetPassportModalOpen] = useState(false);
   const [isStartingGoogleAuth, setIsStartingGoogleAuth] = useState(false);
@@ -876,11 +877,11 @@ export default function Home() {
     [followDistricts],
   );
   const navbarNotificationControlLabel = useMemo(() => {
-    if (followDistricts.includes(ALL_DISTRICTS_TOKEN)) return "接收通知：全港守護中";
+    if (followDistricts.includes(ALL_DISTRICTS_TOKEN)) return "全港守護中";
     const labels = getSubscriptionDistrictLabels(followDistricts);
-    if (labels.length === 0) return "接收搜救通知：未選地區";
-    if (labels.length <= 2) return `接收通知：${labels.join("、")}`;
-    return `接收通知：${labels.slice(0, 2).join("、")}等`;
+    if (labels.length === 0) return "未選地區";
+    if (labels.length <= 2) return labels.join("、");
+    return `${labels.slice(0, 2).join("、")}等`;
   }, [followDistricts]);
   const districtNotificationCtaLabel = `🔔 開啟【${followDistrictSummary}】即時搜救通知`;
   const notificationBadge = useMemo(() => {
@@ -2779,14 +2780,14 @@ export default function Home() {
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[1400] border-b border-gray-100 bg-white pt-[env(safe-area-inset-top)] md:pt-0">
         <div ref={mobileHeaderRef} className="pointer-events-auto">
-          {/* 電腦版 Header (≥1280px)：單行三欄大氣佈局 */}
-          <header className="hidden xl:flex items-center justify-between gap-3 w-full h-28 px-4 2xl:px-6 bg-white border-b border-gray-100">
-            <div className="flex items-center justify-start">
-              <div className="relative flex shrink-0 items-center justify-center overflow-visible">
+          {/* 電腦版 Header (≥1280px)：單行三欄佈局，1536px 以下自動收合次要選單至「更多」絕不重疊 */}
+          <header className="hidden xl:flex items-center justify-between gap-4 2xl:gap-6 w-full h-24 2xl:h-28 px-5 2xl:px-6 bg-white border-b border-gray-100">
+            <div className="flex shrink-0 items-center justify-start">
+              <div className="relative flex shrink-0 items-center justify-center">
                 <img
                   src={effectiveLogoUrl}
                   alt="日日寵"
-                  className="h-24 w-auto object-contain"
+                  className="h-16 2xl:h-20 w-auto object-contain"
                   loading="eager"
                   onError={(event) => {
                     event.currentTarget.style.display = "none";
@@ -2795,13 +2796,26 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex min-w-0 items-center justify-center">
-              <div className="flex items-center gap-0.5 rounded-2xl bg-slate-100 p-1 2xl:gap-1">
+            <div className="ml-2 flex min-w-0 flex-1 items-center justify-center">
+              <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
                 <button
                   type="button"
-                  onClick={() => setMode("sos")}
+                  onClick={() => {
+                    setDesktopMoreMenuOpen(false);
+                    if (mode === "sos") {
+                      setSelectedPetId("");
+                      setIsMobileExpanded(false);
+                      setSosMapFocus({ center: [22.3193, 114.1694], zoom: 11 });
+                      if (typeof window !== "undefined") {
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                      showToast("已返回尋寵地圖頂部", "success");
+                    } else {
+                      setMode("sos");
+                    }
+                  }}
                   className={[
-                    "whitespace-nowrap rounded-2xl px-2.5 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
+                    "whitespace-nowrap rounded-2xl px-3 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
                     mode === "sos" ? "bg-red-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                   ].join(" ")}
                 >
@@ -2810,9 +2824,12 @@ export default function Home() {
                 {SOS_ENABLED ? (
                   <button
                     type="button"
-                    onClick={() => setMode("life")}
+                    onClick={() => {
+                      setDesktopMoreMenuOpen(false);
+                      setMode("life");
+                    }}
                     className={[
-                      "whitespace-nowrap rounded-2xl px-2.5 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
+                      "whitespace-nowrap rounded-2xl px-3 py-2 text-center text-[13px] font-black transition 2xl:px-3.5 2xl:py-2.5 2xl:text-sm",
                       mode === "life" ? "bg-emerald-600 text-white shadow" : "bg-transparent text-slate-700 hover:bg-white/80",
                     ].join(" ")}
                   >
@@ -2821,32 +2838,62 @@ export default function Home() {
                 ) : null}
                 <Link
                   href="/services"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-3 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
                   🚗 保險/Call車/上門/網店
                 </Link>
                 <Link
                   href="/adopt"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
+                  className="whitespace-nowrap rounded-2xl bg-transparent px-3 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
                 >
                   ❤️ 寵物領養
                 </Link>
                 <Link
                   href="/shop"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
+                  className="hidden whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80 2xl:inline-flex"
                 >
                   🛍️ 寵物市集
                 </Link>
                 <Link
                   href="/articles"
-                  className="whitespace-nowrap rounded-2xl bg-transparent px-2.5 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80 2xl:px-3.5 2xl:py-2.5 2xl:text-sm"
+                  className="hidden whitespace-nowrap rounded-2xl bg-transparent px-3.5 py-2.5 text-center text-sm font-black text-slate-700 transition hover:bg-white/80 2xl:inline-flex"
                 >
                   📚 寵物小知識
                 </Link>
+
+                {/* 1280px–1535px (xl to <2xl): collapse secondary links into "更多" dropdown */}
+                <div className="relative 2xl:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setDesktopMoreMenuOpen((prev) => !prev)}
+                    aria-expanded={desktopMoreMenuOpen}
+                    className="whitespace-nowrap rounded-2xl bg-transparent px-3 py-2 text-center text-[13px] font-black text-slate-700 transition hover:bg-white/80"
+                  >
+                    ⋯ 更多 ▾
+                  </button>
+                  {desktopMoreMenuOpen ? (
+                    <div className="absolute right-0 top-12 z-[1500] w-44 overflow-hidden rounded-2xl bg-white py-1 shadow-2xl ring-1 ring-black/10">
+                      <Link
+                        href="/shop"
+                        onClick={() => setDesktopMoreMenuOpen(false)}
+                        className="block px-4 py-2.5 text-sm font-black text-slate-800 hover:bg-slate-50"
+                      >
+                        🛍️ 寵物市集
+                      </Link>
+                      <Link
+                        href="/articles"
+                        onClick={() => setDesktopMoreMenuOpen(false)}
+                        className="block px-4 py-2.5 text-sm font-black text-slate-800 hover:bg-slate-50"
+                      >
+                        📚 寵物小知識
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-2.5 2xl:gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -2856,10 +2903,10 @@ export default function Home() {
                     void fetchAppNotifications();
                   }
                 }}
-                className="relative inline-flex items-center gap-2 rounded-2xl bg-slate-100 px-3 py-2.5 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+                className="relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-slate-100 px-3 py-2.5 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
               >
                 <span className="text-base">🔔</span>
-                <span className="truncate text-xs font-black">{navbarNotificationControlLabel}</span>
+                <span className="text-xs font-black">{navbarNotificationControlLabel}</span>
                 {unreadCount > 0 ? (
                   <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black text-white">
                     {unreadCount > 99 ? "99+" : unreadCount}
@@ -2869,7 +2916,7 @@ export default function Home() {
 
               <Link
                 href="/merchant"
-                className="whitespace-nowrap rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                className="shrink-0 whitespace-nowrap rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
               >
                 🏪 商戶入駐
               </Link>
@@ -2878,7 +2925,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setAuthModalOpen(true)}
-                  className="rounded-2xl bg-slate-900 px-3 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10"
+                  className="shrink-0 whitespace-nowrap rounded-2xl bg-slate-900 px-3.5 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10 hover:bg-slate-800"
                   aria-label="登入或註冊"
                 >
                   👤 登入

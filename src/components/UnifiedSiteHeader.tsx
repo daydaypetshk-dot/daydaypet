@@ -26,7 +26,8 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
   const { effectiveLogoUrl } = useSiteLogo();
   const [user, setUser] = useState<User | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [pushLabel, setPushLabel] = useState("開啟通知");
+  const [desktopMoreMenuOpen, setDesktopMoreMenuOpen] = useState(false);
+  const [pushLabel, setPushLabel] = useState("全港守護中");
   const [pmUnreadCount, setPmUnreadCount] = useState(0);
   const [pmToast, setPmToast] = useState<string | null>(null);
 
@@ -74,9 +75,11 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
     if (typeof window !== "undefined" && "Notification" in window) {
       if (window.Notification.permission === "granted") {
-        setPushLabel("通知：已開啟");
+        setPushLabel("全港守護中");
       } else if (window.Notification.permission === "denied") {
-        setPushLabel("通知：已關閉");
+        setPushLabel("通知已關閉");
+      } else {
+        setPushLabel("開啟通知");
       }
     }
 
@@ -144,20 +147,20 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-gray-100 bg-white">
-      {/* 電腦版 Header (>=1280px)：與主頁完全一致嘅單行三欄佈局（零重疊） */}
-      <div className="hidden h-28 w-full items-center justify-between gap-3 px-4 xl:flex 2xl:px-6">
+      {/* 電腦版 Header (>=1280px)：與主頁完全一致嘅單行三欄佈局，1536px 以下自動收合次要選單至「更多」 */}
+      <div className="hidden h-24 w-full items-center justify-between gap-4 px-5 xl:flex 2xl:h-28 2xl:gap-6 2xl:px-6">
         <Link href="/" className="flex shrink-0 items-center justify-start">
           <img
             key={effectiveLogoUrl}
             src={effectiveLogoUrl}
             alt="日日寵"
-            className="h-24 w-auto object-contain"
+            className="h-16 w-auto object-contain 2xl:h-20"
             loading="eager"
           />
         </Link>
 
-        <div className="flex min-w-0 items-center justify-center">
-          <div className="flex items-center gap-0.5 rounded-2xl bg-slate-100 p-1 2xl:gap-1">
+        <div className="ml-2 flex min-w-0 flex-1 items-center justify-center">
+          <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
             <Link href="/?mode=sos" className={desktopTabClass("sos")}>
               🚨 走失尋寵地圖
             </Link>
@@ -170,23 +173,63 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
             <Link href="/adopt" className={desktopTabClass("adopt")}>
               ❤️ 寵物領養
             </Link>
-            <Link href="/shop" className={desktopTabClass("shop")}>
+            <Link
+              href="/shop"
+              className={["hidden 2xl:inline-flex", desktopTabClass("shop")].join(" ")}
+            >
               🛍️ 寵物市集
             </Link>
-            <Link href="/articles" className={desktopTabClass("articles")}>
+            <Link
+              href="/articles"
+              className={["hidden 2xl:inline-flex", desktopTabClass("articles")].join(" ")}
+            >
               📚 寵物小知識
             </Link>
+
+            <div className="relative 2xl:hidden">
+              <button
+                type="button"
+                onClick={() => setDesktopMoreMenuOpen((prev) => !prev)}
+                aria-expanded={desktopMoreMenuOpen}
+                className={[
+                  "whitespace-nowrap rounded-2xl px-3 py-2 text-center text-[13px] font-black transition",
+                  activeNav === "shop" || activeNav === "articles"
+                    ? "bg-slate-900 text-white shadow"
+                    : "bg-transparent text-slate-700 hover:bg-white/80",
+                ].join(" ")}
+              >
+                ⋯ 更多 ▾
+              </button>
+              {desktopMoreMenuOpen ? (
+                <div className="absolute right-0 top-12 z-[1500] w-44 overflow-hidden rounded-2xl bg-white py-1 shadow-2xl ring-1 ring-black/10">
+                  <Link
+                    href="/shop"
+                    onClick={() => setDesktopMoreMenuOpen(false)}
+                    className="block px-4 py-2.5 text-sm font-black text-slate-800 hover:bg-slate-50"
+                  >
+                    🛍️ 寵物市集
+                  </Link>
+                  <Link
+                    href="/articles"
+                    onClick={() => setDesktopMoreMenuOpen(false)}
+                    className="block px-4 py-2.5 text-sm font-black text-slate-800 hover:bg-slate-50"
+                  >
+                    📚 寵物小知識
+                  </Link>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2.5 2xl:gap-3">
           <button
             type="button"
             onClick={() => void handleNotificationClick()}
-            className="relative inline-flex items-center gap-2 rounded-2xl bg-slate-100 px-3 py-2.5 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
+            className="relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-slate-100 px-3 py-2.5 text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200/80"
           >
             <span className="text-base">🔔</span>
-            <span className="truncate text-xs font-black">{pushLabel}</span>
+            <span className="text-xs font-black">{pushLabel}</span>
             {pmUnreadCount > 0 ? (
               <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-black text-white shadow">
                 {pmUnreadCount > 99 ? "99+" : pmUnreadCount}
@@ -196,7 +239,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
 
           <Link
             href="/merchant"
-            className="whitespace-nowrap rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
+            className="shrink-0 whitespace-nowrap rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
           >
             🏪 商戶入駐
           </Link>
@@ -204,7 +247,7 @@ export default function UnifiedSiteHeader({ activeNav = "none" }: Props) {
           {!user ? (
             <Link
               href="/?mode=sos&login=1"
-              className="rounded-2xl bg-slate-900 px-3.5 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10 hover:bg-slate-800"
+              className="shrink-0 whitespace-nowrap rounded-2xl bg-slate-900 px-3.5 py-2.5 text-sm font-black text-white shadow-sm ring-1 ring-slate-900/10 hover:bg-slate-800"
               aria-label="登入或註冊"
             >
               👤 登入
