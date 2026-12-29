@@ -34,7 +34,6 @@ import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import type { SosMapCanvasProps } from "@/components/SosMapCanvas";
 import { downloadPosterPdf, type PetFormValues } from "@/components/PosterGenerator";
 import SosCaseDetailModal from "@/components/sos/SosCaseDetailModal";
-import SosMobileFab from "@/components/sos/SosMobileFab";
 import GoldenHourChecklistModal from "@/components/sos/GoldenHourChecklistModal";
 import { NotificationHelpModal, ScamWarningModal } from "@/components/sos/SosInfoModals";
 import {
@@ -4642,13 +4641,6 @@ export default function Home() {
       />
         </div>
       </div>
-
-      {mode === "sos" && !selectedPet && !reportModalOpen ? (
-        <SosMobileFab
-          onOpenLostReport={() => openReportModal("lost")}
-          onOpenFoundReport={() => openReportModal("spotted_unrescued")}
-        />
-      ) : null}
 
       {bodyMounted && reportModalOpen
         ? createPortal(

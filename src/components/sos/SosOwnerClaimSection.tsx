@@ -384,12 +384,12 @@ export default function SosOwnerClaimSection({
           </button>
         </div>
       ) : foundOrSpotted ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {/* Primary big button for true pet owner */}
           <button
             type="button"
             onClick={() => openClaimFormForRole("owner")}
-            className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-500 px-4 py-3 text-base font-black text-white shadow-md transition hover:from-orange-700 hover:to-amber-600"
+            className="flex min-h-[56px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-gradient-to-r from-orange-600 to-amber-500 px-4 py-3.5 text-[18px] font-black leading-snug text-white shadow-md transition hover:from-orange-700 hover:to-amber-600"
           >
             🙋 我係主人，呢隻係我嘅毛孩
           </button>
@@ -399,7 +399,7 @@ export default function SosOwnerClaimSection({
             <button
               type="button"
               onClick={() => openClaimFormForRole(reporterRole)}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+              className="flex min-h-[46px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-[15px] font-bold leading-snug text-slate-700 transition hover:bg-slate-100"
             >
               我係報料人，管理呢宗個案
             </button>
@@ -409,7 +409,7 @@ export default function SosOwnerClaimSection({
         <button
           type="button"
           onClick={() => openClaimFormForRole("owner")}
-          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-black text-amber-900 shadow-sm transition hover:bg-amber-100"
+          className="flex min-h-[48px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-[16px] font-black leading-snug text-amber-900 shadow-sm transition hover:bg-amber-100"
         >
           🙋 我係主人・認領呢宗個案
         </button>
