@@ -41,13 +41,17 @@ const REJECT_PRESETS = [
 export default function AdminSosOwnerClaimsSection({
   showToast,
   onApproved,
+  standalone = false,
+  onPendingCountChange,
 }: {
   showToast: (msg: string, tone?: "error" | "success") => void;
   onApproved?: () => void;
+  standalone?: boolean;
+  onPendingCountChange?: (count: number) => void;
 }) {
   const [claims, setClaims] = useState<AdminSosOwnerClaimRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(standalone);
   const [busyId, setBusyId] = useState("");
   const [rejectTarget, setRejectTarget] = useState<AdminSosOwnerClaimRow | null>(null);
   const [rejectPreset, setRejectPreset] = useState<string>(REJECT_PRESETS[0]);
@@ -62,7 +66,9 @@ export default function AdminSosOwnerClaimsSection({
       };
       if (res.ok && Array.isArray(json.claims)) {
         setClaims(json.claims);
-        if (json.claims.some((c) => c.status === "pending")) {
+        const pending = json.claims.filter((c) => c.status === "pending").length;
+        onPendingCountChange?.(pending);
+        if (standalone || pending > 0) {
           setExpanded(true);
         }
       }
@@ -71,7 +77,7 @@ export default function AdminSosOwnerClaimsSection({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onPendingCountChange, standalone]);
 
   useEffect(() => {
     void loadClaims();
@@ -138,52 +144,91 @@ export default function AdminSosOwnerClaimsSection({
     }
   };
 
-  if (claims.length === 0 && !loading) {
+  if (!standalone && claims.length === 0 && !loading) {
     return null;
   }
 
+  const isExpanded = standalone || expanded;
+
   return (
-    <div className="mb-4 rounded-3xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
+    <div
+      className={
+        standalone
+          ? "rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5"
+          : "mb-4 rounded-3xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm"
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="flex items-center gap-2 text-left"
-        >
-          <span className="text-base font-black text-amber-950">
-            🙋 自動收錄 SOS 個案・認領審批
-          </span>
-          {pendingCount > 0 ? (
-            <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
-              {pendingCount} 宗待審批
+        {standalone ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-base font-black text-slate-900">
+                  🙋 自動收錄 SOS 個案・認領審批
+                </span>
+                {pendingCount > 0 ? (
+                  <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
+                    {pendingCount} 宗待審批
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                    共 {claims.length} 宗紀錄
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">
+                核實主人／拾獲人／目擊者身份並綁定自動收錄 SOS 個案
+              </div>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="flex items-center gap-2 text-left"
+          >
+            <span className="text-base font-black text-amber-950">
+              🙋 自動收錄 SOS 個案・認領審批
             </span>
-          ) : (
-            <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-              共 {claims.length} 宗紀錄
-            </span>
-          )}
-        </button>
+            {pendingCount > 0 ? (
+              <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
+                {pendingCount} 宗待審批
+              </span>
+            ) : (
+              <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                共 {claims.length} 宗紀錄
+              </span>
+            )}
+          </button>
+        )}
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => void loadClaims()}
             disabled={loading}
-            className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
             {loading ? "讀取中…" : "重新整理"}
           </button>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="rounded-xl bg-amber-200/80 px-3 py-1.5 text-xs font-black text-amber-950"
-          >
-            {expanded ? "收起" : "展開查看"}
-          </button>
+          {!standalone ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="rounded-xl bg-amber-200/80 px-3 py-1.5 text-xs font-black text-amber-950"
+            >
+              {expanded ? "收起" : "展開查看"}
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {expanded ? (
-        <div className="mt-3 space-y-3">
+      {isExpanded ? (
+        <div className="mt-4 space-y-3">
+          {claims.length === 0 && !loading ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm font-semibold text-slate-500">
+              暫時未有任何 SOS 個案認領紀錄。
+            </div>
+          ) : null}
           {claims.map((c) => (
             <div
               key={c.id}

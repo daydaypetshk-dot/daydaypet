@@ -465,6 +465,7 @@ export default function SosCaseDetailModal({
                               petImage: pet.photoUrl || "",
                               mapSnapshotUrl: "",
                               qrUrl: `${origin}/sos/${encodeURIComponent(pet.id)}`,
+                              caseType: pet.caseType,
                             });
                             setStoryFeedback({
                               tone: "success",

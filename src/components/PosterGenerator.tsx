@@ -11,7 +11,19 @@ export type PetFormValues = {
   petImage: string;
   mapSnapshotUrl: string;
   qrUrl: string;
+  caseType?: string | null;
 };
+
+function isFindOwnerPoster(caseType?: string | null): boolean {
+  const norm = String(caseType || "").trim().toLowerCase();
+  return (
+    norm === "found_rescued" ||
+    norm === "spotted_unrescued" ||
+    norm === "found" ||
+    norm === "rescued" ||
+    norm === "sighting"
+  );
+}
 
 type PosterGeneratorProps = {
   open: boolean;
@@ -280,8 +292,10 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   drawPawPrint(ctx, W - 150, 48, 22, -0.22, "rgba(5, 150, 105, 0.20)");
   drawPawPrint(ctx, W - 148, 128, 18, 0.15, "rgba(16, 185, 129, 0.15)");
 
+  const findOwner = isFindOwnerPoster(v.caseType);
+
   // Warm orange SOS pill badge centered at top
-  const badgeText = "SOS · 緊急協尋";
+  const badgeText = findOwner ? "SOS · 緊急尋主人" : "SOS · 緊急協尋";
   ctx.font = `900 16px ${fontStack}`;
   const badgeW = ctx.measureText(badgeText).width + 36;
   const badgeH = 30;
@@ -303,12 +317,16 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   ctx.textBaseline = "top";
   ctx.fillStyle = "#0f172a";
   ctx.font = `900 58px ${fontStack}`;
-  ctx.fillText("緊 急 尋 寵 啟 事", W / 2, 60);
+  ctx.fillText(findOwner ? "緊急尋主人啟事" : "緊 急 尋 寵 啟 事", W / 2, 60);
 
   // Clean muted subtitle
   ctx.fillStyle = "#475569";
   ctx.font = `700 17px ${fontStack}`;
-  ctx.fillText("LOST PET · 請街坊幫忙留意及轉發", W / 2, 128);
+  ctx.fillText(
+    findOwner ? "FOUND PET · 幫毛孩搵返主人" : "LOST PET · 請街坊幫忙留意及轉發",
+    W / 2,
+    128,
+  );
 
   // Soft warm border separating header from photo
   ctx.fillStyle = "#fed7aa";
@@ -352,7 +370,7 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#0f172a";
   ctx.font = `900 40px ${fontStack}`;
-  const petNameText = v.petName.trim() || "走失毛孩";
+  const petNameText = v.petName.trim() || (findOwner ? "待尋主人毛孩" : "走失毛孩");
   ctx.fillText(ellipsize(ctx, petNameText, W - pad * 2 - 26), pad + 22, nameY + nameH / 2);
   ctx.restore();
 
@@ -492,8 +510,12 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillStyle = "#0f172a";
-  ctx.font = `900 14px ${fontStack}`;
-  ctx.fillText("掃描提供線索", qrCardX + qrCardW / 2, qrY + qrSize + 7);
+  ctx.font = `900 ${findOwner ? 12 : 14}px ${fontStack}`;
+  ctx.fillText(
+    findOwner ? "長按或掃描聯絡報料人" : "掃描提供線索",
+    qrCardX + qrCardW / 2,
+    qrY + qrSize + 8,
+  );
 
   // Left-aligned clean contact typography
   const textX = pad;
@@ -505,7 +527,11 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
   if (hasPhone) {
     ctx.fillStyle = "#fdba74";
     ctx.font = `800 20px ${fontStack}`;
-    ctx.fillText("發現蹤影？請即致電或 WhatsApp", textX, barY + 26);
+    ctx.fillText(
+      findOwner ? "你係佢嘅主人？請即致電或 WhatsApp" : "發現蹤影？請即致電或 WhatsApp",
+      textX,
+      barY + 26,
+    );
 
     const phoneText = v.phone.trim();
     const phoneFontPx = phoneText.length > 13 ? 38 : 50;
@@ -514,12 +540,20 @@ function drawPoster(ctx: CanvasRenderingContext2D, v: PetFormValues, a: PosterAs
     ctx.fillText(ellipsize(ctx, phoneText, maxLeftW), textX, barY + 56);
   } else {
     ctx.fillStyle = "#ffffff";
-    ctx.font = `900 36px ${fontStack}`;
-    ctx.fillText("發現蹤影？請掃描右方 QR Code", textX, barY + 30);
+    ctx.font = `900 ${findOwner ? 30 : 36}px ${fontStack}`;
+    ctx.fillText(
+      findOwner ? "你係佢嘅主人？請掃描右方 QR Code" : "發現蹤影？請掃描右方 QR Code",
+      textX,
+      barY + (findOwner ? 34 : 30),
+    );
 
     ctx.fillStyle = "#fdba74";
     ctx.font = `800 22px ${fontStack}`;
-    ctx.fillText("即時回報目擊位置 · 線上聯絡報料人", textX, barY + 82);
+    ctx.fillText(
+      findOwner ? "線上聯絡報料人 · 認領返你嘅毛孩" : "即時回報目擊位置 · 線上聯絡報料人",
+      textX,
+      barY + 82,
+    );
   }
 
   // Clean subtle divider & brand credit
@@ -569,8 +603,12 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   drawPawPrint(ctx, W - 118, 165, 58, 0.28, "rgba(16, 185, 129, 0.16)");
   drawPawPrint(ctx, W - 200, 95, 30, -0.22, "rgba(5, 150, 105, 0.20)");
 
+  const findOwner = isFindOwnerPoster(v.caseType);
+
   // SOS Pill
-  const badgeText = "SOS · 緊急協尋 · 請幫手轉發 Story";
+  const badgeText = findOwner
+    ? "SOS · 緊急尋主人 · 請幫手轉發 Story"
+    : "SOS · 緊急協尋 · 請幫手轉發 Story";
   ctx.font = `900 24px ${fontStack}`;
   const badgeW = ctx.measureText(badgeText).width + 56;
   const badgeH = 48;
@@ -592,11 +630,15 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   ctx.textBaseline = "top";
   ctx.fillStyle = "#0f172a";
   ctx.font = `900 84px ${fontStack}`;
-  ctx.fillText("緊 急 尋 寵 啟 事", W / 2, 126);
+  ctx.fillText(findOwner ? "緊急尋主人啟事" : "緊 急 尋 寵 啟 事", W / 2, 126);
 
   ctx.fillStyle = "#475569";
   ctx.font = `700 26px ${fontStack}`;
-  ctx.fillText("LOST PET · 請香港街坊幫忙留意", W / 2, 228);
+  ctx.fillText(
+    findOwner ? "FOUND PET · 幫毛孩搵返主人" : "LOST PET · 請香港街坊幫忙留意",
+    W / 2,
+    228,
+  );
 
   // Large Square-ish Uncropped Pet Photo Hero
   const photoX = pad;
@@ -629,7 +671,11 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#0f172a";
   ctx.font = `900 54px ${fontStack}`;
-  ctx.fillText(ellipsize(ctx, v.petName.trim() || "走失毛孩", W - pad * 2 - 36), pad + 30, nameY + nameH / 2);
+  ctx.fillText(
+    ellipsize(ctx, v.petName.trim() || (findOwner ? "待尋主人毛孩" : "走失毛孩"), W - pad * 2 - 36),
+    pad + 30,
+    nameY + nameH / 2,
+  );
   ctx.restore();
 
   // 2-Column Location & Time
@@ -740,8 +786,12 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillStyle = "#0f172a";
-  ctx.font = `900 20px ${fontStack}`;
-  ctx.fillText("長按或掃描提供線索", qrCardX + qrCardW / 2, qrY + qrSize + 10);
+  ctx.font = `900 ${findOwner ? 18 : 20}px ${fontStack}`;
+  ctx.fillText(
+    findOwner ? "長按或掃描聯絡報料人" : "長按或掃描提供線索",
+    qrCardX + qrCardW / 2,
+    qrY + qrSize + 10,
+  );
 
   const textX = pad;
   const maxLeftW = qrCardX - pad - 36;
@@ -751,19 +801,31 @@ function drawStoryCanvas(ctx: CanvasRenderingContext2D, v: PetFormValues, a: Pos
   if (isUsablePhone(v.phone)) {
     ctx.fillStyle = "#fdba74";
     ctx.font = `800 28px ${fontStack}`;
-    ctx.fillText("發現蹤影？請即致電或 WhatsApp", textX, barY + 42);
+    ctx.fillText(
+      findOwner ? "你係佢嘅主人？請即致電或 WhatsApp" : "發現蹤影？請即致電或 WhatsApp",
+      textX,
+      barY + 42,
+    );
 
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 66px ${fontStack}`;
     ctx.fillText(ellipsize(ctx, v.phone.trim(), maxLeftW), textX, barY + 86);
   } else {
     ctx.fillStyle = "#ffffff";
-    ctx.font = `900 46px ${fontStack}`;
-    ctx.fillText("發現蹤影？請掃描右方 QR Code", textX, barY + 46);
+    ctx.font = `900 ${findOwner ? 38 : 46}px ${fontStack}`;
+    ctx.fillText(
+      findOwner ? "你係佢嘅主人？請掃描右方 QR Code" : "發現蹤影？請掃描右方 QR Code",
+      textX,
+      barY + (findOwner ? 50 : 46),
+    );
 
     ctx.fillStyle = "#fdba74";
     ctx.font = `800 30px ${fontStack}`;
-    ctx.fillText("即時回報目擊位置 · 線上聯絡報料人", textX, barY + 114);
+    ctx.fillText(
+      findOwner ? "線上聯絡報料人 · 認領返你嘅毛孩" : "即時回報目擊位置 · 線上聯絡報料人",
+      textX,
+      barY + 114,
+    );
   }
 
   ctx.fillStyle = "rgba(255,255,255,0.22)";
@@ -798,7 +860,7 @@ export async function downloadStoryPng(values: PetFormValues) {
     }),
     new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4000)),
   ]);
-  const filename = `尋寵Story轉發圖_${sanitizeFileName(values.petName || "未命名")}.png`;
+  const filename = `${isFindOwnerPoster(values.caseType) ? "尋主人Story轉發圖" : "尋寵Story轉發圖"}_${sanitizeFileName(values.petName || "未命名")}.png`;
   const link = document.createElement("a");
   link.download = filename;
   link.rel = "noopener";
@@ -835,7 +897,7 @@ export async function downloadPosterPdf(values: PetFormValues) {
   const imgData = canvas.toDataURL("image/png");
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
   pdf.addImage(imgData, "PNG", 0, 0, 210, 297);
-  pdf.save(`尋寵街招_${sanitizeFileName(values.petName || "未命名")}.pdf`);
+  pdf.save(`${isFindOwnerPoster(values.caseType) ? "尋主人街招" : "尋寵街招"}_${sanitizeFileName(values.petName || "未命名")}.pdf`);
 }
 
 export default function PosterGenerator({ open, initialValues, onClose }: PosterGeneratorProps) {

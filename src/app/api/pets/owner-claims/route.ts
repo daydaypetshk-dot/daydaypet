@@ -151,7 +151,7 @@ export async function POST(req: NextRequest) {
   await saveSosOwnerClaims(all);
 
   const siteUrl = getCanonicalSiteUrl();
-  const adminUrl = `${siteUrl}/admin/dashboard?tab=board`;
+  const adminUrl = `${siteUrl}/admin/dashboard?tab=sos-claims`;
   const petLabel = [pet.pet_name, pet.breed].filter(Boolean).join(" / ") || pet.id;
   await sendAdminTelegramNotice(
     [
@@ -234,7 +234,7 @@ export async function PATCH(req: NextRequest) {
   await saveSosOwnerClaims(all);
 
   const siteUrl = getCanonicalSiteUrl();
-  const adminUrl = `${siteUrl}/admin/dashboard?tab=board`;
+  const adminUrl = `${siteUrl}/admin/dashboard?tab=sos-claims`;
   await sendAdminTelegramNotice(
     [
       "📝【SOS 主人認領申訴・重審】",

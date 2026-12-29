@@ -287,6 +287,7 @@ function toPosterValuesFromCase(c: SosCase): PetFormValues {
     qrUrl: c.sourceUrl,
     petImage: c.photoUrl,
     mapSnapshotUrl: "",
+    caseType: c.caseType,
   };
 }
 

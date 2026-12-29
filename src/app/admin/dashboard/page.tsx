@@ -168,6 +168,7 @@ type GuidePlaceFacilityTagOption = Pick<FacilityTagAdminRow, "id" | "name" | "ic
 
 type DashboardViewTab =
   | "board"
+  | "sos-claims"
   | "sos-breeds"
   | "guide-categories"
   | "facility-tags"
@@ -409,6 +410,7 @@ export default function AdminDashboardPage() {
 
   const [tab, setTab] = useState<TabKey>("approved");
   const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardViewTab>("board");
+  const [pendingSosClaimsCount, setPendingSosClaimsCount] = useState(0);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showManualEntryForm, setShowManualEntryForm] = useState(false);
   const [uploadingCardImageId, setUploadingCardImageId] = useState<string | null>(null);
@@ -461,7 +463,9 @@ export default function AdminDashboardPage() {
     const sp = new URLSearchParams(window.location.search);
     const tabParam = (sp.get("tab") || "").trim().toLowerCase();
     const caseParam = (sp.get("case") || "").trim();
-    if (tabParam === "merchant-claims" || tabParam === "merchants") {
+    if (tabParam === "sos-claims" || tabParam === "claims") {
+      setActiveDashboardTab("sos-claims");
+    } else if (tabParam === "merchant-claims" || tabParam === "merchants") {
       setActiveDashboardTab("merchants");
     } else if (tabParam === "guide-submissions" || tabParam === "submissions") {
       setActiveDashboardTab("submissions");
@@ -3582,6 +3586,7 @@ export default function AdminDashboardPage() {
       group: "SOS 尋寵",
       items: [
         { key: "board", label: "🚨 案件審批看板" },
+        { key: "sos-claims", label: "🙋 認領審批" },
         { key: "sos-breeds", label: "🐾 SOS 品種管理" },
       ],
     },
@@ -3644,19 +3649,25 @@ export default function AdminDashboardPage() {
                 <div className="space-y-0.5">
                   {section.items.map((item) => {
                     const active = activeDashboardTab === item.key;
+                    const badgeCount = item.key === "sos-claims" ? pendingSosClaimsCount : 0;
                     return (
                       <button
                         key={item.key}
                         type="button"
                         onClick={() => setActiveDashboardTab(item.key)}
                         className={[
-                          "w-full text-left rounded-xl px-3 py-2 text-[13px] font-bold transition",
+                          "flex w-full items-center justify-between gap-2 text-left rounded-xl px-3 py-2 text-[13px] font-bold transition",
                           active
                             ? "bg-slate-900 text-white shadow-sm"
                             : "text-slate-700 hover:bg-slate-100/80 hover:text-slate-900",
                         ].join(" ")}
                       >
-                        {item.label}
+                        <span className="truncate">{item.label}</span>
+                        {badgeCount > 0 ? (
+                          <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-black text-white">
+                            {badgeCount}
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
@@ -3702,6 +3713,7 @@ export default function AdminDashboardPage() {
                     <div className="space-y-0.5">
                       {section.items.map((item) => {
                         const active = activeDashboardTab === item.key;
+                        const badgeCount = item.key === "sos-claims" ? pendingSosClaimsCount : 0;
                         return (
                           <button
                             key={item.key}
@@ -3711,13 +3723,18 @@ export default function AdminDashboardPage() {
                               setMobileSidebarOpen(false);
                             }}
                             className={[
-                              "w-full text-left rounded-xl px-3 py-2.5 text-sm font-bold transition",
+                              "flex w-full items-center justify-between gap-2 text-left rounded-xl px-3 py-2.5 text-sm font-bold transition",
                               active
                                 ? "bg-slate-900 text-white shadow-sm"
                                 : "text-slate-700 hover:bg-slate-100",
                             ].join(" ")}
                           >
-                            {item.label}
+                            <span className="truncate">{item.label}</span>
+                            {badgeCount > 0 ? (
+                              <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-black text-white">
+                                {badgeCount}
+                              </span>
+                            ) : null}
                           </button>
                         );
                       })}
@@ -6699,10 +6716,17 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
+        <div className={activeDashboardTab === "sos-claims" ? "" : "hidden"}>
+          <AdminSosOwnerClaimsSection
+            standalone
+            showToast={showToast}
+            onPendingCountChange={setPendingSosClaimsCount}
+          />
+        </div>
+
         <div className={activeDashboardTab === "board" ? "" : "hidden"}>
           <AdminTrafficCard />
           <AdminPassportStatsCard />
-          <AdminSosOwnerClaimsSection showToast={showToast} />
           <div className="mb-4 rounded-3xl bg-white p-4 md:p-6 shadow-xl ring-1 ring-black/5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
