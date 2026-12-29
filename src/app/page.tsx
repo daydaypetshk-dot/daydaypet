@@ -4221,7 +4221,7 @@ export default function Home() {
                 )}
               </div>
 
-              {SOS_ENABLED ? (
+              {SOS_ENABLED && mode !== "sos" ? (
                 <div className="flex-1 bg-transparent">
                   <button
                     type="button"
