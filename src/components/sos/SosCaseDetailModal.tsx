@@ -525,8 +525,12 @@ export default function SosCaseDetailModal({
                       <button
                         type="button"
                         onClick={() => {
-                          const origin =
-                            typeof window !== "undefined" ? window.location.origin : "https://daydaypet.hk";
+                          const shareOrigin =
+                            typeof window !== "undefined" &&
+                            window.location.hostname !== "localhost" &&
+                            window.location.hostname !== "127.0.0.1"
+                              ? window.location.origin
+                              : "https://www.daydaypethk.com";
                           const copy = buildSosSocialPostCopy({
                             id: pet.id,
                             title: pet.title,
@@ -538,13 +542,77 @@ export default function SosCaseDetailModal({
                             features: featureText,
                             phone: pet.phone,
                             hidePhone: isPrivacyProtectionEnabled,
-                            origin,
+                            origin: shareOrigin,
                           });
                           window.open(`https://wa.me/?text=${encodeURIComponent(copy)}`, "_blank", "noopener,noreferrer");
                         }}
-                        className="flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-600 px-3 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                        className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-600 px-3 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
                       >
                         💬 轉發 WhatsApp
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shareOrigin =
+                            typeof window !== "undefined" &&
+                            window.location.hostname !== "localhost" &&
+                            window.location.hostname !== "127.0.0.1"
+                              ? window.location.origin
+                              : "https://www.daydaypethk.com";
+                          const caseShareUrl = `${shareOrigin}/sos/${encodeURIComponent(pet.id)}`;
+                          const copy = buildSosSocialPostCopy({
+                            id: pet.id,
+                            title: pet.title,
+                            caseType: pet.caseType,
+                            district: pet.district,
+                            locationName: pet.locationName,
+                            lostTime: pet.lostTime,
+                            breed: pet.breed,
+                            features: featureText,
+                            phone: pet.phone,
+                            hidePhone: isPrivacyProtectionEnabled,
+                            origin: shareOrigin,
+                          });
+                          navigator.clipboard?.writeText(copy).catch(() => {});
+                          const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(caseShareUrl)}&quote=${encodeURIComponent(copy)}`;
+                          window.open(fbUrl, "_blank", "noopener,noreferrer");
+                          showToast("📘 已開啟 Facebook 分享畫面（文案亦已複製備用）", "success");
+                        }}
+                        className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#1877F2] px-3 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-[#166FE5]"
+                      >
+                        📘 轉發到 Facebook
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shareOrigin =
+                            typeof window !== "undefined" &&
+                            window.location.hostname !== "localhost" &&
+                            window.location.hostname !== "127.0.0.1"
+                              ? window.location.origin
+                              : "https://www.daydaypethk.com";
+                          const copy = buildSosSocialPostCopy({
+                            id: pet.id,
+                            title: pet.title,
+                            caseType: pet.caseType,
+                            district: pet.district,
+                            locationName: pet.locationName,
+                            lostTime: pet.lostTime,
+                            breed: pet.breed,
+                            features: featureText,
+                            phone: pet.phone,
+                            hidePhone: isPrivacyProtectionEnabled,
+                            origin: shareOrigin,
+                          });
+                          const threadsUrl = `https://www.threads.net/intent/post?text=${encodeURIComponent(copy)}`;
+                          window.open(threadsUrl, "_blank", "noopener,noreferrer");
+                          showToast("🧵 已開啟 Threads 發帖畫面（已預填文案及連結）", "success");
+                        }}
+                        className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-slate-950 px-3 py-2.5 text-center text-xs font-black text-white shadow-sm transition hover:bg-slate-800"
+                      >
+                        🧵 轉發到 Threads
                       </button>
                     </div>
                     {storyFeedback ? (
