@@ -6,9 +6,10 @@ export const EMBEDDING_SETTINGS_KEY = "sos_photo_embeddings_v1";
 export const MATCH_STATS_SETTINGS_KEY = "sos_photo_match_stats_v1";
 
 // Three-tier similarity thresholds (calibrated for gemini-embedding-2-preview image-to-image cosine similarity)
-export const SIMILARITY_THRESHOLD_HIGH = 0.84;
-export const SIMILARITY_THRESHOLD_MEDIUM = 0.76;
-export const SIMILARITY_THRESHOLD_MIN = 0.70;
+// Raised minimum floor to 0.77 so clearly different-colored pets are never shown as "僅供參考"
+export const SIMILARITY_THRESHOLD_HIGH = 0.87;
+export const SIMILARITY_THRESHOLD_MEDIUM = 0.82;
+export const SIMILARITY_THRESHOLD_MIN = 0.77;
 
 export type MatchSimilarityTier = "high" | "medium" | "low";
 
@@ -36,12 +37,19 @@ export type StoredPetEmbeddingEntry = {
   updated_at: string;
 };
 
+export type StoredEmbeddingError = {
+  pet_id: string;
+  error: string;
+  failed_at: string;
+};
+
 export type StoredEmbeddingIndex = {
   version: 1;
   model: string;
   dim: number;
   updated_at: string;
   pets: Record<string, StoredPetEmbeddingEntry>;
+  recent_errors?: StoredEmbeddingError[];
 };
 
 export type PhotoMatchStats = {
@@ -328,6 +336,9 @@ export async function loadEmbeddingIndex(): Promise<StoredEmbeddingIndex> {
         dim: EMBEDDING_DIM,
         updated_at: String(parsed.updated_at || new Date().toISOString()),
         pets: parsed.pets as Record<string, StoredPetEmbeddingEntry>,
+        recent_errors: Array.isArray(parsed.recent_errors)
+          ? (parsed.recent_errors as StoredEmbeddingError[]).slice(0, 15)
+          : [],
       };
     }
     return empty;
@@ -361,7 +372,7 @@ export async function saveEmbeddingIndex(index: StoredEmbeddingIndex): Promise<v
 export async function syncPetPhotoEmbeddings(
   petId: string,
   imageUrls: string[],
-): Promise<{ ok: boolean; computed: number }> {
+): Promise<{ ok: boolean; computed: number; error?: string }> {
   const cleanId = String(petId || "").trim();
   const uniqueUrls = Array.from(
     new Set(imageUrls.map((u) => String(u || "").trim()).filter((u) => /^https?:\/\//i.test(u))),
@@ -370,16 +381,18 @@ export async function syncPetPhotoEmbeddings(
     return { ok: true, computed: 0 };
   }
   if (!getGeminiApiKey()) {
-    return { ok: false, computed: 0 };
+    return { ok: false, computed: 0, error: "未設定 GEMINI_API_KEY" };
   }
 
   try {
-    const index = await loadEmbeddingIndex();
-    const existing = index.pets[cleanId]?.vectors || [];
+    // 1. Read existing vectors first to skip already-computed URLs
+    const initialIndex = await loadEmbeddingIndex();
+    const existing = initialIndex.pets[cleanId]?.vectors || [];
     const existingByUrl = new Map(existing.map((item) => [item.url, item]));
 
     const nextVectors: StoredPhotoVector[] = [];
     let computed = 0;
+    let lastFailReason = "";
 
     for (const url of uniqueUrls) {
       const hit = existingByUrl.get(url);
@@ -391,20 +404,47 @@ export async function syncPetPhotoEmbeddings(
       if (vec) {
         nextVectors.push({ url, v: encodeVectorB64(vec) });
         computed += 1;
+      } else {
+        lastFailReason = `無法讀取或計算圖片特徵（${url.slice(0, 80)}）`;
       }
     }
 
-    if (nextVectors.length > 0 && (computed > 0 || nextVectors.length !== existing.length)) {
-      index.pets[cleanId] = {
-        vectors: nextVectors,
-        updated_at: new Date().toISOString(),
-      };
-      await saveEmbeddingIndex(index);
+    // 2. Re-load latest index right before saving to prevent concurrent lost-update overwrites
+    const latestIndex = await loadEmbeddingIndex();
+    const prevErrors = (latestIndex.recent_errors || []).filter((e) => e.pet_id !== cleanId);
+
+    if (nextVectors.length > 0) {
+      if (computed > 0 || nextVectors.length !== existing.length || (latestIndex.recent_errors || []).some((e) => e.pet_id === cleanId)) {
+        latestIndex.pets[cleanId] = {
+          vectors: nextVectors,
+          updated_at: new Date().toISOString(),
+        };
+        latestIndex.recent_errors = prevErrors.slice(0, 10);
+        await saveEmbeddingIndex(latestIndex);
+      }
+      return { ok: true, computed };
     }
-    return { ok: true, computed };
+
+    const errMsg = lastFailReason || "所有圖片均無法計算特徵向量";
+    latestIndex.recent_errors = [
+      { pet_id: cleanId, error: errMsg, failed_at: new Date().toISOString() },
+      ...prevErrors,
+    ].slice(0, 10);
+    await saveEmbeddingIndex(latestIndex).catch(() => {});
+    return { ok: false, computed: 0, error: errMsg };
   } catch (err) {
-    console.warn("[image-embedding] syncPetPhotoEmbeddings failed:", err);
-    return { ok: false, computed: 0 };
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error("[image-embedding] syncPetPhotoEmbeddings failed:", cleanId, errMsg);
+    try {
+      const latestIndex = await loadEmbeddingIndex();
+      const prevErrors = (latestIndex.recent_errors || []).filter((e) => e.pet_id !== cleanId);
+      latestIndex.recent_errors = [
+        { pet_id: cleanId, error: errMsg, failed_at: new Date().toISOString() },
+        ...prevErrors,
+      ].slice(0, 10);
+      await saveEmbeddingIndex(latestIndex);
+    } catch {}
+    return { ok: false, computed: 0, error: errMsg };
   }
 }
 

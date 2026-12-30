@@ -545,25 +545,24 @@ export default function SosPhotoMatchClient() {
                   🐾
                 </div>
                 <p className="mt-3 text-base font-black leading-relaxed text-slate-900">
-                  暫時未配對到相似個案。你可以照樣開一宗新個案，等主人搵到你。
+                  暫時未搵到相似嘅未結案個案，你可以去 SOS 地圖睇晒全部個案。
                 </p>
                 <p className="mt-2 text-sm text-slate-600">
-                  你亦可以嘗試上載另一張更清晰、光線充足嘅正面相片再配對。
+                  你亦可以直接開一宗新個案等主人搵到你，或上載另一張更清晰嘅正面相片再試。
                 </p>
                 <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
+                  <Link
+                    href="/"
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-slate-900 px-6 py-3 text-base font-black text-white shadow-sm transition hover:bg-slate-800"
+                  >
+                    🗺️ 去 SOS 地圖睇晒全部個案
+                  </Link>
                   <Link
                     href="/?openReport=1"
                     className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-orange-600 px-6 py-3 text-base font-black text-white shadow-sm transition hover:bg-orange-700"
                   >
                     ➕ 開一宗新個案
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-[48px] items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-3 text-base font-bold text-slate-800 hover:bg-slate-50"
-                  >
-                    📷 換張相再試
-                  </button>
                 </div>
               </div>
             )}

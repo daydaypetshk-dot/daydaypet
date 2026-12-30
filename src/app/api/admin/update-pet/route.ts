@@ -8,6 +8,7 @@ import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import { createNotification } from "@/lib/notifications/server";
 import type { PetInsert } from "@/lib/pets/db";
+import { extractPetImageUrls, syncPetPhotoEmbeddings } from "@/lib/pets/image-embedding";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { withTimeout } from "@/lib/server/promise-timeout";
 import { getSystemSettings, renderSystemTemplate } from "@/lib/system-settings/server";
@@ -160,5 +161,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, data: updated });
+  let embeddingSync: { ok: boolean; computed: number; error?: string } | null = null;
+  if (updated?.id) {
+    const urls = extractPetImageUrls(updated);
+    if (urls.length > 0) {
+      embeddingSync = await syncPetPhotoEmbeddings(updated.id, urls);
+    }
+  }
+
+  return NextResponse.json({ success: true, data: updated, embedding_sync: embeddingSync });
 }

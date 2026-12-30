@@ -24,13 +24,25 @@ export async function GET() {
 
   const petMap = new Map<
     string,
-    { id: string; pet_name: string; breed: string | null; district: string | null; image_url: string | null; status: string | null; user_id: string | null; case_type: string | null }
+    {
+      id: string;
+      pet_name: string;
+      pet_type: string | null;
+      breed: string | null;
+      district: string | null;
+      location: string | null;
+      manual_address: string | null;
+      image_url: string | null;
+      status: string | null;
+      user_id: string | null;
+      case_type: string | null;
+    }
   >();
 
   if (petIds.length > 0) {
     const { data: pets } = await admin
       .from("pets")
-      .select("id,pet_name,breed,district,image_url,status,user_id,case_type")
+      .select("id,pet_name,pet_type,breed,district,location,manual_address,image_url,status,user_id,case_type")
       .in("id", petIds);
     for (const p of pets ?? []) {
       petMap.set(p.id, p);
@@ -64,7 +76,7 @@ export async function PATCH(req: NextRequest) {
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: guard.status });
 
   const body = (await req.json().catch(() => null)) as {
-    action?: "approve" | "reject";
+    action?: "approve" | "reject" | "unbind";
     claimId?: string;
     reason?: string;
   } | null;
@@ -73,12 +85,16 @@ export async function PATCH(req: NextRequest) {
   const claimId = String(body?.claimId || "").trim();
   const reason = String(body?.reason || "").trim();
 
-  if (!claimId || (action !== "approve" && action !== "reject")) {
+  if (!claimId || (action !== "approve" && action !== "reject" && action !== "unbind")) {
     return NextResponse.json({ error: "參數不正確" }, { status: 400 });
   }
 
   if (action === "reject" && !reason) {
     return NextResponse.json({ error: "拒絕認領必須填寫原因" }, { status: 400 });
+  }
+
+  if (action === "unbind" && !reason) {
+    return NextResponse.json({ error: "取消綁定必須填寫原因" }, { status: 400 });
   }
 
   const claims = await loadSosOwnerClaims();
@@ -152,6 +168,51 @@ export async function PATCH(req: NextRequest) {
         ctaLabel: "查看尋寵個案",
         ctaUrl: caseUrl,
       });
+    }
+
+    return NextResponse.json({ ok: true, claim: claims[idx] });
+  }
+
+  if (action === "unbind") {
+    if (pet && (!pet.user_id || pet.user_id === claim.user_id)) {
+      const { error: unbindErr } = await admin
+        .from("pets")
+        .update({ user_id: null })
+        .eq("id", claim.pet_id);
+      if (unbindErr) {
+        return NextResponse.json({ error: `取消綁定失敗：${unbindErr.message}` }, { status: 500 });
+      }
+    }
+
+    const prevHistory = Array.isArray(claim.unbind_history) ? claim.unbind_history : [];
+    claims[idx] = {
+      ...claim,
+      status: "unbound",
+      admin_note: reason,
+      updated_at: nowIso,
+      unbound_at: nowIso,
+      unbound_by: reviewer,
+      unbound_reason: reason,
+      unbind_history: [
+        ...prevHistory,
+        {
+          unbound_at: nowIso,
+          unbound_by: reviewer,
+          reason,
+        },
+      ],
+    };
+    await saveSosOwnerClaims(claims);
+
+    try {
+      await createNotification({
+        userId: claim.user_id,
+        petId: claim.pet_id,
+        title: `🔓「${petLabel}」個案綁定已取消`,
+        content: `管理員已取消此個案與你帳戶的綁定。原因：${reason}`,
+      });
+    } catch {
+      // Non-blocking
     }
 
     return NextResponse.json({ ok: true, claim: claims[idx] });

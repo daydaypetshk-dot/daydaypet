@@ -1,7 +1,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { after, NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { assertAdminServer } from "@/lib/auth/role";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
@@ -148,16 +148,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
+  let embeddingSync: { ok: boolean; computed: number; error?: string } | null = null;
   if (updated?.id) {
     const urls = extractPetImageUrls(updated);
     if (urls.length > 0) {
-      after(async () => {
-        await syncPetPhotoEmbeddings(updated.id, urls);
-      });
+      embeddingSync = await syncPetPhotoEmbeddings(updated.id, urls);
     }
   }
 
-  return NextResponse.json({ pet: updated });
+  return NextResponse.json({ pet: updated, embedding_sync: embeddingSync });
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

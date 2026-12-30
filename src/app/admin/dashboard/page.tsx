@@ -2945,10 +2945,20 @@ export default function AdminDashboardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: pet.id, image_url: publicUrl }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        embedding_sync?: { ok?: boolean; error?: string } | null;
+      };
       if (!res.ok) throw new Error(data.error || "更新相片失敗");
       await refreshAllBoards(tab);
-      showToast(`📷 已為「${pet.pet_name}」成功上載並更新相片！`, "success");
+      if (data.embedding_sync && data.embedding_sync.ok === false) {
+        showToast(
+          `⚠️ 相片已更新，但相片配對索引建立失敗：${data.embedding_sync.error || "未知錯誤"}（可於後台頂部按補建索引）`,
+          "error",
+        );
+      } else {
+        showToast(`📷 已為「${pet.pet_name}」成功上載相片並同步建立配對索引！`, "success");
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "上載相片失敗", "error");
     } finally {

@@ -56,6 +56,7 @@ export async function GET(req: NextRequest) {
     active_approved_pets: rows.length,
     indexed_pets: indexedCount,
     missing_pets: missingCount,
+    recent_errors: index.recent_errors || [],
     stats,
   });
 }
@@ -135,6 +136,13 @@ export async function POST(req: NextRequest) {
         vectors: nextVectors,
         updated_at: new Date().toISOString(),
       };
+      index.recent_errors = (index.recent_errors || []).filter((e) => e.pet_id !== pet.id);
+    } else if (failedImages > 0) {
+      const prevErrs = (index.recent_errors || []).filter((e) => e.pet_id !== pet.id);
+      index.recent_errors = [
+        { pet_id: pet.id, error: "補建索引時無法讀取或計算圖片特徵", failed_at: new Date().toISOString() },
+        ...prevErrs,
+      ].slice(0, 10);
     }
     processedPets += 1;
   }

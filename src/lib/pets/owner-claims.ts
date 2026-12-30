@@ -9,7 +9,7 @@ export { getClaimantRoleMeta, resolveClaimantRoleFromCaseType, type SosClaimantR
 
 export const SOS_OWNER_CLAIMS_KEY = "sos_owner_claims_v1";
 
-export type SosOwnerClaimStatus = "pending" | "approved" | "rejected";
+export type SosOwnerClaimStatus = "pending" | "approved" | "rejected" | "unbound";
 
 export type SosOwnerClaimRecord = {
   id: string;
@@ -34,6 +34,14 @@ export type SosOwnerClaimRecord = {
   updated_at: string;
   reviewed_at: string | null;
   reviewed_by: string | null;
+  unbound_at?: string | null;
+  unbound_by?: string | null;
+  unbound_reason?: string | null;
+  unbind_history?: Array<{
+    unbound_at: string;
+    unbound_by: string;
+    reason: string;
+  }>;
 };
 
 export async function loadSosOwnerClaims(): Promise<SosOwnerClaimRecord[]> {
