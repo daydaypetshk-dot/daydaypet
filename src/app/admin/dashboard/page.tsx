@@ -22,6 +22,7 @@ import AdminSecondhandPanel from "@/components/admin/AdminSecondhandPanel";
 import AdminServicesPanel from "@/components/admin/AdminServicesPanel";
 import GooglePlacesImportPanel from "@/components/admin/GooglePlacesImportPanel";
 import AppToast from "@/components/AppToast";
+import { OTHER_ENCYCLOPEDIA_BREEDS } from "@/lib/pets/breed-match";
 import {
   CONTACT_IDENTITY_OPTIONS,
   getCaseIdentityCategoryLabel,
@@ -977,6 +978,18 @@ export default function AdminDashboardPage() {
       active = false;
     };
   }, []);
+
+  const getBreedOptionsForType = (petType: string | null | undefined): PetBreedAdminRow[] => {
+    const t = petType === "dog" || petType === "bird" || petType === "other" ? petType : "cat";
+    const matched = petBreeds.filter((b) => b.pet_type === t);
+    if (matched.length > 0 || t !== "other") return matched;
+    return OTHER_ENCYCLOPEDIA_BREEDS.map((name, idx) => ({
+      id: `other-fallback-${idx + 1}`,
+      pet_type: "other" as const,
+      breed_name: name,
+      sort_order: name.includes("其他") ? 99 : idx + 1,
+    }));
+  };
 
   const loadPetBreeds = async () => {
     setLoadingPetBreeds(true);
@@ -6431,9 +6444,7 @@ export default function AdminDashboardPage() {
                               ? "other"
                               : "cat") === p.pet_type
                           ? p.breed
-                          : e.target.value === "other"
-                            ? "其他 / 不確定品種"
-                            : null,
+                          : null,
                     }))
                   }
                   className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm font-bold text-slate-900"
@@ -6450,26 +6461,25 @@ export default function AdminDashboardPage() {
                 <select
                   value={typeof form.breed === "string" ? form.breed : ""}
                   onChange={(e) => setForm((p) => ({ ...p, breed: e.target.value ? e.target.value : null }))}
-                  disabled={form.pet_type !== "cat" && form.pet_type !== "dog" && form.pet_type !== "bird"}
-                  className={[
-                    "mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900",
-                    form.pet_type !== "cat" && form.pet_type !== "dog" && form.pet_type !== "bird"
-                      ? "cursor-not-allowed opacity-60"
-                      : "",
-                  ].join(" ")}
+                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
                 >
-                  {form.pet_type !== "cat" && form.pet_type !== "dog" && form.pet_type !== "bird" ? (
-                    <option value="其他 / 不確定品種">其他 / 不確定品種</option>
-                  ) : (
-                    <option value="">請選擇詳細品種</option>
-                  )}
-                  {petBreeds
-                    .filter((b) => b.pet_type === form.pet_type)
-                    .map((breed) => (
-                      <option key={breed.id} value={breed.breed_name}>
-                        {breed.breed_name}
-                      </option>
-                    ))}
+                  <option value="">請選擇詳細品種</option>
+                  {(() => {
+                    const opts = getBreedOptionsForType(form.pet_type);
+                    const cur = typeof form.breed === "string" ? form.breed.trim() : "";
+                    return (
+                      <>
+                        {cur && !opts.some((b) => b.breed_name === cur) ? (
+                          <option value={cur}>{cur}</option>
+                        ) : null}
+                        {opts.map((breed) => (
+                          <option key={breed.id} value={breed.breed_name}>
+                            {breed.breed_name}
+                          </option>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </select>
               </label>
 
@@ -8018,12 +8028,7 @@ export default function AdminDashboardPage() {
                               ? {
                                   ...prev,
                                   pet_type: nextPetType,
-                                  breed:
-                                    nextPetType === prev.pet_type
-                                      ? prev.breed
-                                      : nextPetType === "other"
-                                        ? "其他 / 不確定品種"
-                                        : null,
+                                  breed: nextPetType === prev.pet_type ? prev.breed : null,
                                 }
                               : prev,
                           );
@@ -8043,26 +8048,25 @@ export default function AdminDashboardPage() {
                     <select
                       value={typeof editingPet.breed === "string" ? editingPet.breed : ""}
                       onChange={(e) => updateEditingPet("breed", e.target.value ? e.target.value : null)}
-                      disabled={editingPet.pet_type !== "cat" && editingPet.pet_type !== "dog" && editingPet.pet_type !== "bird"}
-                      className={[
-                        "mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900",
-                        editingPet.pet_type !== "cat" && editingPet.pet_type !== "dog" && editingPet.pet_type !== "bird"
-                          ? "cursor-not-allowed opacity-60"
-                          : "",
-                      ].join(" ")}
+                      className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900"
                     >
-                      {editingPet.pet_type !== "cat" && editingPet.pet_type !== "dog" && editingPet.pet_type !== "bird" ? (
-                        <option value="其他 / 不確定品種">其他 / 不確定品種</option>
-                      ) : (
-                        <option value="">請選擇詳細品種</option>
-                      )}
-                      {petBreeds
-                        .filter((b) => b.pet_type === editingPet.pet_type)
-                        .map((breed) => (
-                          <option key={breed.id} value={breed.breed_name}>
-                            {breed.breed_name}
-                          </option>
-                        ))}
+                      <option value="">請選擇詳細品種</option>
+                      {(() => {
+                        const opts = getBreedOptionsForType(editingPet.pet_type);
+                        const cur = typeof editingPet.breed === "string" ? editingPet.breed.trim() : "";
+                        return (
+                          <>
+                            {cur && !opts.some((b) => b.breed_name === cur) ? (
+                              <option value={cur}>{cur}</option>
+                            ) : null}
+                            {opts.map((breed) => (
+                              <option key={breed.id} value={breed.breed_name}>
+                                {breed.breed_name}
+                              </option>
+                            ))}
+                          </>
+                        );
+                      })()}
                     </select>
                   </label>
 
