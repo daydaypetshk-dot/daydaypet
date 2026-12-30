@@ -4239,7 +4239,7 @@ export default function Home() {
                     onClick={() => {
                       setIsLegendExpanded((prev) => !prev);
                     }}
-                    className="pointer-events-auto inline-flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl bg-white/80 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
+                    className="pointer-events-auto inline-flex min-h-12 w-auto items-center justify-between gap-2 rounded-2xl bg-white/90 px-4 py-3 text-sm font-black text-slate-900 shadow-xl ring-1 ring-black/10 backdrop-blur-md"
                   >
                     <span className="inline-flex items-center gap-2">
                       <span>🗺️</span>
@@ -4645,7 +4645,7 @@ export default function Home() {
 
       {mode === "sos" && !selectedPet && !reportModalOpen && !isMobileExpanded ? (
         <SosMobileFab
-          bottomClassName="bottom-[142px]"
+          bottomClassName="bottom-[84px]"
           onOpenLostReport={() => openReportModal("lost")}
           onOpenFoundReport={() => openReportModal("spotted_unrescued")}
         />
