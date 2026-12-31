@@ -1,11 +1,12 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { after, NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { REJECTED_PETS_SETTING_KEY, type RejectedPetRecord } from "@/app/api/admin/reject-pet/route";
 import { getSignedInUserServer } from "@/lib/auth/role";
 import { syncPetPhotoEmbeddings } from "@/lib/pets/image-embedding";
+import { validateHkPhone } from "@/lib/pets/phone-validation";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,7 +35,9 @@ export async function GET(req: NextRequest) {
   const admin = supabaseAdmin();
   const { data, error } = await admin
     .from("pets")
-    .select("id,pet_name,pet_type,breed,case_type,status,district,location,manual_address,lost_time,features,phone,enable_privacy,image_url,created_at")
+    .select(
+      "id,pet_name,pet_type,breed,case_type,status,district,location,manual_address,lost_time,features,phone,enable_privacy,image_url,source_type,created_at",
+    )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -81,7 +84,7 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const user = await resolveRequestUser(req);
   if (!user) {
-    return NextResponse.json({ error: "請先登入" }, { status: 401 });
+    return NextResponse.json({ error: "登入狀態已過期，請重新登入後再儲存。" }, { status: 401 });
   }
 
   const body = (await req.json().catch(() => null)) as {
@@ -106,28 +109,62 @@ export async function PATCH(req: NextRequest) {
   const admin = supabaseAdmin();
   const { data: existing, error: lookupErr } = await admin
     .from("pets")
-    .select("id,user_id,status")
+    .select("id,user_id,status,case_type,source_type")
     .eq("id", petId)
     .maybeSingle();
 
   if (lookupErr) return NextResponse.json({ error: lookupErr.message }, { status: 500 });
   if (!existing || String(existing.user_id || "") !== user.id) {
-    return NextResponse.json({ error: "找不到此案件或無權限操作" }, { status: 403 });
+    return NextResponse.json({ error: "找不到此案件或你未有編輯權限（請確認已登入認領時使用的帳戶）。" }, { status: 403 });
   }
 
   const updatePayload: Record<string, unknown> = {};
   if (body?.action === "resolve") {
     updatePayload.status = "resolved";
   } else {
-    if (typeof body?.pet_name === "string" && body.pet_name.trim()) updatePayload.pet_name = body.pet_name.trim();
-    if (typeof body?.breed === "string") updatePayload.breed = body.breed.trim() || null;
-    if (typeof body?.district === "string") updatePayload.district = body.district.trim() || null;
-    if (typeof body?.location === "string" && body.location.trim()) updatePayload.location = body.location.trim();
-    if (typeof body?.manual_address === "string") updatePayload.manual_address = body.manual_address.trim() || null;
-    if (typeof body?.features === "string") updatePayload.features = body.features.trim();
-    if (typeof body?.phone === "string") updatePayload.phone = body.phone.trim();
-    if (typeof body?.enable_privacy === "boolean") updatePayload.enable_privacy = body.enable_privacy;
-    if (typeof body?.image_url === "string" && body.image_url.trim()) updatePayload.image_url = body.image_url.trim();
+    if (typeof body?.pet_name === "string" && body.pet_name.trim()) {
+      updatePayload.pet_name = body.pet_name.trim();
+    }
+    if (typeof body?.breed === "string") {
+      updatePayload.breed = body.breed.trim() || null;
+    }
+    if (typeof body?.district === "string") {
+      updatePayload.district = body.district.trim() || null;
+    }
+    if (typeof body?.location === "string" && body.location.trim()) {
+      updatePayload.location = body.location.trim();
+    }
+    if (typeof body?.manual_address === "string") {
+      updatePayload.manual_address = body.manual_address.trim() || null;
+    }
+    if (typeof body?.features === "string") {
+      updatePayload.features = body.features.trim();
+    }
+    if (typeof body?.phone === "string") {
+      const cleanPhone = body.phone.trim();
+      if (cleanPhone) {
+        const phoneCheck = validateHkPhone(cleanPhone);
+        if (!phoneCheck.ok) {
+          return NextResponse.json({ error: phoneCheck.error }, { status: 400 });
+        }
+      }
+      updatePayload.phone = cleanPhone;
+    }
+    if (typeof body?.enable_privacy === "boolean") {
+      updatePayload.enable_privacy = body.enable_privacy;
+      // If this was an auto-ingested/repost case later claimed by the owner, upgrade source_type so owner's privacy choice takes effect
+      if (/^repost_/i.test(String(existing.source_type || ""))) {
+        updatePayload.source_type =
+          existing.case_type === "found_rescued"
+            ? "rescuer"
+            : existing.case_type === "spotted_unrescued"
+              ? "witness"
+              : "owner";
+      }
+    }
+    if (typeof body?.image_url === "string" && body.image_url.trim()) {
+      updatePayload.image_url = body.image_url.trim();
+    }
   }
 
   if (Object.keys(updatePayload).length === 0) {
@@ -139,15 +176,21 @@ export async function PATCH(req: NextRequest) {
     .update(updatePayload)
     .eq("id", petId)
     .eq("user_id", user.id)
-    .select("id,pet_name,breed,district,location,manual_address,status,features,phone,enable_privacy,image_url")
-    .single();
+    .select(
+      "id,pet_name,pet_type,breed,case_type,status,district,location,manual_address,lost_time,features,phone,enable_privacy,image_url,source_type,created_at",
+    )
+    .maybeSingle();
 
-  if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 400 });
-  if (updated?.id && typeof updatePayload.image_url === "string" && updatePayload.image_url) {
-    const newUrl = updatePayload.image_url;
-    after(async () => {
-      await syncPetPhotoEmbeddings(updated.id, [newUrl]);
-    });
+  if (updateErr) {
+    return NextResponse.json({ error: `儲存失敗：${updateErr.message}` }, { status: 400 });
   }
+  if (!updated) {
+    return NextResponse.json({ error: "儲存失敗：未能寫入個案資料，請重新整理後再試。" }, { status: 500 });
+  }
+
+  if (updated.id && typeof updatePayload.image_url === "string" && updatePayload.image_url) {
+    await syncPetPhotoEmbeddings(updated.id, [updatePayload.image_url]).catch(() => {});
+  }
+
   return NextResponse.json({ ok: true, item: updated });
 }
