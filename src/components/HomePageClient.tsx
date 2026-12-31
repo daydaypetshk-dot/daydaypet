@@ -454,6 +454,8 @@ export default function Home() {
   const [timelineReportOpen, setTimelineReportOpen] = useState(false);
   const [timelineReportTime, setTimelineReportTime] = useState("");
   const [timelineReportText, setTimelineReportText] = useState("");
+  const [timelineReportPhone, setTimelineReportPhone] = useState("");
+  const [timelineReportEmail, setTimelineReportEmail] = useState("");
   const [timelineReportImageUrl, setTimelineReportImageUrl] = useState("");
   const [isTimelineLightboxOpen, setIsTimelineLightboxOpen] = useState(false);
   const [timelineLightboxImageUrl, setTimelineLightboxImageUrl] = useState("");
@@ -1729,6 +1731,8 @@ export default function Home() {
     setTimelineReportOpen(false);
     setTimelineReportText("");
     setTimelineReportTime("");
+    setTimelineReportPhone("");
+    setTimelineReportEmail("");
     setTimelineReportImageUrl("");
     setIsTimelineLightboxOpen(false);
     setTimelineLightboxImageUrl("");
@@ -2659,6 +2663,8 @@ export default function Home() {
     }
     setTimelineReportTime(formatNowHHMM());
     setTimelineReportText("");
+    setTimelineReportPhone("");
+    setTimelineReportEmail(currentUser?.email?.trim() || "");
     setTimelineReportImageUrl("");
     setTimelineReportOpen(true);
   };
@@ -2672,8 +2678,14 @@ export default function Home() {
     }
     const time = timelineReportTime.trim();
     const text = timelineReportText.trim();
+    const reporterPhone = timelineReportPhone.trim();
+    const reporterEmail = timelineReportEmail.trim();
     if (!time || !text) {
       showToast("請填寫目擊時間與情報內容。");
+      return;
+    }
+    if (!reporterPhone && !reporterEmail) {
+      showToast("請填寫手機號碼或電郵（至少填一項），方便主人同管理員聯絡你。");
       return;
     }
     try {
@@ -2681,7 +2693,13 @@ export default function Home() {
       const res = await fetch(`/api/pets/${selectedPet.id}/timeline`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ time, text, imageDataUrl: timelineReportImageUrl || undefined }),
+        body: JSON.stringify({
+          time,
+          text,
+          reporterPhone: reporterPhone || undefined,
+          reporterEmail: reporterEmail || undefined,
+          imageDataUrl: timelineReportImageUrl || undefined,
+        }),
       });
       const json = (await res.json().catch(() => ({}))) as any;
       if (res.status === 401) {
@@ -2697,6 +2715,8 @@ export default function Home() {
         prev ? prev.map((c) => (c.id === selectedPet.id ? { ...c, timeline: nextTimeline } : c)) : prev,
       );
       setTimelineReportOpen(false);
+      setTimelineReportPhone("");
+      setTimelineReportEmail("");
       setTimelineReportImageUrl("");
       showToast("✅ 情報已提交，感謝你協助搜救！", "success");
       try {
@@ -4628,15 +4648,21 @@ export default function Home() {
         timelineReportOpen={timelineReportOpen}
         timelineReportTime={timelineReportTime}
         timelineReportText={timelineReportText}
+        timelineReportPhone={timelineReportPhone}
+        timelineReportEmail={timelineReportEmail}
         timelineReportImageUrl={timelineReportImageUrl}
         isSubmittingTimelineReport={isSubmittingTimelineReport}
         onOpenTimelineReport={() => void openTimelineReport()}
         onCloseTimelineReport={() => {
           setTimelineReportOpen(false);
+          setTimelineReportPhone("");
+          setTimelineReportEmail("");
           setTimelineReportImageUrl("");
         }}
         onChangeTimelineReportTime={setTimelineReportTime}
         onChangeTimelineReportText={setTimelineReportText}
+        onChangeTimelineReportPhone={setTimelineReportPhone}
+        onChangeTimelineReportEmail={setTimelineReportEmail}
         onHandleTimelineImageFile={(file) => void handleTimelineImageFile(file)}
         onClearTimelineReportImage={() => setTimelineReportImageUrl("")}
         onSubmitTimelineReport={() => void submitTimelineReport()}

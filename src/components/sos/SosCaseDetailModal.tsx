@@ -22,12 +22,16 @@ type SosCaseDetailModalProps = {
   timelineReportOpen: boolean;
   timelineReportTime: string;
   timelineReportText: string;
+  timelineReportPhone: string;
+  timelineReportEmail: string;
   timelineReportImageUrl: string;
   isSubmittingTimelineReport: boolean;
   onOpenTimelineReport: () => void;
   onCloseTimelineReport: () => void;
   onChangeTimelineReportTime: (value: string) => void;
   onChangeTimelineReportText: (value: string) => void;
+  onChangeTimelineReportPhone: (value: string) => void;
+  onChangeTimelineReportEmail: (value: string) => void;
   onHandleTimelineImageFile: (file?: File) => void;
   onClearTimelineReportImage: () => void;
   onSubmitTimelineReport: () => void;
@@ -48,12 +52,16 @@ export default function SosCaseDetailModal({
   timelineReportOpen,
   timelineReportTime,
   timelineReportText,
+  timelineReportPhone,
+  timelineReportEmail,
   timelineReportImageUrl,
   isSubmittingTimelineReport,
   onOpenTimelineReport,
   onCloseTimelineReport,
   onChangeTimelineReportTime,
   onChangeTimelineReportText,
+  onChangeTimelineReportPhone,
+  onChangeTimelineReportEmail,
   onHandleTimelineImageFile,
   onClearTimelineReportImage,
   onSubmitTimelineReport,
@@ -666,6 +674,39 @@ export default function SosCaseDetailModal({
                           />
                         </label>
 
+                        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3">
+                          <div className="text-xs font-black text-slate-900">
+                            📞 你的聯絡方法（手機號碼或電郵，至少填一項）
+                          </div>
+                          <div className="mt-1 text-xs font-bold text-amber-900">
+                            🔒 聯絡方法只會俾主人同平台管理員睇到，唔會公開
+                          </div>
+                          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <label className="block">
+                              <div className="text-[11px] font-black text-slate-700">手機號碼（香港 8 位數字）</div>
+                              <input
+                                type="tel"
+                                inputMode="tel"
+                                value={timelineReportPhone}
+                                onChange={(e) => onChangeTimelineReportPhone(e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                                placeholder="例如 9123 4567"
+                              />
+                            </label>
+                            <label className="block">
+                              <div className="text-[11px] font-black text-slate-700">電郵地址</div>
+                              <input
+                                type="email"
+                                inputMode="email"
+                                value={timelineReportEmail}
+                                onChange={(e) => onChangeTimelineReportEmail(e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                                placeholder="例如 name@example.com"
+                              />
+                            </label>
+                          </div>
+                        </div>
+
                         <div className="mt-3">
                           <div className="text-xs font-black text-slate-700">📸 上傳現場相片 (選填)</div>
                           <label
@@ -759,6 +800,27 @@ export default function SosCaseDetailModal({
                                 {isPrivacyProtectionEnabled ? maskPhoneNumbersInText(t.text) : t.text}
                               </span>
                             </div>
+                            {t.reporterPhone || t.reporterEmail ? (
+                              <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-900">
+                                <span>🔒 報料人聯絡（僅主人及管理員可見）：</span>
+                                {t.reporterPhone ? (
+                                  <a
+                                    href={`tel:${t.reporterPhone.replace(/\s+/g, "")}`}
+                                    className="underline decoration-emerald-500 underline-offset-2 hover:text-emerald-700"
+                                  >
+                                    📞 {t.reporterPhone}
+                                  </a>
+                                ) : null}
+                                {t.reporterEmail ? (
+                                  <a
+                                    href={`mailto:${t.reporterEmail}`}
+                                    className="underline decoration-emerald-500 underline-offset-2 hover:text-emerald-700"
+                                  >
+                                    ✉️ {t.reporterEmail}
+                                  </a>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {t.imageUrl ? (
                               <button
                                 type="button"

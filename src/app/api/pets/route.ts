@@ -5,6 +5,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { after, NextResponse, type NextRequest } from "next/server";
 
+import { getSignedInUserServer, getUserRoleServer } from "@/lib/auth/role";
 import { getCanonicalSiteUrl, sendDayDayPetEmail } from "@/lib/email/resend";
 import { toImageProxyUrl } from "@/lib/image-proxy";
 import { syncPetPhotoEmbeddings } from "@/lib/pets/image-embedding";
@@ -23,6 +24,11 @@ const SUPABASE_QUERY_TIMEOUT_MS = 10_000;
 
 export async function GET(req: NextRequest) {
   const showQa = await canViewQaRecordsServer(req);
+  const signedInUser = await getSignedInUserServer().catch(() => null);
+  const viewerUserId = signedInUser?.id ?? null;
+  const viewerIsAdmin = signedInUser
+    ? (await getUserRoleServer(signedInUser.id, signedInUser.email).catch(() => "user")) === "admin"
+    : false;
   const supabase = supabaseAdmin();
   const { data, error } = await supabase
     .from("pets")
@@ -47,9 +53,16 @@ export async function GET(req: NextRequest) {
       source_link?: string | null;
       source_url?: string | null;
       user_id?: string | null;
-      timeline?: Array<{ text?: string; imageUrl?: string | null }> | null;
+      timeline?: Array<{
+        text?: string;
+        imageUrl?: string | null;
+        reporterPhone?: string | null;
+        reporterEmail?: string | null;
+      }> | null;
     };
     const shouldMask = shouldHidePetPhone(row);
+    const canSeeSightingContact =
+      viewerIsAdmin || (Boolean(viewerUserId) && Boolean(row.user_id) && viewerUserId === String(row.user_id));
     return {
       ...item,
       enable_privacy: shouldMask,
@@ -58,11 +71,16 @@ export async function GET(req: NextRequest) {
       timeline: Array.isArray(row.timeline)
         ? row.timeline
             .filter((entry) => !/^(?:🐱|🌐)\s*來源：/.test(String(entry?.text || "").trim()))
-            .map((entry) => ({
-              ...entry,
-              text: shouldMask ? maskPhoneNumbersInText(entry.text) : entry.text,
-              imageUrl: toImageProxyUrl(entry.imageUrl),
-            }))
+            .map((entry) => {
+              const { reporterPhone, reporterEmail, ...publicEntry } = entry;
+              return {
+                ...publicEntry,
+                ...(canSeeSightingContact && reporterPhone ? { reporterPhone } : {}),
+                ...(canSeeSightingContact && reporterEmail ? { reporterEmail } : {}),
+                text: shouldMask ? maskPhoneNumbersInText(entry.text) : entry.text,
+                imageUrl: toImageProxyUrl(entry.imageUrl),
+              };
+            })
         : row.timeline ?? null,
     };
   });

@@ -4,9 +4,10 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { assertAdminServer } from "@/lib/auth/role";
+import { assertAdminServer, getUserRoleServer } from "@/lib/auth/role";
 import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
+import { validateHkPhone } from "@/lib/pets/phone-validation";
 import { uploadSightingAttachmentDataUrl } from "@/lib/pets/server-image-upload";
 import { createNotification } from "@/lib/notifications/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -22,6 +23,7 @@ type Body = {
   text?: string;
   location?: string;
   imageDataUrl?: string;
+  reporterPhone?: string;
   reporterEmail?: string;
 };
 
@@ -31,8 +33,19 @@ const OWNER_SIGHTING_WHATSAPP_CHANNEL = "whatsapp_owner_sighting";
 const SUPABASE_QUERY_TIMEOUT_MS = 10_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const normalizeTimeline = (input: unknown) => {
-  if (!Array.isArray(input)) return [] as { id?: string; time: string; text: string; imageUrl?: string | null; externalId?: string; source?: string }[];
+type NormalizedTimelineItem = {
+  id?: string;
+  time: string;
+  text: string;
+  imageUrl?: string | null;
+  externalId?: string;
+  source?: string;
+  reporterPhone?: string | null;
+  reporterEmail?: string | null;
+};
+
+const normalizeTimeline = (input: unknown): NormalizedTimelineItem[] => {
+  if (!Array.isArray(input)) return [];
   return (input as any[])
     .map((t) => ({
       ...(typeof t?.id === "string" && t.id ? { id: t.id } : {}),
@@ -41,9 +54,18 @@ const normalizeTimeline = (input: unknown) => {
       imageUrl: typeof t?.imageUrl === "string" ? t.imageUrl : null,
       ...(typeof t?.externalId === "string" && t.externalId ? { externalId: t.externalId } : {}),
       ...(typeof t?.source === "string" && t.source ? { source: t.source } : {}),
+      ...(typeof t?.reporterPhone === "string" && t.reporterPhone.trim()
+        ? { reporterPhone: t.reporterPhone.trim() }
+        : {}),
+      ...(typeof t?.reporterEmail === "string" && t.reporterEmail.trim()
+        ? { reporterEmail: t.reporterEmail.trim().toLowerCase() }
+        : {}),
     }))
     .filter((t) => t.time.trim() && t.text.trim());
 };
+
+const stripPrivateTimelineContact = (items: NormalizedTimelineItem[]): NormalizedTimelineItem[] =>
+  items.map(({ reporterPhone: _p, reporterEmail: _e, ...rest }) => rest);
 
 function isUuid(value: string) {
   return UUID_RE.test(value.trim());
@@ -138,9 +160,31 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const rawText = String(body.text || "").trim();
     const text = locationPart && !rawText.includes(locationPart) ? `地點：${locationPart}｜${rawText}` : rawText;
     const imageDataUrl = String(body.imageDataUrl || "").trim();
-    const reporterEmail = String(body.reporterEmail || "").trim().toLowerCase();
+    const rawReporterPhone = String(body.reporterPhone || "").trim();
+    const rawReporterEmail = String(body.reporterEmail || "").trim().toLowerCase();
+    const reporterEmail = rawReporterEmail || (!rawReporterPhone && authResult.user?.email ? authResult.user.email.trim().toLowerCase() : "");
     if (!time || !text) {
       return NextResponse.json({ error: "請填寫目擊時間及詳細經過。" }, { status: 400 });
+    }
+    if (!rawReporterPhone && !reporterEmail) {
+      return NextResponse.json(
+        { error: "請填寫聯絡手機號碼或電郵（至少填一項），方便主人同管理員聯絡你。聯絡方法唔會公開。" },
+        { status: 400 },
+      );
+    }
+    let validatedReporterPhone = "";
+    if (rawReporterPhone) {
+      const phoneCheck = validateHkPhone(rawReporterPhone);
+      if (!phoneCheck.ok) {
+        return NextResponse.json(
+          { error: phoneCheck.error || "請輸入有效嘅香港 8 位數字聯絡電話。" },
+          { status: 400 },
+        );
+      }
+      validatedReporterPhone = phoneCheck.cleaned || rawReporterPhone;
+    }
+    if (reporterEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail)) {
+      return NextResponse.json({ error: "請輸入有效嘅電郵地址。" }, { status: 400 });
     }
 
     const admin = supabaseAdmin();
@@ -204,12 +248,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       : null;
 
     const sightingId = `sight-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const nextTimeline = [
-      ...normalizeTimeline(row.timeline),
-      uploadedImageUrl
-        ? { id: sightingId, time, text, imageUrl: uploadedImageUrl, source: authedUserId ? "member" : "guest" }
-        : { id: sightingId, time, text, source: authedUserId ? "member" : "guest" },
-    ];
+    const newTimelineItem: NormalizedTimelineItem = {
+      id: sightingId,
+      time,
+      text,
+      ...(uploadedImageUrl ? { imageUrl: uploadedImageUrl } : {}),
+      source: authedUserId ? "member" : "guest",
+      ...(validatedReporterPhone ? { reporterPhone: validatedReporterPhone } : {}),
+      ...(reporterEmail ? { reporterEmail } : {}),
+    };
+    const nextTimeline = [...normalizeTimeline(row.timeline), newTimelineItem];
     const { data: updated, error: updateError } = await withTimeout(
       admin.from("pets").update({ timeline: nextTimeline }).eq("id", id).select("timeline").single(),
       SUPABASE_QUERY_TIMEOUT_MS,
@@ -247,9 +295,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const adminCaseUrl = `${siteUrl}/admin/dashboard?tab=approved&case=${encodeURIComponent(id)}`;
     const origin = req.headers.get("origin") || siteUrl;
 
+    const reporterContactParts: string[] = [];
+    if (validatedReporterPhone) reporterContactParts.push(`電話 ${validatedReporterPhone}`);
+    if (reporterEmail) reporterContactParts.push(`電郵 ${reporterEmail}`);
+    const reporterContactSummary = reporterContactParts.join("｜");
+
     // Immediate Telegram alert to admin with direct deep link to this case (for instant spam deletion if needed)
     await sendAdminWhatsAppAlert(
-      `👀【新目擊已即時公開】${row.pet_name || "未命名毛孩"}\n⏰ 時間：${time}\n📝 內容：${text}\n🔗 前台個案：${petUrl}\n🛠️ 後台管理（可一鍵刪除）：${adminCaseUrl}`,
+      `👀【新目擊已即時公開】${row.pet_name || "未命名毛孩"}\n⏰ 時間：${time}\n📝 內容：${text}${reporterContactSummary ? `\n📞 報料人聯絡（不公開）：${reporterContactSummary}` : ""}\n🔗 前台個案：${petUrl}\n🛠️ 後台管理（可一鍵刪除）：${adminCaseUrl}`,
     ).catch(() => {});
 
     // If guest provided email, send branded confirmation / account activation link
@@ -353,7 +406,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             `目擊時間：${time}`,
             `目擊地點：${locationPart || displayAddress}`,
             `目擊內容：${rawText}`,
-            "請立即點擊下方按鈕查看詳情及最新目擊時間軸。",
+            ...(reporterContactSummary
+              ? [`報料人聯絡方法（只供你同平台管理員查看，唔會公開）：${reporterContactSummary}`]
+              : []),
+            "請立即聯絡報料人或點擊下方按鈕查看詳情及最新目擊時間軸。",
           ],
           ctaLabel: "查看最新目擊線索",
           ctaUrl: petUrl,
@@ -403,9 +459,18 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       });
     }
 
+    const viewerIsAdmin = authedUserId
+      ? (await getUserRoleServer(authedUserId, authResult.user?.email)) === "admin"
+      : false;
+    const canSeePrivateContact =
+      viewerIsAdmin || (Boolean(authedUserId) && Boolean(ownerUserId) && authedUserId === ownerUserId);
+    const normalizedUpdatedTimeline = normalizeTimeline(updated?.timeline);
+
     return NextResponse.json({
       sightingId,
-      timeline: normalizeTimeline(updated?.timeline),
+      timeline: canSeePrivateContact
+        ? normalizedUpdatedTimeline
+        : stripPrivateTimelineContact(normalizedUpdatedTimeline),
       district: row.district ?? null,
       petName: row.pet_name ?? "",
       imageUrl: row.image_url ?? "",

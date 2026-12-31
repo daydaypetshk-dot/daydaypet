@@ -268,8 +268,18 @@ const normalizeTimelineItems = (input: unknown): PetTimelineItem[] => {
   if (!Array.isArray(input)) return [];
   return (input as any[])
     .map((t) => ({
+      ...(typeof t?.id === "string" && t.id ? { id: t.id } : {}),
       time: typeof t?.time === "string" ? t.time : "",
       text: typeof t?.text === "string" ? t.text : "",
+      ...(typeof t?.imageUrl === "string" && t.imageUrl ? { imageUrl: t.imageUrl } : {}),
+      ...(typeof t?.externalId === "string" && t.externalId ? { externalId: t.externalId } : {}),
+      ...(typeof t?.source === "string" && t.source ? { source: t.source } : {}),
+      ...(typeof t?.reporterPhone === "string" && t.reporterPhone.trim()
+        ? { reporterPhone: t.reporterPhone.trim() }
+        : {}),
+      ...(typeof t?.reporterEmail === "string" && t.reporterEmail.trim()
+        ? { reporterEmail: t.reporterEmail.trim().toLowerCase() }
+        : {}),
     }))
     .filter((t) => t.time.trim() && t.text.trim());
 };
@@ -8337,26 +8347,49 @@ export default function AdminDashboardPage() {
                         </div>
                       ) : (
                         editingTimeline.map((t, idx) => (
-                          <div key={`${t.time}-${idx}`} className="grid grid-cols-12 gap-2">
-                            <input
-                              value={t.time}
-                              onChange={(e) => updateEditingTimeline(idx, "time", e.target.value)}
-                              className="col-span-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-                              placeholder="15:30"
-                            />
-                            <input
-                              value={t.text}
-                              onChange={(e) => updateEditingTimeline(idx, "text", e.target.value)}
-                              className="col-span-7 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-                              placeholder="街坊A報料：在後巷見到蹤影"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => deleteEditingTimelineItem(idx)}
-                              className="col-span-2 rounded-2xl bg-red-600 px-2.5 py-2 text-xs font-black text-white hover:bg-red-700"
-                            >
-                              🗑️ 刪除
-                            </button>
+                          <div key={`${t.time}-${idx}`} className="space-y-1.5">
+                            <div className="grid grid-cols-12 gap-2">
+                              <input
+                                value={t.time}
+                                onChange={(e) => updateEditingTimeline(idx, "time", e.target.value)}
+                                className="col-span-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                                placeholder="15:30"
+                              />
+                              <input
+                                value={t.text}
+                                onChange={(e) => updateEditingTimeline(idx, "text", e.target.value)}
+                                className="col-span-7 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                                placeholder="街坊A報料：在後巷見到蹤影"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => deleteEditingTimelineItem(idx)}
+                                className="col-span-2 rounded-2xl bg-red-600 px-2.5 py-2 text-xs font-black text-white hover:bg-red-700"
+                              >
+                                🗑️ 刪除
+                              </button>
+                            </div>
+                            {t.reporterPhone || t.reporterEmail ? (
+                              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-900">
+                                <span>🔒 報料人私密聯絡（僅主人及管理員可見）：</span>
+                                {t.reporterPhone ? (
+                                  <a
+                                    href={`tel:${t.reporterPhone.replace(/\s+/g, "")}`}
+                                    className="underline hover:text-emerald-700"
+                                  >
+                                    📞 {t.reporterPhone}
+                                  </a>
+                                ) : null}
+                                {t.reporterEmail ? (
+                                  <a
+                                    href={`mailto:${t.reporterEmail}`}
+                                    className="underline hover:text-emerald-700"
+                                  >
+                                    ✉️ {t.reporterEmail}
+                                  </a>
+                                ) : null}
+                              </div>
+                            ) : null}
                           </div>
                         ))
                       )}

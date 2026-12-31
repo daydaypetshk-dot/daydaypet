@@ -9,6 +9,8 @@ export type PetTimelineItem = {
   imageUrl?: string | null;
   externalId?: string;
   source?: string;
+  reporterPhone?: string | null;
+  reporterEmail?: string | null;
 };
 
 export type PetRow = {
