@@ -84,6 +84,15 @@ export default function HomePage() {
               ))}
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-500">
+            <span>© 2026 日日寵 DayDayPet</span>
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-slate-800">
+              私隱政策
+            </Link>
+            <Link href="/terms" className="underline underline-offset-2 hover:text-slate-800">
+              使用條款
+            </Link>
+          </div>
         </div>
       </section>
     </div>
