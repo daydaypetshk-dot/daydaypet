@@ -269,14 +269,14 @@ export default function AdoptPageClient() {
           setLoading(false);
           return;
         }
-        if (!res.ok || !json?.ok) throw new Error(json?.error || "載入領養資料失敗");
+        if (!res.ok || !json?.ok) throw new Error("unavailable");
         setErrorMsg(null);
         setMigrationPending(Boolean(json.migrationPending));
         setItems(Array.isArray(json.items) ? json.items : []);
         setViewerUserId(json.viewerUserId ?? null);
-      } catch (err) {
+      } catch {
         if (!cancelled) {
-          setErrorMsg(err instanceof Error && err.message ? err.message : "載入失敗");
+          setErrorMsg("領養資料正在更新中，請稍後按重新載入。");
         }
       } finally {
         if (!cancelled) setLoading(false);

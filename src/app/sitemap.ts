@@ -12,6 +12,27 @@ function isQaTestItem(text: string | null | undefined): boolean {
   return QA_TEST_RE.test(String(text || ""));
 }
 
+function getLatestPetLastMod(
+  pet: { created_at?: string | null; lost_time?: string | null; timeline?: unknown },
+  fallback: Date,
+): Date {
+  let latestMs = 0;
+  const tryTs = (raw: unknown) => {
+    if (!raw) return;
+    const ms = Date.parse(String(raw));
+    if (Number.isFinite(ms) && ms > latestMs) latestMs = ms;
+  };
+  tryTs(pet.created_at);
+  if (Array.isArray(pet.timeline)) {
+    for (const entry of pet.timeline) {
+      if (entry && typeof entry === "object") {
+        tryTs((entry as { time?: unknown }).time);
+      }
+    }
+  }
+  return latestMs > 0 ? new Date(latestMs) : fallback;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -43,10 +64,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [petsRes, placesRes, articlesRes] = await Promise.all([
       admin
         .from("pets")
-        .select("id, pet_name, updated_at, created_at")
-        .in("status", ["approved", "resolved"])
+        .select("id, pet_name, created_at, lost_time, timeline")
+        .in("status", ["approved", "resolved", "reunited"])
         .order("created_at", { ascending: false })
-        .limit(500),
+        .limit(1000),
       admin
         .from("guide_places")
         .select("id, name, updated_at, created_at")
@@ -64,7 +85,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (isQaTestItem(p.pet_name)) continue;
       dynamicRoutes.push({
         url: `${BASE_URL}/sos/${p.id}`,
-        lastModified: new Date(p.updated_at || p.created_at || now),
+        lastModified: getLatestPetLastMod(p, now),
         changeFrequency: "daily",
         priority: 0.75,
       });

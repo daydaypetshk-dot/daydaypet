@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { PetArticleRow } from "@/app/api/articles/route";
+import ArticleMarkdownPreview, {
+  getArticleThumbnailUrl,
+} from "@/components/articles/ArticleMarkdownPreview";
 import { SiteFooter } from "@/components/SiteFooterNotice";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { uploadPetImage } from "@/lib/pets/image-upload";
@@ -44,6 +47,7 @@ export default function ContributeArticleClient() {
   const [uploading, setUploading] = useState(false);
   const [insertingBodyImg, setInsertingBodyImg] = useState(false);
   const [bodyImgUrlInput, setBodyImgUrlInput] = useState("");
+  const [editorMode, setEditorMode] = useState<"edit" | "preview">("edit");
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
@@ -410,50 +414,94 @@ export default function ContributeArticleClient() {
               </div>
 
               <div>
-                <label className="block text-sm font-black text-slate-700">
-                  文章內文 *（空一行自動分段；請保持客觀中性、唔寫無來源百分比）
-                </label>
-                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                  <label className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-white px-3.5 py-1.5 text-xs font-black text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50">
-                    {insertingBodyImg ? "上載圖片中…" : "🖼️ 上載並插入正文圖片"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        void handleBodyImageUpload(e.target.files?.[0] ?? null);
-                        e.target.value = "";
-                      }}
-                    />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-black text-slate-700">
+                    文章內文 *（空一行自動分段；請保持客觀中性、唔寫無來源百分比）
                   </label>
-                  <input
-                    type="url"
-                    value={bodyImgUrlInput}
-                    onChange={(e) => setBodyImgUrlInput(e.target.value)}
-                    placeholder="或貼上圖片網址 https://..."
-                    className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!bodyImgUrlInput.trim()) return;
-                      insertImageMarkdownAtCursor(bodyImgUrlInput);
-                      setBodyImgUrlInput("");
-                    }}
-                    className="min-h-[40px] rounded-xl bg-slate-800 px-3.5 py-1.5 text-xs font-black text-white hover:bg-slate-900"
-                  >
-                    ＋ 插入圖片
-                  </button>
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode("edit")}
+                      className={[
+                        "rounded-lg px-3 py-1.5 text-xs font-black transition",
+                        editorMode === "edit"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900",
+                      ].join(" ")}
+                    >
+                      ✏️ 編輯內文
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode("preview")}
+                      className={[
+                        "rounded-lg px-3 py-1.5 text-xs font-black transition",
+                        editorMode === "preview"
+                          ? "bg-emerald-600 text-white shadow-sm"
+                          : "text-slate-600 hover:text-slate-900",
+                      ].join(" ")}
+                    >
+                      👁️ 預覽（含圖片）
+                    </button>
+                  </div>
                 </div>
-                <textarea
-                  ref={contentRef}
-                  required
-                  rows={12}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="輸入完整文章內容…（點擊上方「上載並插入正文圖片」即可喺游標位置加圖）"
-                  className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-medium leading-relaxed"
-                />
+
+                {editorMode === "edit" ? (
+                  <>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                      <label className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-white px-3.5 py-1.5 text-xs font-black text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50">
+                        {insertingBodyImg ? "上載圖片中…" : "🖼️ 上載並插入正文圖片"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            void handleBodyImageUpload(e.target.files?.[0] ?? null);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      <input
+                        type="url"
+                        value={bodyImgUrlInput}
+                        onChange={(e) => setBodyImgUrlInput(e.target.value)}
+                        placeholder="或貼上圖片網址 https://..."
+                        className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!bodyImgUrlInput.trim()) return;
+                          insertImageMarkdownAtCursor(bodyImgUrlInput);
+                          setBodyImgUrlInput("");
+                        }}
+                        className="min-h-[40px] rounded-xl bg-slate-800 px-3.5 py-1.5 text-xs font-black text-white hover:bg-slate-900"
+                      >
+                        ＋ 插入圖片
+                      </button>
+                    </div>
+                    <textarea
+                      ref={contentRef}
+                      required
+                      rows={12}
+                      value={content}
+                      onChange={(e) => setContent(e.target.value)}
+                      placeholder="輸入完整文章內容…（點擊上方「上載並插入正文圖片」即可喺游標位置加圖）"
+                      className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-medium leading-relaxed"
+                    />
+                  </>
+                ) : (
+                  <div className="mt-2">
+                    <ArticleMarkdownPreview
+                      title={title}
+                      category={category}
+                      authorName={authorName}
+                      summary={summary}
+                      coverImageUrl={coverImageUrl}
+                      content={content}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -484,34 +532,66 @@ export default function ContributeArticleClient() {
                   暫時未有待審批草稿。
                 </div>
               ) : (
-                drafts.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-900">
-                          待審批草稿
-                        </span>
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800">
-                          {item.category}
-                        </span>
-                        <span className="text-base font-black text-slate-900">{item.title}</span>
+                drafts.map((item) => {
+                  const thumbUrl = getArticleThumbnailUrl(item.cover_image_url, item.content);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        {thumbUrl ? (
+                          <img
+                            src={thumbUrl}
+                            alt={item.title}
+                            className="h-14 w-20 shrink-0 rounded-xl border border-slate-200 object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-400">
+                            無圖
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-900">
+                              待審批草稿
+                            </span>
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800">
+                              {item.category}
+                            </span>
+                            <span className="text-base font-black text-slate-900">{item.title}</span>
+                          </div>
+                          <div className="mt-1 text-xs font-medium text-slate-500">
+                            建立日期：{String(item.created_at || "").slice(0, 10)}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-1 text-xs font-medium text-slate-500">
-                        建立日期：{String(item.created_at || "").slice(0, 10)}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            loadDraftForEdit(item);
+                            setEditorMode("preview");
+                          }}
+                          className="min-h-[44px] rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-black text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                        >
+                          👁️ 預覽
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            loadDraftForEdit(item);
+                            setEditorMode("edit");
+                          }}
+                          className="min-h-[44px] rounded-xl bg-slate-100 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
+                        >
+                          ✏️ 繼續修改草稿
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => loadDraftForEdit(item)}
-                      className="min-h-[44px] rounded-xl bg-slate-100 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-200"
-                    >
-                      ✏️ 繼續修改草稿
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </section>
 

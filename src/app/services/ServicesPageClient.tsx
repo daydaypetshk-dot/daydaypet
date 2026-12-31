@@ -123,7 +123,8 @@ export default function ServicesPageClient() {
   const [items, setItems] = useState<PetServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [migrationPending, setMigrationPending] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadUnavailable, setLoadUnavailable] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [selectedCategory, setSelectedCategory] = useState<"all" | PetServiceCategory>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -131,31 +132,41 @@ export default function ServicesPageClient() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setErrorMsg(null);
-    fetch("/api/services", { cache: "no-store" })
-      .then(async (res) => {
-        const json = (await res.json().catch(() => ({}))) as {
-          items?: PetServiceItem[];
-          migrationPending?: boolean;
-          error?: string;
-        };
-        if (!res.ok) throw new Error(json.error || "載入寵物服務失敗");
-        if (!active) return;
-        setMigrationPending(Boolean(json.migrationPending));
-        setItems(Array.isArray(json.items) ? json.items : []);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setErrorMsg(err instanceof Error ? err.message : "載入寵物服務失敗");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const maxAttempts = 3;
+
+    const loadServices = async () => {
+      setLoading(true);
+      setLoadUnavailable(false);
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const res = await fetch("/api/services", { cache: "no-store" });
+          const json = (await res.json().catch(() => ({}))) as {
+            items?: PetServiceItem[];
+            migrationPending?: boolean;
+          };
+          if (!res.ok) throw new Error("service_unavailable");
+          if (!active) return;
+          setMigrationPending(Boolean(json.migrationPending));
+          setItems(Array.isArray(json.items) ? json.items : []);
+          setLoading(false);
+          return;
+        } catch {
+          if (!active) return;
+          if (attempt < maxAttempts) {
+            await new Promise((r) => window.setTimeout(r, 1200));
+            continue;
+          }
+          setLoadUnavailable(true);
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadServices();
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadNonce]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: items.length };
@@ -252,7 +263,7 @@ export default function ServicesPageClient() {
             >
               <span>全部服務</span>
               <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px]">
-                {loading ? "—" : (categoryCounts.all ?? 0)}
+                {loading || loadUnavailable ? "—" : (categoryCounts.all ?? 0)}
               </span>
             </button>
             {PET_SERVICE_CATEGORIES.filter((cat) => (loading && cat.key !== "other") || cat.key === "online-shop" || (categoryCounts[cat.key] ?? 0) > 0 || selectedCategory === cat.key).map((cat) => {
@@ -295,12 +306,6 @@ export default function ServicesPageClient() {
 
         {/* 內容列表 */}
         <section className="mt-6">
-          {errorMsg && (
-            <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
-              {errorMsg}
-            </div>
-          )}
-
           {migrationPending && (
             <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
               管理員提示：請先喺 Supabase SQL Editor 執行 <code className="font-bold">053_pet_services_directory.sql</code> 建立 <code className="font-bold">pet_services</code> 資料表，之後即可喺後台新增及管理寵物服務。
@@ -320,6 +325,23 @@ export default function ServicesPageClient() {
                   <div className="mt-2 h-4 w-4/5 rounded bg-slate-100" />
                 </div>
               ))}
+            </div>
+          ) : loadUnavailable ? (
+            <div className="rounded-3xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
+              <div className="text-3xl" aria-hidden="true">🧭</div>
+              <h2 className="mt-3 text-base font-black text-slate-800">
+                服務名單正在更新中，請稍候再試
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+                網絡連線暫時較慢，按下按鈕即可重新整理最新服務清單。
+              </p>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800"
+              >
+                🔄 重新載入
+              </button>
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">

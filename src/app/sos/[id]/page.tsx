@@ -6,6 +6,9 @@ import { headers } from "next/headers";
 import Link from "next/link";
 
 import { SiteFooter } from "@/components/SiteFooterNotice";
+import SosCaseRetentionFooter, {
+  type NearbySosPetItem,
+} from "@/components/sos/SosCaseRetentionFooter";
 import SosMobileFab from "@/components/sos/SosMobileFab";
 import UnifiedSiteHeader from "@/components/UnifiedSiteHeader";
 import { getDisplayAddress } from "@/lib/pets/display";
@@ -165,6 +168,42 @@ export async function generateMetadata({
   };
 }
 
+async function fetchNearbyUnresolvedPets(
+  currentPetId: string,
+  district?: string | null,
+  petType?: string | null,
+): Promise<NearbySosPetItem[]> {
+  const admin = supabaseAdmin();
+  const { data } = await admin
+    .from("pets")
+    .select("id,pet_name,pet_type,breed,district,location,manual_address,lost_time,created_at,image_url,case_type")
+    .eq("status", "approved")
+    .neq("id", currentPetId)
+    .order("created_at", { ascending: false })
+    .limit(80);
+
+  const rows = ((data ?? []) as NearbySosPetItem[]).filter(
+    (p) => !/(?:【QA|QA測試|測試個案|\bQA\b)/i.test(String(p.pet_name || "")),
+  );
+  if (rows.length === 0) return [];
+
+  const normDist = String(district || "").trim();
+  const normType = String(petType || "").trim().toLowerCase();
+  const scored = rows.map((p) => {
+    const sameDistrict =
+      Boolean(normDist) &&
+      (String(p.district || "").trim() === normDist ||
+        String(p.location || "").includes(normDist.replace(/區$/, "")));
+    const sameSpecies =
+      Boolean(normType) && String(p.pet_type || "").trim().toLowerCase() === normType;
+    const rank = (sameDistrict ? 2 : 0) + (sameSpecies ? 1 : 0);
+    const ts = Date.parse(String(p.created_at || p.lost_time || "")) || 0;
+    return { p, rank, ts };
+  });
+  scored.sort((a, b) => b.rank - a.rank || b.ts - a.ts);
+  return scored.slice(0, 4).map((x) => x.p);
+}
+
 export default async function SosSharePage({
   params,
   searchParams,
@@ -185,6 +224,9 @@ export default async function SosSharePage({
   }
 
   const isReunited = pet?.status === "resolved" || pet?.status === "reunited";
+  const nearbyUnresolved = pet
+    ? await fetchNearbyUnresolvedPets(pet.id, pet.district, pet.pet_type)
+    : [];
   const hidePhone = pet ? shouldHidePetPhone(pet) : true;
   const rawFeatures = String(pet?.features || "").replace(/\uFFFC/g, "").trim();
   const displayFeatures = rawFeatures
@@ -348,6 +390,15 @@ export default async function SosSharePage({
             </div>
           </article>
         )}
+
+        {pet ? (
+          <SosCaseRetentionFooter
+            currentPetId={pet.id}
+            currentDistrict={pet.district}
+            currentPetType={pet.pet_type}
+            initialNearbyPets={nearbyUnresolved}
+          />
+        ) : null}
       </main>
 
       <SiteFooter />

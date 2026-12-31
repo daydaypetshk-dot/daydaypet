@@ -6,6 +6,7 @@ import PhotoWatermarkOverlay from "@/components/PhotoWatermarkOverlay";
 import StartPmButton from "@/components/pm/StartPmButton";
 import { downloadStoryPng } from "@/components/PosterGenerator";
 import { formatHongKongDateTime, type SosCase } from "@/components/sos/SosListPrimitives";
+import SosCaseRetentionFooter from "@/components/sos/SosCaseRetentionFooter";
 import SosOwnerClaimSection from "@/components/sos/SosOwnerClaimSection";
 import { getContactActionTarget } from "@/lib/pets/contact-identity";
 import { maskPhoneNumbersInText } from "@/lib/pets/phone-mask";
@@ -781,6 +782,12 @@ export default function SosCaseDetailModal({
                   </div>
                 </div>
               </div>
+
+              <SosCaseRetentionFooter
+                currentPetId={pet.id}
+                currentDistrict={pet.district}
+                currentPetType={pet.species}
+              />
             </div>
           </div>
         </div>
