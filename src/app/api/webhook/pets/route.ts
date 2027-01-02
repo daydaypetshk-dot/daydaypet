@@ -3,6 +3,10 @@ export const dynamic = "force-dynamic";
 
 import { after } from "next/server";
 
+import {
+  handleAdoptionWebhookMarkAdopted,
+  handleAdoptionWebhookSubmit,
+} from "@/lib/adoptions/webhook-handler";
 import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
 import {
@@ -208,10 +212,17 @@ export async function POST(req: Request) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  // Handle single-object command actions: "update", "mark_reunited", or "add_sighting"
+  // Handle single-object command actions: SOS ("update", "mark_reunited", "add_sighting") & Adoption ("submit_adoption", "mark_adopted")
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {
     const body = payload as Record<string, unknown>;
     const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+
+    if (action === "submit_adoption" || action === "create_adoption" || action === "adoption") {
+      return handleAdoptionWebhookSubmit(body, ingestionSource);
+    }
+    if (action === "mark_adopted") {
+      return handleAdoptionWebhookMarkAdopted(body);
+    }
 
     if (action === "update" || action === "mark_reunited" || action === "add_sighting") {
       const supabase = supabaseAdmin();
@@ -513,6 +524,7 @@ export async function POST(req: Request) {
       imageUrl: item.imageUrl,
       postedAt: item.lostTime || null,
       groupName: item.sourceLabel || null,
+      hintKind: item.kind || null,
     });
 
     if (!parsed.is_relevant) {

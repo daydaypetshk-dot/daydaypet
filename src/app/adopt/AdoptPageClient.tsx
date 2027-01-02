@@ -145,6 +145,12 @@ export default function AdoptPageClient() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const [selectedPet, setSelectedPet] = useState<AdoptionRow | null>(null);
+  const [reportTarget, setReportTarget] = useState<AdoptionRow | null>(null);
+  const [reportReason, setReportReason] = useState<
+    "suspected_fake" | "unclear_fee" | "already_adopted" | "other"
+  >("suspected_fake");
+  const [reportNote, setReportNote] = useState("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState("");
@@ -763,19 +769,36 @@ export default function AdoptPageClient() {
                       {item.story}
                     </p>
 
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                      {item.fee_type === "paid" && item.fee_items && item.fee_items.length > 0 ? (
+                        <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-amber-900 ring-1 ring-amber-200">
+                          💰 領養費：{item.fee_items.map((f) => `${f.item} ${f.amount}`).join("、")}
+                        </span>
+                      ) : (
+                        <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                          💚 領養費：免費
+                        </span>
+                      )}
+                      {item.source_org_verified ? (
+                        <span className="rounded-lg bg-emerald-100 px-2 py-0.5 font-black text-emerald-900">
+                          ✅ 已驗證機構
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <span className="truncate text-[11px] font-bold text-slate-500">
-                        {item.organization_name || "由會員發佈"}
+                        資料來源：{item.organization_name || "由會員發佈"}
                       </span>
-                      {item.external_apply_url ? (
+                      {item.source_url || item.external_apply_url ? (
                         <a
-                          href={item.external_apply_url}
+                          href={item.source_url || item.external_apply_url || "#"}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
                           className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-rose-700"
                         >
-                          🔗 機構申請 ↗
+                          🔗 原帖連結 ↗
                         </a>
                       ) : (
                         <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-black text-white">
@@ -846,7 +869,12 @@ export default function AdoptPageClient() {
               <div className="flex flex-wrap gap-2">
                 {selectedPet.organization_name ? (
                   <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-black text-rose-800 ring-1 ring-rose-200">
-                    🏛️ {selectedPet.organization_name}
+                    資料來源：{selectedPet.organization_name}
+                  </span>
+                ) : null}
+                {selectedPet.source_org_verified ? (
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-900 ring-1 ring-emerald-300">
+                    ✅ 已驗證機構
                   </span>
                 ) : null}
                 {selectedPet.neutered ? (
@@ -870,13 +898,42 @@ export default function AdoptPageClient() {
                 {selectedPet.story}
               </div>
 
+              {/* Transparent Adoption Fee Box */}
+              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                <div className="text-sm font-black text-amber-950">💰 領養費說明</div>
+                {selectedPet.fee_type === "paid" &&
+                selectedPet.fee_items &&
+                selectedPet.fee_items.length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-sm font-bold text-amber-950">
+                    {selectedPet.fee_items.map((fi, idx) => (
+                      <li key={idx} className="flex items-center justify-between gap-2">
+                        <span>• {fi.item}</span>
+                        <span>{fi.amount}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="mt-1 text-sm font-bold text-emerald-800">💚 免費領養</div>
+                )}
+                {selectedPet.fee_note ? (
+                  <div className="mt-1.5 text-xs font-semibold text-amber-900">
+                    備註：{selectedPet.fee_note}
+                  </div>
+                ) : null}
+              </div>
+
               <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
                 <div className="text-sm font-black text-emerald-950">
-                  📞 聯絡發佈人／負責機構：{selectedPet.organization_name || "發佈人"}
+                  資料來源：{selectedPet.organization_name || "發佈人"}
                 </div>
-                <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-900">
-                  日日寵唔會公開顯示發佈人電郵或完整電話，亦不經手收集實名領養申請表；請透過站內私訊或機構官方途徑直接聯絡：
+                <p className="mt-1 text-xs font-bold leading-relaxed text-emerald-900">
+                  領養申請請直接聯絡來源機構，平台唔經手申請。
                 </p>
+                {selectedPet.contact_info ? (
+                  <div className="mt-1.5 text-xs font-bold text-slate-700">
+                    📞 原帖公開聯絡方法：{selectedPet.contact_info}
+                  </div>
+                ) : null}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {selectedPet.user_id && selectedPet.user_id !== viewerUserId ? (
                     <StartPmButton
@@ -896,7 +953,7 @@ export default function AdoptPageClient() {
                     if (!hkMatch) return null;
                     const waPhone = `852${hkMatch[1]}`;
                     const orgLabel = selectedPet.organization_name || "你";
-                    const msg = `你好 ${orgLabel}，我喺日日寵 DayDayPet 見到待領養毛孩「${selectedPet.pet_name}」，想向貴機構查詢領養／暫托詳情。`;
+                    const msg = `你好 ${orgLabel}，我喺日日寵 DayDayPet 見到待領養毛孩「${selectedPet.pet_name}」，想向貴機構查詢領養詳情。`;
                     return (
                       <a
                         href={`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`}
@@ -904,25 +961,37 @@ export default function AdoptPageClient() {
                         rel="noopener noreferrer"
                         className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-[#25D366] px-4 py-2.5 text-center text-sm font-black text-white shadow-sm hover:bg-[#1fb858]"
                       >
-                        💬 WhatsApp 聯絡「{selectedPet.organization_name || "負責機構"}」
+                        💬 WhatsApp 聯絡「{selectedPet.organization_name || "來源機構"}」
                       </a>
                     );
                   })()}
-                  {selectedPet.external_apply_url ? (
+                  {selectedPet.source_url || selectedPet.external_apply_url ? (
                     <a
-                      href={selectedPet.external_apply_url}
+                      href={selectedPet.source_url || selectedPet.external_apply_url || "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-rose-600 px-4 py-2.5 text-center text-sm font-black text-white shadow-sm hover:bg-rose-700"
                     >
-                      🔗 前往「{selectedPet.organization_name || "負責機構"}」官方聯絡頁 ↗
+                      🔗 前往原帖／來源機構連結 ↗
                     </a>
                   ) : null}
                 </div>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-3">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportTarget(selectedPet);
+                    setReportReason("suspected_fake");
+                    setReportNote("");
+                  }}
+                  className="rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-black text-red-700 hover:bg-red-100"
+                >
+                  🚩 舉報此刊登
+                </button>
 
+                <div className="flex flex-wrap items-center gap-2">
                 {viewerUserId && selectedPet.user_id === viewerUserId ? (
                   <>
                     <button
@@ -951,8 +1020,112 @@ export default function AdoptPageClient() {
                     </button>
                   </>
                 ) : null}
+                </div>
               </div>
               </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Report Adoption Listing Modal (No personal info collected) */}
+      {reportTarget ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!reportSubmitting) setReportTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-black text-slate-900">
+              🚩 舉報此刊登：{reportTarget.pet_name}
+            </h3>
+            <p className="mt-1 text-xs font-semibold text-slate-600">
+              只需揀選原因，無需填寫任何個人資料。管理員收到後會儘快查證處理。
+            </p>
+            <div className="mt-4 space-y-2">
+              {(
+                [
+                  { value: "suspected_fake", label: "懷疑假領養" },
+                  { value: "unclear_fee", label: "收費唔清" },
+                  { value: "already_adopted", label: "動物已領養" },
+                  { value: "other", label: "其他" },
+                ] as const
+              ).map((opt) => (
+                <label
+                  key={opt.value}
+                  className={[
+                    "flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-sm font-bold transition",
+                    reportReason === opt.value
+                      ? "border-red-400 bg-red-50 text-red-900"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                  ].join(" ")}
+                >
+                  <input
+                    type="radio"
+                    name="adopt-report-reason"
+                    checked={reportReason === opt.value}
+                    onChange={() => setReportReason(opt.value)}
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+            <label className="mt-3 block">
+              <span className="text-xs font-bold text-slate-600">補充說明（選填，無需留個人資料）</span>
+              <textarea
+                rows={2}
+                value={reportNote}
+                onChange={(e) => setReportNote(e.target.value)}
+                placeholder="如有需要可簡述情況…"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium"
+              />
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={reportSubmitting}
+                onClick={() => setReportTarget(null)}
+                className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={reportSubmitting}
+                onClick={async () => {
+                  if (reportSubmitting) return;
+                  setReportSubmitting(true);
+                  try {
+                    const res = await fetch("/api/adoptions/report", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        adoptionId: reportTarget.id,
+                        reason: reportReason,
+                        note: reportNote.trim() || undefined,
+                      }),
+                    });
+                    const json = (await res.json().catch(() => null)) as {
+                      ok?: boolean;
+                      error?: string;
+                    } | null;
+                    if (!res.ok || !json?.ok) throw new Error(json?.error || "提交舉報失敗");
+                    setReportTarget(null);
+                    setToast("✅ 已收到你嘅舉報，管理員會儘快查證處理，多謝幫忙！");
+                  } catch (err) {
+                    setToast(err instanceof Error ? err.message : "提交舉報失敗");
+                  } finally {
+                    setReportSubmitting(false);
+                  }
+                }}
+                className="min-h-[44px] rounded-2xl bg-red-600 px-5 py-2 text-sm font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+              >
+                {reportSubmitting ? "提交中…" : "提交舉報"}
+              </button>
             </div>
           </div>
         </div>

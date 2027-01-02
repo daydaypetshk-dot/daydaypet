@@ -184,7 +184,13 @@ export function normalizeApifyPayload(payload: unknown): ApifyNormalizedBatch {
         pickString(r.profile?.username) ||
         pickString(r.user?.name) ||
         "";
-      const kind = inferKind(`${petName} ${text}`);
+      const explicitKindRaw = pickString(r.kind).trim().toLowerCase();
+      const kind =
+        explicitKindRaw === "sighting" || explicitKindRaw === "spotted" || explicitKindRaw === "spotted_unrescued"
+          ? ("sighting" as const)
+          : explicitKindRaw === "lost"
+            ? ("lost" as const)
+            : inferKind(`${petName} ${text}`);
 
       if (!sourceUrl) {
         rejected += 1;

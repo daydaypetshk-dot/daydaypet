@@ -443,49 +443,51 @@ export default function AdminArticlesClient() {
             return (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-center md:flex-1">
                   {thumbUrl ? (
                     <img
                       src={thumbUrl}
                       alt={item.title}
-                      className="h-14 w-20 shrink-0 rounded-xl border border-slate-200 object-cover"
+                      className="h-40 w-full shrink-0 rounded-xl border border-slate-200 object-cover sm:h-14 sm:w-20"
                       loading="lazy"
                     />
                   ) : (
-                    <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-bold text-slate-400">
+                    <div className="flex h-24 w-full shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-400 sm:h-14 sm:w-20 sm:text-[11px]">
                       無圖
                     </div>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
+                  <div className="w-full min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
                         {item.category}
                       </span>
-                      <span className="text-sm font-black text-slate-900">{item.title}</span>
                       <span
                         className={[
-                          "rounded-full px-2 py-0.5 text-[10px] font-black",
+                          "shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-black",
                           item.is_published ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-900",
                         ].join(" ")}
                       >
                         {item.is_published ? "已公開" : "待審批草稿"}
                       </span>
                     </div>
-                    <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                    <div className="mt-1.5 w-full break-words text-sm font-black leading-snug text-slate-900">
+                      {item.title}
+                    </div>
+                    <div className="mt-1 w-full truncate text-[11px] font-semibold text-slate-500">
                       /articles/{item.slug} · {String(item.published_at || item.created_at || "").slice(0, 10)}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid w-full grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center sm:border-t-0 sm:pt-0">
                   <button
                     type="button"
                     onClick={() => {
                       loadForEdit(item);
                       setEditorMode("preview");
                     }}
-                    className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                    className="min-h-[40px] whitespace-nowrap rounded-xl bg-emerald-50 px-3 py-1.5 text-center text-xs font-black text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 sm:min-h-0"
                   >
                     👁️ 預覽
                   </button>
@@ -493,7 +495,7 @@ export default function AdminArticlesClient() {
                     <button
                       type="button"
                       onClick={() => void handleTogglePublish(item, true)}
-                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
+                      className="min-h-[40px] whitespace-nowrap rounded-xl bg-emerald-600 px-3 py-1.5 text-center text-xs font-black text-white shadow-sm hover:bg-emerald-700 sm:min-h-0"
                     >
                       ✅ 批准發佈
                     </button>
@@ -501,7 +503,7 @@ export default function AdminArticlesClient() {
                     <button
                       type="button"
                       onClick={() => void handleTogglePublish(item, false)}
-                      className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100"
+                      className="min-h-[40px] whitespace-nowrap rounded-xl bg-amber-50 px-3 py-1.5 text-center text-xs font-black text-amber-800 hover:bg-amber-100 sm:min-h-0"
                     >
                       轉為草稿
                     </button>
@@ -512,14 +514,14 @@ export default function AdminArticlesClient() {
                       loadForEdit(item);
                       setEditorMode("edit");
                     }}
-                    className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200"
+                    className="min-h-[40px] whitespace-nowrap rounded-xl bg-slate-100 px-3 py-1.5 text-center text-xs font-black text-slate-700 hover:bg-slate-200 sm:min-h-0"
                   >
                     ✏️ 編輯
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDelete(item)}
-                    className="rounded-xl bg-red-50 px-3 py-1.5 text-xs font-black text-red-700 hover:bg-red-100"
+                    className="min-h-[40px] whitespace-nowrap rounded-xl bg-red-50 px-3 py-1.5 text-center text-xs font-black text-red-700 hover:bg-red-100 sm:min-h-0"
                   >
                     🗑️ 刪除
                   </button>

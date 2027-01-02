@@ -3,6 +3,16 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 
+import {
+  loadAdoptionPostMetaMap,
+  loadAdoptionSourceOrgs,
+  normalizeOrgKey,
+  sanitizeFeeItems,
+  upsertAdoptionPostMeta,
+  type AdoptionFeeItem,
+  type AdoptionFeeType,
+  type AdoptionTakedownRecord,
+} from "@/lib/adoptions/meta";
 import { getSignedInUserServer, getUserRoleServer } from "@/lib/auth/role";
 import { canViewQaRecordsServer, isQaTestRecord } from "@/lib/qa-filter";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -30,6 +40,17 @@ export type AdoptionRow = {
   admin_note: string | null;
   created_at: string;
   updated_at: string;
+  // Extended metadata for repost ingestion, fee transparency & org verification
+  source_url?: string | null;
+  last_verified_at?: string | null;
+  fee_type?: AdoptionFeeType;
+  fee_items?: AdoptionFeeItem[];
+  fee_note?: string | null;
+  ingestion_source?: string | null;
+  source_org_verified?: boolean;
+  source_org_fake_warning?: boolean;
+  source_org_fake_warning_reason?: string | null;
+  takedown_record?: AdoptionTakedownRecord | null;
 };
 
 function sanitizeHttpUrl(value: unknown): string | null {
@@ -71,6 +92,30 @@ export async function GET(req: NextRequest) {
   const user = await resolveRequestUser(req);
 
   const admin = supabaseAdmin();
+  const [metaMap, sourceOrgsMap] = await Promise.all([
+    loadAdoptionPostMetaMap(),
+    loadAdoptionSourceOrgs(),
+  ]);
+
+  const enrichRow = (row: AdoptionRow): AdoptionRow => {
+    const meta = metaMap[row.id];
+    const orgKey = normalizeOrgKey(row.organization_name);
+    const org = orgKey ? sourceOrgsMap[orgKey] : undefined;
+    return {
+      ...row,
+      source_url: meta?.source_url || row.external_apply_url || null,
+      last_verified_at: meta?.last_verified_at || row.updated_at || row.created_at,
+      fee_type: meta?.fee_type || "free",
+      fee_items: Array.isArray(meta?.fee_items) ? meta.fee_items : [],
+      fee_note: meta?.fee_note || null,
+      ingestion_source: meta?.ingestion_source || null,
+      source_org_verified: Boolean(org?.verified),
+      source_org_fake_warning: Boolean(org?.fake_warning),
+      source_org_fake_warning_reason: org?.fake_warning ? org.fake_warning_reason || null : null,
+      takedown_record: meta?.takedown_record || null,
+    };
+  };
+
   const singleId = String(url.searchParams.get("id") || "").trim();
   if (singleId) {
     const { data: row, error: singleErr } = await admin
@@ -81,7 +126,7 @@ export async function GET(req: NextRequest) {
     if (singleErr) return NextResponse.json({ error: singleErr.message }, { status: 500 });
     return NextResponse.json({
       ok: true,
-      item: (row as AdoptionRow | null) ?? null,
+      item: row ? enrichRow(row as AdoptionRow) : null,
       viewerUserId: user?.id ?? null,
     });
   }
@@ -128,7 +173,7 @@ export async function GET(req: NextRequest) {
   }
 
   const showQa = mine ? true : await canViewQaRecordsServer(req);
-  const allRows = (data ?? []) as AdoptionRow[];
+  const allRows = ((data ?? []) as AdoptionRow[]).map(enrichRow);
   const visibleRows = showQa
     ? allRows
     : allRows.filter((r) => !isQaTestRecord(r.pet_name, r.organization_name, r.story));
@@ -217,9 +262,28 @@ export async function POST(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  const feeType: AdoptionFeeType = body.fee_type === "paid" ? "paid" : "free";
+  const feeItems = sanitizeFeeItems(body.fee_items);
+  const feeNote = String(body.fee_note ?? "").trim() || null;
+  const sourceUrl = sanitizeHttpUrl(body.source_url) || external_apply_url;
+  await upsertAdoptionPostMeta((data as AdoptionRow).id, {
+    source_url: sourceUrl,
+    last_verified_at: new Date().toISOString(),
+    fee_type: feeType,
+    fee_items: feeItems,
+    fee_note: feeNote,
+    ingestion_source: "member",
+  });
+
   return NextResponse.json({
     ok: true,
-    item: data as AdoptionRow,
+    item: {
+      ...(data as AdoptionRow),
+      source_url: sourceUrl,
+      fee_type: feeType,
+      fee_items: feeItems,
+      fee_note: feeNote,
+    },
     autoApproved: initialStatus === "approved",
   });
 }

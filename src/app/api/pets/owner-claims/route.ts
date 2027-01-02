@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
   const admin = supabaseAdmin();
   const { data: pet, error: petErr } = await admin
     .from("pets")
-    .select("id,pet_name,breed,district,user_id,status,case_type")
+    .select("id,pet_name,pet_type,breed,district,user_id,status,case_type")
     .eq("id", petId)
     .maybeSingle();
 
@@ -170,24 +170,45 @@ export async function POST(req: NextRequest) {
   await saveSosOwnerClaims(all);
 
   const siteUrl = getCanonicalSiteUrl();
+  const caseUrl = `${siteUrl}/sos/${encodeURIComponent(pet.id)}`;
   const adminUrl = `${siteUrl}/admin/dashboard?tab=sos-claims`;
-  const petLabel = [pet.pet_name, pet.breed].filter(Boolean).join(" / ") || pet.id;
-  await sendAdminTelegramNotice(
+  const speciesMap: Record<string, string> = {
+    cat: "貓",
+    dog: "狗",
+    bird: "雀鳥",
+    other: "其他小動物",
+  };
+  const speciesLabel = speciesMap[String(pet.pet_type || "").toLowerCase()] || "毛孩";
+  const speciesBreedLabel = [speciesLabel, pet.breed].filter(Boolean).join("／");
+  const contactSummary = [
+    contactPhone ? `電話 ${contactPhone}` : "",
+    record.applicant_email ? `電郵 ${record.applicant_email}` : "",
+  ]
+    .filter(Boolean)
+    .join("｜");
+
+  const telegramResult = await sendAdminTelegramNotice(
     [
       `🙋【新 SOS 個案認領申請（${roleMeta.label}）】`,
-      `毛孩個案：${petLabel}${pet.district ? `（${pet.district}）` : ""}`,
-      `申請身份：${roleMeta.label}`,
-      `申請人：${applicantName}（${record.applicant_email || "未提供電郵"}）`,
-      `聯絡電話：${contactPhone}`,
+      `個案名稱：${pet.pet_name || "未命名毛孩"}`,
+      `物種／品種：${speciesBreedLabel}`,
+      `地區：${pet.district || "未列明地區"}`,
+      `認領人：${applicantName}（${roleMeta.label}）`,
+      `聯絡方法：${contactSummary || "未提供"}`,
       `證明說明：${record.proof_note.slice(0, 120)}`,
       proofImageUrl ? "📎 已附證明相片／截圖" : "",
-      `👉 後台審批：${adminUrl}`,
+      `🔗 個案頁：${caseUrl}`,
+      `🛠️ 後台認領審批：${adminUrl}`,
     ]
       .filter(Boolean)
       .join("\n"),
   );
 
-  return NextResponse.json({ ok: true, claim: record });
+  return NextResponse.json({
+    ok: true,
+    claim: record,
+    telegramNotified: telegramResult.ok,
+  });
 }
 
 export async function PATCH(req: NextRequest) {

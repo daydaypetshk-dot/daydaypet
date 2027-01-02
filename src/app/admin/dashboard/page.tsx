@@ -422,6 +422,7 @@ export default function AdminDashboardPage() {
   const [tab, setTab] = useState<TabKey>("approved");
   const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardViewTab>("board");
   const [pendingSosClaimsCount, setPendingSosClaimsCount] = useState(0);
+  const [pendingAdoptionsCount, setPendingAdoptionsCount] = useState(0);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showManualEntryForm, setShowManualEntryForm] = useState(false);
   const [uploadingCardImageId, setUploadingCardImageId] = useState<string | null>(null);
@@ -470,6 +471,21 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     void loadRejectedPets();
+    void (async () => {
+      try {
+        const res = await fetch("/api/admin/adoptions", { cache: "no-store" });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          pendingCount?: number;
+          openReportCount?: number;
+        } | null;
+        if (res.ok && json?.ok) {
+          setPendingAdoptionsCount((json.pendingCount || 0) + (json.openReportCount || 0));
+        }
+      } catch {
+        // non-blocking
+      }
+    })();
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
     const tabParam = (sp.get("tab") || "").trim().toLowerCase();
@@ -3682,7 +3698,12 @@ export default function AdminDashboardPage() {
                 <div className="space-y-0.5">
                   {section.items.map((item) => {
                     const active = activeDashboardTab === item.key;
-                    const badgeCount = item.key === "sos-claims" ? pendingSosClaimsCount : 0;
+                    const badgeCount =
+                      item.key === "sos-claims"
+                        ? pendingSosClaimsCount
+                        : item.key === "adoptions"
+                          ? pendingAdoptionsCount
+                          : 0;
                     return (
                       <button
                         key={item.key}
@@ -5654,7 +5675,10 @@ export default function AdminDashboardPage() {
           />
 
           {activeDashboardTab === "adoptions" ? (
-            <AdminAdoptionsPanel showToast={showToast} />
+            <AdminAdoptionsPanel
+              showToast={showToast}
+              onPendingCountChange={setPendingAdoptionsCount}
+            />
           ) : null}
 
           {activeDashboardTab === "secondhand" ? (

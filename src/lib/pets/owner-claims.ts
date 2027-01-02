@@ -4,6 +4,7 @@ import {
   type SosClaimantRole,
 } from "@/lib/pets/claimant-role";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sendAdminWhatsAppAlert } from "@/lib/whatsapp/client";
 
 export { getClaimantRoleMeta, resolveClaimantRoleFromCaseType, type SosClaimantRole };
 
@@ -82,21 +83,11 @@ export async function saveSosOwnerClaims(claims: SosOwnerClaimRecord[]): Promise
   }
 }
 
-export async function sendAdminTelegramNotice(text: string): Promise<void> {
-  const botToken = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
-  const chatId = String(process.env.TELEGRAM_CHAT_ID || "").trim();
-  if (!botToken || !chatId) return;
+export async function sendAdminTelegramNotice(text: string): Promise<{ ok: boolean; reason?: string }> {
   try {
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        disable_web_page_preview: true,
-      }),
-    });
-  } catch {
-    // Non-blocking
+    const res = await sendAdminWhatsAppAlert(text);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : "telegram_error" };
   }
 }

@@ -23,6 +23,7 @@ export type AiPostParseInput = {
   imageUrl?: string | null;
   postedAt?: string | null;
   groupName?: string | null;
+  hintKind?: string | null;
 };
 
 export type ParsedPetPost = {
@@ -243,6 +244,7 @@ export async function parsePetPostWithAi(input: AiPostParseInput): Promise<Parse
     "任務規則：",
     "1. 判斷 is_relevant（boolean）：只接受「香港」正在進行中的寵物走失、街頭目擊、或已救起待尋主人的求助帖。",
     "   - 若是領養/搵家、廣告、買賣、閒聊、寵物醫療詢問、非香港地區、或已註明「已尋回/已返屋企/已安全回家」，is_relevant 必須為 false，並在 reject_reason 寫簡短繁體中文原因。",
+    "   - 【重要】若是街頭目擊（sighting）帖文，即使「未救起」、「已離開現場」、「冇現時安全安置位置」、「資料較少」或「沒有相片」，只要帖文有文字內容且與寵物目擊相關，is_relevant 必須為 true（case_type 設為 spotted_unrescued），交由管理員喺後台決定批定拒，切勿因上述理由拒絕。",
     "2. pet_type 必須為以下之一：cat、dog、bird、other。",
     "3. case_type 必須為以下之一：lost（走失）、spotted_unrescued（目擊但未救起）、found_rescued（已救起／已安置待尋主人）。",
     "4. source_type 必須為以下之一：repost_owner（轉貼主人尋寵）、repost_sighting（轉貼路人目擊）、rescued_finder（已救起待尋主）。",
@@ -311,8 +313,25 @@ export async function parsePetPostWithAi(input: AiPostParseInput): Promise<Parse
     const petName = sanitizeText(parsed.pet_name, 80) || "（未命名）";
     const breed = sanitizeText(parsed.breed, 80) || null;
     const features = sanitizeText(parsed.features, 600) || text.slice(0, 300);
-    const isRelevant = parsed.is_relevant !== false;
-    const rejectReason = isRelevant ? null : sanitizeText(parsed.reject_reason, 200) || "AI 判定非有效走失／目擊求助帖文";
+    const isSightingHint =
+      String(input.hintKind || "").trim().toLowerCase() === "sighting" ||
+      caseType === "spotted_unrescued";
+    const rawRejectReason = sanitizeText(parsed.reject_reason, 200);
+    const clearlyIrrelevantRe =
+      /廣告|買賣|出售|領養|搵家|團購|代購|招聘|無關|閒聊|醫療|非香港|已尋回|已返屋企|安全回家|搵返/;
+
+    let isRelevant = parsed.is_relevant !== false;
+    let rejectReason = isRelevant ? null : rawRejectReason || "AI 判定非有效走失／目擊求助帖文";
+    let finalCaseType = caseType;
+    let finalSourceType = sourceType;
+
+    // For sighting posts, never auto-reject for "not rescued / left scene / no safe location / little info / no photo"
+    if (isSightingHint && !isRelevant && !clearlyIrrelevantRe.test(rawRejectReason)) {
+      isRelevant = true;
+      rejectReason = null;
+      finalCaseType = "spotted_unrescued";
+      finalSourceType = "repost_sighting";
+    }
 
     return {
       is_relevant: isRelevant,
@@ -320,8 +339,8 @@ export async function parsePetPostWithAi(input: AiPostParseInput): Promise<Parse
       pet_name: petName,
       pet_type: petType,
       breed,
-      case_type: caseType,
-      source_type: sourceType,
+      case_type: finalCaseType,
+      source_type: finalSourceType,
       district,
       location,
       lost_time: normalizeLostTime(parsed.lost_time, input.postedAt),
