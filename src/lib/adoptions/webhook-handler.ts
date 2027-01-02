@@ -101,6 +101,90 @@ async function fetchImageWithBrowserHeaders(
   return lastRes!;
 }
 
+async function storeAdoptionImageBuffer(
+  rawBuffer: Buffer,
+  rawContentType: string,
+): Promise<{ ok: true; storedUrl: string } | { ok: false; reason: string }> {
+  if (!rawBuffer.length) {
+    return { ok: false, reason: "empty_image" };
+  }
+  if (rawBuffer.length > MAX_ADOPTION_RAW_DOWNLOAD_BYTES) {
+    return { ok: false, reason: "image_too_large" };
+  }
+
+  let uploadBuffer: Buffer = rawBuffer;
+  let mimeType =
+    rawContentType === "image/png" ||
+    rawContentType === "image/webp" ||
+    rawContentType === "image/jpeg" ||
+    rawContentType === "image/jpg"
+      ? rawContentType === "image/jpg"
+        ? "image/jpeg"
+        : rawContentType
+      : "image/jpeg";
+
+  // Auto-validate, rotate, resize (max 2048px) and compress (JPEG q85) via sharp
+  try {
+    const sharpMod = await import("sharp");
+    const sharpFn = sharpMod.default;
+    const meta = await sharpFn(rawBuffer).metadata();
+    if (!meta.width || !meta.height) {
+      return { ok: false, reason: "invalid_image_data" };
+    }
+    const needsCompression =
+      rawBuffer.length > 2 * 1024 * 1024 ||
+      meta.width > MAX_ADOPTION_IMAGE_DIMENSION ||
+      meta.height > MAX_ADOPTION_IMAGE_DIMENSION ||
+      !rawContentType ||
+      rawContentType === "application/octet-stream" ||
+      (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp");
+
+    if (needsCompression) {
+      uploadBuffer = await sharpFn(rawBuffer)
+        .rotate()
+        .resize({
+          width: MAX_ADOPTION_IMAGE_DIMENSION,
+          height: MAX_ADOPTION_IMAGE_DIMENSION,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .jpeg({ quality: 85, mozjpeg: true })
+        .toBuffer();
+      mimeType = "image/jpeg";
+    }
+  } catch {
+    if (!rawContentType || rawContentType === "application/octet-stream") {
+      return { ok: false, reason: "invalid_image_data" };
+    }
+    if (uploadBuffer.length > MAX_ADOPTION_STORED_BYTES) {
+      return { ok: false, reason: "image_too_large" };
+    }
+  }
+
+  if (uploadBuffer.length > MAX_ADOPTION_STORED_BYTES) {
+    return { ok: false, reason: "image_too_large" };
+  }
+
+  const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  const filePath = `adoption-webhook/${Date.now()}-${randomUUID()}.${ext}`;
+  const admin = supabaseAdmin();
+  const { error: uploadError } = await admin.storage
+    .from(PET_IMAGES_BUCKET)
+    .upload(filePath, uploadBuffer, {
+      cacheControl: "31536000",
+      upsert: false,
+      contentType: mimeType,
+    });
+  if (uploadError) {
+    return { ok: false, reason: `storage_upload_failed: ${uploadError.message}` };
+  }
+  const { data } = admin.storage.from(PET_IMAGES_BUCKET).getPublicUrl(filePath);
+  if (!data?.publicUrl) {
+    return { ok: false, reason: "storage_public_url_missing" };
+  }
+  return { ok: true, storedUrl: data.publicUrl };
+}
+
 async function downloadAndStoreAdoptionImage(
   rawImageUrl: unknown,
   refererUrl?: string | null,
@@ -136,91 +220,25 @@ async function downloadAndStoreAdoptionImage(
     }
 
     const rawBuffer = Buffer.from(await res.arrayBuffer());
-    if (!rawBuffer.length) {
-      return { ok: false, reason: "empty_image" };
-    }
-    if (rawBuffer.length > MAX_ADOPTION_RAW_DOWNLOAD_BYTES) {
-      return { ok: false, reason: "image_too_large" };
-    }
-
-    let uploadBuffer: Buffer = rawBuffer;
-    let mimeType =
-      rawContentType === "image/png" ||
-      rawContentType === "image/webp" ||
-      rawContentType === "image/jpeg" ||
-      rawContentType === "image/jpg"
-        ? rawContentType === "image/jpg"
-          ? "image/jpeg"
-          : rawContentType
-        : "image/jpeg";
-
-    // Auto-validate, rotate, resize (max 2048px) and compress (JPEG q85) via sharp
-    try {
-      const sharpMod = await import("sharp");
-      const sharpFn = sharpMod.default;
-      const meta = await sharpFn(rawBuffer).metadata();
-      if (!meta.width || !meta.height) {
-        return { ok: false, reason: "invalid_image_data" };
-      }
-      const needsCompression =
-        rawBuffer.length > 2 * 1024 * 1024 ||
-        meta.width > MAX_ADOPTION_IMAGE_DIMENSION ||
-        meta.height > MAX_ADOPTION_IMAGE_DIMENSION ||
-        !rawContentType ||
-        rawContentType === "application/octet-stream" ||
-        (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp");
-
-      if (needsCompression) {
-        uploadBuffer = await sharpFn(rawBuffer)
-          .rotate()
-          .resize({
-            width: MAX_ADOPTION_IMAGE_DIMENSION,
-            height: MAX_ADOPTION_IMAGE_DIMENSION,
-            fit: "inside",
-            withoutEnlargement: true,
-          })
-          .jpeg({ quality: 85, mozjpeg: true })
-          .toBuffer();
-        mimeType = "image/jpeg";
-      }
-    } catch {
-      // If sharp fails to decode, reject when content-type was missing/octet-stream or size > 5MB
-      if (!rawContentType || rawContentType === "application/octet-stream") {
-        return { ok: false, reason: "invalid_image_data" };
-      }
-      if (uploadBuffer.length > MAX_ADOPTION_STORED_BYTES) {
-        return { ok: false, reason: "image_too_large" };
-      }
-    }
-
-    if (uploadBuffer.length > MAX_ADOPTION_STORED_BYTES) {
-      return { ok: false, reason: "image_too_large" };
-    }
-
-    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-    const filePath = `adoption-webhook/${Date.now()}-${randomUUID()}.${ext}`;
-    const admin = supabaseAdmin();
-    const { error: uploadError } = await admin.storage
-      .from(PET_IMAGES_BUCKET)
-      .upload(filePath, uploadBuffer, {
-        cacheControl: "31536000",
-        upsert: false,
-        contentType: mimeType,
-      });
-    if (uploadError) {
-      return { ok: false, reason: `storage_upload_failed: ${uploadError.message}` };
-    }
-    const { data } = admin.storage.from(PET_IMAGES_BUCKET).getPublicUrl(filePath);
-    if (!data?.publicUrl) {
-      return { ok: false, reason: "storage_public_url_missing" };
-    }
-    return { ok: true, storedUrl: data.publicUrl };
+    return storeAdoptionImageBuffer(rawBuffer, rawContentType);
   } catch (err) {
     return {
       ok: false,
       reason: err instanceof Error ? err.message : "image_download_failed",
     };
   }
+}
+
+async function decodeAndStoreAdoptionDataUrl(
+  rawDataUrl: string,
+): Promise<{ ok: true; storedUrl: string } | { ok: false; reason: string }> {
+  const match = rawDataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i);
+  if (!match) {
+    return { ok: false, reason: "invalid_image_data_url" };
+  }
+  const mime = match[1].toLowerCase();
+  const buf = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+  return storeAdoptionImageBuffer(buf, mime);
 }
 
 function normalizeSpecies(raw: unknown): "cat" | "dog" | "rabbit" | "bird" | "other" {
@@ -516,6 +534,7 @@ export async function handleAdoptionWebhookUpdatePhoto(
     body.sourceUrl ?? body.source_url ?? body.postUrl ?? body.externalApplyUrl ?? body.external_apply_url ?? "",
   ).trim();
   const rawImageUrl = String(body.imageUrl ?? body.image_url ?? "").trim();
+  const rawImageDataUrl = String(body.imageDataUrl ?? body.image_data_url ?? "").trim();
 
   if (!sourceUrl) {
     return Response.json(
@@ -529,13 +548,13 @@ export async function handleAdoptionWebhookUpdatePhoto(
       { status: 400 },
     );
   }
-  if (!rawImageUrl) {
+  if (!rawImageUrl && !rawImageDataUrl) {
     return Response.json(
       {
         ok: false,
         action: "update_adoption_photo",
         error: "missing_image_url",
-        message: "缺少圖片連結（imageUrl）",
+        message: "缺少圖片連結（imageUrl）或圖片資料（imageDataUrl）",
         imageAccepted: false,
       },
       { status: 400 },
@@ -586,10 +605,9 @@ export async function handleAdoptionWebhookUpdatePhoto(
     );
   }
 
-  const stored = await downloadAndStoreAdoptionImage(
-    rawImageUrl,
-    target.external_apply_url || sourceUrl,
-  );
+  const stored = rawImageDataUrl
+    ? await decodeAndStoreAdoptionDataUrl(rawImageDataUrl)
+    : await downloadAndStoreAdoptionImage(rawImageUrl, target.external_apply_url || sourceUrl);
   if (!stored.ok) {
     return Response.json(
       {
