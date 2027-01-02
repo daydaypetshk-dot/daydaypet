@@ -15,7 +15,9 @@ import { persistRemoteImageToSupabase } from "@/lib/pets/ai-post-parser";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const PET_IMAGES_BUCKET = "pet-images";
-const MAX_ADOPTION_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_ADOPTION_RAW_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_ADOPTION_STORED_BYTES = 5 * 1024 * 1024;
+const MAX_ADOPTION_IMAGE_DIMENSION = 2048;
 
 function sanitizeDirectAdoptionImageUrl(raw: unknown): string | null {
   const s = String(raw ?? "").trim();
@@ -36,8 +38,72 @@ function sanitizeDirectAdoptionImageUrl(raw: unknown): string | null {
   }
 }
 
+function buildBrowserImageHeaders(imageUrl: string, refererUrl?: string | null): Record<string, string> {
+  let origin = "";
+  try {
+    origin = new URL(imageUrl).origin;
+  } catch {}
+  const referer =
+    refererUrl && /^https?:\/\//i.test(refererUrl) ? refererUrl : origin ? `${origin}/` : "";
+  return {
+    "user-agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+    accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+    "accept-language": "zh-HK,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+    ...(referer ? { referer } : {}),
+    "sec-fetch-dest": "image",
+    "sec-fetch-mode": "no-cors",
+    "sec-fetch-site": "same-origin",
+  };
+}
+
+async function fetchImageWithBrowserHeaders(
+  directUrl: string,
+  refererUrl?: string | null,
+): Promise<Response> {
+  let origin = "";
+  try {
+    origin = new URL(directUrl).origin;
+  } catch {}
+
+  const attempts: Array<Record<string, string>> = [
+    buildBrowserImageHeaders(directUrl, refererUrl),
+  ];
+  if (origin && refererUrl && refererUrl !== `${origin}/`) {
+    attempts.push(buildBrowserImageHeaders(directUrl, `${origin}/`));
+  }
+  attempts.push({
+    "user-agent":
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+    accept: "*/*",
+    "accept-language": "zh-HK,zh;q=0.9,en;q=0.8",
+    ...(origin ? { referer: `${origin}/` } : {}),
+  });
+
+  let lastRes: Response | null = null;
+  for (const headers of attempts) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch(directUrl, {
+        cache: "no-store",
+        redirect: "follow",
+        signal: controller.signal,
+        headers,
+      });
+      lastRes = res;
+      if (res.ok) return res;
+      if (res.status !== 403 && res.status !== 401) return res;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  return lastRes!;
+}
+
 async function downloadAndStoreAdoptionImage(
   rawImageUrl: unknown,
+  refererUrl?: string | null,
 ): Promise<{ ok: true; storedUrl: string } | { ok: false; reason: string }> {
   const directUrl = sanitizeDirectAdoptionImageUrl(rawImageUrl);
   if (!directUrl) {
@@ -51,18 +117,8 @@ async function downloadAndStoreAdoptionImage(
     return { ok: true, storedUrl: directUrl };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
-    const res = await fetch(directUrl, {
-      cache: "no-store",
-      signal: controller.signal,
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
-        accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
-      },
-    });
+    const res = await fetchImageWithBrowserHeaders(directUrl, refererUrl);
     if (!res.ok) {
       return { ok: false, reason: `image_fetch_http_${res.status}` };
     }
@@ -70,10 +126,25 @@ async function downloadAndStoreAdoptionImage(
       .split(";")[0]
       .trim()
       .toLowerCase();
-    if (rawContentType && !rawContentType.startsWith("image/")) {
+    // Reject obvious HTML/JSON error pages; allow empty or application/octet-stream (e.g. extensionless trailing-dot files on hkscda.com)
+    if (
+      rawContentType &&
+      !rawContentType.startsWith("image/") &&
+      rawContentType !== "application/octet-stream"
+    ) {
       return { ok: false, reason: `invalid_content_type_${rawContentType}` };
     }
-    const mimeType =
+
+    const rawBuffer = Buffer.from(await res.arrayBuffer());
+    if (!rawBuffer.length) {
+      return { ok: false, reason: "empty_image" };
+    }
+    if (rawBuffer.length > MAX_ADOPTION_RAW_DOWNLOAD_BYTES) {
+      return { ok: false, reason: "image_too_large" };
+    }
+
+    let uploadBuffer: Buffer = rawBuffer;
+    let mimeType =
       rawContentType === "image/png" ||
       rawContentType === "image/webp" ||
       rawContentType === "image/jpeg" ||
@@ -82,9 +153,48 @@ async function downloadAndStoreAdoptionImage(
           ? "image/jpeg"
           : rawContentType
         : "image/jpeg";
-    const buffer = Buffer.from(await res.arrayBuffer());
-    if (!buffer.length || buffer.length > MAX_ADOPTION_IMAGE_BYTES) {
-      return { ok: false, reason: !buffer.length ? "empty_image" : "image_too_large" };
+
+    // Auto-validate, rotate, resize (max 2048px) and compress (JPEG q85) via sharp
+    try {
+      const sharpMod = await import("sharp");
+      const sharpFn = sharpMod.default;
+      const meta = await sharpFn(rawBuffer).metadata();
+      if (!meta.width || !meta.height) {
+        return { ok: false, reason: "invalid_image_data" };
+      }
+      const needsCompression =
+        rawBuffer.length > 2 * 1024 * 1024 ||
+        meta.width > MAX_ADOPTION_IMAGE_DIMENSION ||
+        meta.height > MAX_ADOPTION_IMAGE_DIMENSION ||
+        !rawContentType ||
+        rawContentType === "application/octet-stream" ||
+        (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp");
+
+      if (needsCompression) {
+        uploadBuffer = await sharpFn(rawBuffer)
+          .rotate()
+          .resize({
+            width: MAX_ADOPTION_IMAGE_DIMENSION,
+            height: MAX_ADOPTION_IMAGE_DIMENSION,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .jpeg({ quality: 85, mozjpeg: true })
+          .toBuffer();
+        mimeType = "image/jpeg";
+      }
+    } catch {
+      // If sharp fails to decode, reject when content-type was missing/octet-stream or size > 5MB
+      if (!rawContentType || rawContentType === "application/octet-stream") {
+        return { ok: false, reason: "invalid_image_data" };
+      }
+      if (uploadBuffer.length > MAX_ADOPTION_STORED_BYTES) {
+        return { ok: false, reason: "image_too_large" };
+      }
+    }
+
+    if (uploadBuffer.length > MAX_ADOPTION_STORED_BYTES) {
+      return { ok: false, reason: "image_too_large" };
     }
 
     const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
@@ -92,7 +202,7 @@ async function downloadAndStoreAdoptionImage(
     const admin = supabaseAdmin();
     const { error: uploadError } = await admin.storage
       .from(PET_IMAGES_BUCKET)
-      .upload(filePath, buffer, {
+      .upload(filePath, uploadBuffer, {
         cacheControl: "31536000",
         upsert: false,
         contentType: mimeType,
@@ -110,8 +220,6 @@ async function downloadAndStoreAdoptionImage(
       ok: false,
       reason: err instanceof Error ? err.message : "image_download_failed",
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -478,7 +586,10 @@ export async function handleAdoptionWebhookUpdatePhoto(
     );
   }
 
-  const stored = await downloadAndStoreAdoptionImage(rawImageUrl);
+  const stored = await downloadAndStoreAdoptionImage(
+    rawImageUrl,
+    target.external_apply_url || sourceUrl,
+  );
   if (!stored.ok) {
     return Response.json(
       {

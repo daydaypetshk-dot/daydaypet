@@ -31,6 +31,7 @@
     "react-leaflet": "^5.0.0",
     "react-quick-pinch-zoom": "^5.1.1",
     "resend": "^6.44.0",
+    "sharp": "^0.35.6",
     "web-push": "^3.6.7"
   },
   "devDependencies": {

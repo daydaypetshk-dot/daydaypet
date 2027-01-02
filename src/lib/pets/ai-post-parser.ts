@@ -574,29 +574,66 @@ export async function persistRemoteImageToSupabase(
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8_000);
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+
+  let imageOrigin = "";
+  try {
+    imageOrigin = new URL(imageUrl).origin;
+  } catch {}
 
   try {
     const res = await fetch(imageUrl, {
       cache: "no-store",
+      redirect: "follow",
       signal: controller.signal,
       headers: {
         "user-agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
-        accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
+        accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "accept-language": "zh-HK,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+        ...(imageOrigin ? { referer: `${imageOrigin}/` } : {}),
+        "sec-fetch-dest": "image",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
       },
     });
     if (!res.ok) return imageUrl;
 
     const rawContentType = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    const mimeType = ALLOWED_IMAGE_TYPES.has(rawContentType) ? rawContentType : "image/jpeg";
-    const buffer = Buffer.from(await res.arrayBuffer());
-    if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) return imageUrl;
+    let mimeType = ALLOWED_IMAGE_TYPES.has(rawContentType) ? rawContentType : "image/jpeg";
+    const rawBuffer = Buffer.from(await res.arrayBuffer());
+    if (!rawBuffer.length || rawBuffer.length > 25 * 1024 * 1024) return imageUrl;
+
+    let uploadBuffer: Buffer = rawBuffer;
+    try {
+      const sharpMod = await import("sharp");
+      const sharpFn = sharpMod.default;
+      const meta = await sharpFn(rawBuffer).metadata();
+      if (
+        meta.width &&
+        meta.height &&
+        (rawBuffer.length > 2 * 1024 * 1024 ||
+          meta.width > 2048 ||
+          meta.height > 2048 ||
+          !ALLOWED_IMAGE_TYPES.has(rawContentType))
+      ) {
+        uploadBuffer = await sharpFn(rawBuffer)
+          .rotate()
+          .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
+          .jpeg({ quality: 85, mozjpeg: true })
+          .toBuffer();
+        mimeType = "image/jpeg";
+      }
+    } catch {
+      if (uploadBuffer.length > MAX_IMAGE_BYTES) return imageUrl;
+    }
+
+    if (uploadBuffer.length > MAX_IMAGE_BYTES) return imageUrl;
 
     const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
     const filePath = `${folder}/${Date.now()}-${randomUUID()}.${ext}`;
     const admin = supabaseAdmin();
-    const { error: uploadError } = await admin.storage.from(PET_IMAGES_BUCKET).upload(filePath, buffer, {
+    const { error: uploadError } = await admin.storage.from(PET_IMAGES_BUCKET).upload(filePath, uploadBuffer, {
       cacheControl: "31536000",
       upsert: false,
       contentType: mimeType,
