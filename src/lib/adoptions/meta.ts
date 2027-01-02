@@ -82,6 +82,26 @@ export function normalizeOrgKey(name: string | null | undefined): string {
     .replace(/\s+/g, " ");
 }
 
+const TRACKING_QUERY_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "dclid",
+  "msclkid",
+  "twclid",
+  "igshid",
+  "igsh",
+  "mibextid",
+  "mc_cid",
+  "mc_eid",
+  "si",
+  "spm",
+  "rdid",
+  "share_url",
+  "ref",
+  "ref_src",
+  "ref_url",
+]);
+
 export function normalizeAdoptionSocialUrl(raw: unknown): string {
   const s = String(raw ?? "").trim();
   if (!s) return "";
@@ -89,9 +109,19 @@ export function normalizeAdoptionSocialUrl(raw: unknown): string {
     const u = new URL(s);
     const host = u.hostname.replace(/^(m|mbasic|web)\./i, "www.").toLowerCase();
     const path = u.pathname.replace(/\/+$/, "");
-    return `${host}${path}`.toLowerCase();
+    const keptEntries: Array<[string, string]> = [];
+    u.searchParams.forEach((value, key) => {
+      const kLower = key.trim().toLowerCase();
+      if (!kLower || kLower.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(kLower)) {
+        return;
+      }
+      keptEntries.push([kLower, value.trim()]);
+    });
+    keptEntries.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
+    const qs = keptEntries.length > 0 ? `?${new URLSearchParams(keptEntries).toString()}` : "";
+    return `${host}${path}${qs}`.toLowerCase();
   } catch {
-    return s.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+    return s.replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
   }
 }
 
