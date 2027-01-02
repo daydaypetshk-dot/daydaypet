@@ -6,6 +6,7 @@ import { after } from "next/server";
 import {
   handleAdoptionWebhookMarkAdopted,
   handleAdoptionWebhookSubmit,
+  handleAdoptionWebhookUpdatePhoto,
 } from "@/lib/adoptions/webhook-handler";
 import { getCanonicalSiteUrl, resolveUserEmailById, sendDayDayPetEmail } from "@/lib/email/resend";
 import { createNotificationDispatchLog } from "@/lib/notifications/dispatch-log";
@@ -252,6 +253,9 @@ export async function POST(req: Request) {
     }
     if (action === "mark_adopted") {
       return handleAdoptionWebhookMarkAdopted(body);
+    }
+    if (action === "update_adoption_photo") {
+      return handleAdoptionWebhookUpdatePhoto(body);
     }
 
     if (action === "update" || action === "mark_reunited" || action === "add_sighting") {

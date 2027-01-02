@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   extractAdoptionFbPostToken,
   loadAdoptionPostMetaMap,
@@ -11,6 +13,107 @@ import {
 import { getCanonicalSiteUrl } from "@/lib/email/resend";
 import { persistRemoteImageToSupabase } from "@/lib/pets/ai-post-parser";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+
+const PET_IMAGES_BUCKET = "pet-images";
+const MAX_ADOPTION_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function sanitizeDirectAdoptionImageUrl(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    const host = u.hostname.toLowerCase();
+    // Reject social HTML wrapper pages (not direct image assets)
+    if (
+      /^(www\.|m\.|mbasic\.|web\.)?(facebook|fb|instagram|threads)\.(com|net)$/i.test(host)
+    ) {
+      return null;
+    }
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function downloadAndStoreAdoptionImage(
+  rawImageUrl: unknown,
+): Promise<{ ok: true; storedUrl: string } | { ok: false; reason: string }> {
+  const directUrl = sanitizeDirectAdoptionImageUrl(rawImageUrl);
+  if (!directUrl) {
+    return { ok: false, reason: "invalid_image_url" };
+  }
+
+  const supabaseUrl = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (supabaseUrl && directUrl.startsWith(supabaseUrl)) {
+    return { ok: true, storedUrl: directUrl };
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const res = await fetch(directUrl, {
+      cache: "no-store",
+      signal: controller.signal,
+      headers: {
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+        accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
+      },
+    });
+    if (!res.ok) {
+      return { ok: false, reason: `image_fetch_http_${res.status}` };
+    }
+    const rawContentType = (res.headers.get("content-type") || "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (rawContentType && !rawContentType.startsWith("image/")) {
+      return { ok: false, reason: `invalid_content_type_${rawContentType}` };
+    }
+    const mimeType =
+      rawContentType === "image/png" ||
+      rawContentType === "image/webp" ||
+      rawContentType === "image/jpeg" ||
+      rawContentType === "image/jpg"
+        ? rawContentType === "image/jpg"
+          ? "image/jpeg"
+          : rawContentType
+        : "image/jpeg";
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (!buffer.length || buffer.length > MAX_ADOPTION_IMAGE_BYTES) {
+      return { ok: false, reason: !buffer.length ? "empty_image" : "image_too_large" };
+    }
+
+    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+    const filePath = `adoption-webhook/${Date.now()}-${randomUUID()}.${ext}`;
+    const admin = supabaseAdmin();
+    const { error: uploadError } = await admin.storage
+      .from(PET_IMAGES_BUCKET)
+      .upload(filePath, buffer, {
+        cacheControl: "31536000",
+        upsert: false,
+        contentType: mimeType,
+      });
+    if (uploadError) {
+      return { ok: false, reason: `storage_upload_failed: ${uploadError.message}` };
+    }
+    const { data } = admin.storage.from(PET_IMAGES_BUCKET).getPublicUrl(filePath);
+    if (!data?.publicUrl) {
+      return { ok: false, reason: "storage_public_url_missing" };
+    }
+    return { ok: true, storedUrl: data.publicUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "image_download_failed",
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 function normalizeSpecies(raw: unknown): "cat" | "dog" | "rabbit" | "bird" | "other" {
   const s = String(raw ?? "").trim().toLowerCase();
@@ -104,7 +207,7 @@ export async function handleAdoptionWebhookSubmit(
       .from("pet_adoptions")
       .select("id,pet_name,status,external_apply_url,organization_name")
       .order("created_at", { ascending: false })
-      .limit(500),
+      .limit(2000),
   ]);
 
   const existingRows = existingRowsRes.data ?? [];
@@ -236,7 +339,7 @@ export async function handleAdoptionWebhookMarkAdopted(
       .from("pet_adoptions")
       .select("id,pet_name,status,external_apply_url,organization_name")
       .order("created_at", { ascending: false })
-      .limit(500),
+      .limit(2000),
   ]);
 
   const rows = rowsRes.data ?? [];
@@ -295,5 +398,129 @@ export async function handleAdoptionWebhookMarkAdopted(
     status: "adopted",
     alreadyAdopted,
     lastVerifiedAt: nowIso,
+  });
+}
+
+export async function handleAdoptionWebhookUpdatePhoto(
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const sourceUrl = String(
+    body.sourceUrl ?? body.source_url ?? body.postUrl ?? body.externalApplyUrl ?? body.external_apply_url ?? "",
+  ).trim();
+  const rawImageUrl = String(body.imageUrl ?? body.image_url ?? "").trim();
+
+  if (!sourceUrl) {
+    return Response.json(
+      {
+        ok: false,
+        action: "update_adoption_photo",
+        error: "missing_source_url",
+        message: "缺少原帖連結（sourceUrl）",
+        imageAccepted: false,
+      },
+      { status: 400 },
+    );
+  }
+  if (!rawImageUrl) {
+    return Response.json(
+      {
+        ok: false,
+        action: "update_adoption_photo",
+        error: "missing_image_url",
+        message: "缺少圖片連結（imageUrl）",
+        imageAccepted: false,
+      },
+      { status: 400 },
+    );
+  }
+
+  const supabase = supabaseAdmin();
+  // Fast-path exact match first, then normalized sourceUrl / meta fallback
+  const { data: exactRows } = await supabase
+    .from("pet_adoptions")
+    .select("id,pet_name,status,external_apply_url,image_url")
+    .eq("external_apply_url", sourceUrl)
+    .order("created_at", { ascending: false })
+    .limit(1);
+
+  let target = exactRows?.[0] ?? null;
+
+  if (!target) {
+    const [metaMap, rowsRes] = await Promise.all([
+      loadAdoptionPostMetaMap(),
+      supabase
+        .from("pet_adoptions")
+        .select("id,pet_name,status,external_apply_url,image_url")
+        .order("created_at", { ascending: false })
+        .limit(2000),
+    ]);
+    const rows = rowsRes.data ?? [];
+    target =
+      rows.find((r) => {
+        const meta = metaMap[r.id];
+        return (
+          matchesSourceUrl(meta?.source_url, sourceUrl) ||
+          matchesSourceUrl(r.external_apply_url, sourceUrl)
+        );
+      }) ?? null;
+  }
+
+  if (!target) {
+    return Response.json(
+      {
+        ok: false,
+        action: "update_adoption_photo",
+        error: "record_not_found",
+        message: "找不到對應嘅領養記錄（唔會新建記錄）",
+        imageAccepted: false,
+      },
+      { status: 404 },
+    );
+  }
+
+  const stored = await downloadAndStoreAdoptionImage(rawImageUrl);
+  if (!stored.ok) {
+    return Response.json(
+      {
+        ok: false,
+        action: "update_adoption_photo",
+        id: target.id,
+        petName: target.pet_name,
+        error: stored.reason,
+        imageAccepted: false,
+      },
+      { status: 400 },
+    );
+  }
+
+  const { error: updErr } = await supabase
+    .from("pet_adoptions")
+    .update({
+      image_url: stored.storedUrl,
+      image_urls: [stored.storedUrl],
+    })
+    .eq("id", target.id);
+
+  if (updErr) {
+    return Response.json(
+      {
+        ok: false,
+        action: "update_adoption_photo",
+        id: target.id,
+        error: updErr.message,
+        imageAccepted: false,
+      },
+      { status: 500 },
+    );
+  }
+
+  return Response.json({
+    ok: true,
+    action: "update_adoption_photo",
+    id: target.id,
+    petName: target.pet_name,
+    status: target.status,
+    imageAccepted: true,
+    imageUrl: stored.storedUrl,
   });
 }
